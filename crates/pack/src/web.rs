@@ -12,8 +12,22 @@ pub(crate) fn stage() -> io::Result<()> {
         "build",
         "-p",
         "sillok-browser",
+        "-p",
+        "sillok-web-canvas",
         "--target",
         "wasm32-unknown-unknown",
+    ])) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match run(Command::new(&bindgen).args([
+        "--target",
+        "web",
+        "--out-dir",
+        "platform/web/src/wasm",
+        "--out-name",
+        "sillok",
+        "target/wasm32-unknown-unknown/debug/sillok_browser.wasm",
     ])) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -24,8 +38,8 @@ pub(crate) fn stage() -> io::Result<()> {
         "--out-dir",
         "platform/web/src/wasm",
         "--out-name",
-        "sillok",
-        "target/wasm32-unknown-unknown/debug/sillok_browser.wasm",
+        "canvas",
+        "target/wasm32-unknown-unknown/debug/sillok_web_canvas.wasm",
     ])) {
         Ok(_) => {}
         Err(error) => return Err(error),

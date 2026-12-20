@@ -1,0 +1,22 @@
+[package]
+name = "sillok-web-canvas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+iced = { version = "0.14.0", default-features = false, features = ["crisp", "advanced-shaping", "tiny-skia", "fira-sans", "web-colors"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = { version = "0.4.80", default-features = false }
+sillok-core.workspace = true
+serde_json.workspace = true
+jiff = { workspace = true, features = ["js"] }
+uuid = { workspace = true, features = ["js"] }

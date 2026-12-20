@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => ({
     assetsInlineLimit: 0,
     sourcemap: false,
     rolldownOptions: {
-      input: mode === "demo" ? "index.html" : { main: "index.html", service: "src/service.ts" },
+      input: mode === "demo" ? ["index.html", "canvas.html"] : { main: "index.html", service: "src/service.ts" },
       output: { entryFileNames: chunk => chunk.name === "service" ? "service.js" : "assets/[name]-[hash].js" },
     },
   },

@@ -6146,6 +6146,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "sillok-web-canvas"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "iced",
+ "jiff",
+ "serde_json",
+ "sillok-core",
+ "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "sillok-wire"
 version = "2.0.0-alpha.1"
 dependencies = [
