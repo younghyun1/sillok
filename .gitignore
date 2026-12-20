@@ -136,3 +136,7 @@ AGENTS.md
 
 # Golden fixtures are committed test data, whatever their extension.
 !tests/fixtures/**
+# XcodeGen and local build output
+/platform/ios/*.xcodeproj/
+/platform/ios/DerivedData/
+
