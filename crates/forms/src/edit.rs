@@ -75,7 +75,7 @@ pub struct Editor {
     #[serde(skip)]
     pub conflict: Option<Box<Detail>>,
     #[serde(skip)]
-    pub preview: Vec<String>,
+    pub preview: super::preview::Week,
 }
 
 impl Editor {
@@ -103,7 +103,7 @@ impl Editor {
             base: None,
             prior: None,
             conflict: None,
-            preview: Vec::new(),
+            preview: Default::default(),
         };
         form.kind(creation);
         form.dirty = false;
@@ -223,44 +223,19 @@ impl Editor {
         Ok(())
     }
 
-    /// Compute only a small preview after an edit. Never expand a rule from a redraw.
+    /// Recalculate only on user changes, never from a layout or redraw.
     pub fn refresh(&mut self, now: Timestamp, device: Uuid, shared: bool) {
-        self.preview.clear();
-        if self.creation != Creation::Chore {
-            return;
-        }
-        let prior = self.prior.as_ref().and_then(|old| old.plan.as_ref());
-        let plan = match self.schedule.plan(prior, now, device, shared) {
-            Ok(value) => value,
-            Err(message) => {
-                self.preview.push(message.into());
-                return;
+        let selected = self.preview.selected;
+        self.preview = match self.forecast(now, device, shared) {
+            Ok(mut value) => {
+                value.selected = selected;
+                value
             }
+            Err(message) => super::preview::Week {
+                note: Some(message.into()),
+                ..Default::default()
+            },
         };
-        match plan.rule.upcoming(now, Timestamp::MAX, None, 3) {
-            Ok(slots) => {
-                for slot in slots {
-                    let flag = if slot.paused {
-                        " · paused"
-                    } else if slot.skipped {
-                        " · skipped"
-                    } else if slot.adjusted {
-                        " · clock change"
-                    } else {
-                        ""
-                    };
-                    self.preview
-                        .push(format!("{}{flag}", slot.wall.strftime("%a %d %b %H:%M")));
-                }
-                if self.preview.is_empty() {
-                    self.preview
-                        .push("No future times in this schedule.".into());
-                }
-            }
-            Err(_) => self
-                .preview
-                .push("The preview could not be calculated.".into()),
-        }
     }
 }
 

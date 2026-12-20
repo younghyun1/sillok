@@ -109,7 +109,7 @@ impl App {
         self.show_editor()
     }
 
-    /// Only cadence changes need re-expansion of the next three slots.
+    /// Keep recurrence expansion out of layout, animation and text-only edits.
     pub fn preview(&mut self) {
         let state = match &self.session {
             Some(value) => value,
@@ -196,6 +196,10 @@ impl App {
                 form.schedule.follow = !form.schedule.follow;
                 form.schedule.changed = true;
             }
+            Ui::PreviewDay(index) => {
+                form.preview.selected = Some(index);
+                return Task::none();
+            }
             Ui::Advanced => {
                 form.schedule.advanced = !form.schedule.advanced;
                 return Task::none();
@@ -208,7 +212,7 @@ impl App {
                     Ui::Strong => form.schedule.strong = !form.schedule.strong,
                     _ => form.schedule.sensitive = !form.schedule.sensitive,
                 }
-                preview = false;
+                preview = matches!(input, Ui::Reminder | Ui::Quiet);
             }
             Ui::Category(id) => {
                 let ids = &mut form.item.categories;

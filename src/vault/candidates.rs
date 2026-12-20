@@ -2,13 +2,13 @@
 
 use super::evidence::Series;
 use crate::error::SillokError as Error;
-use jiff::{SignedDuration, Timestamp, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::Connection;
 use sillok_core::{
     Error as Domain,
     action::{Action, Outcome},
     client::Ref,
-    schedule::{calendar, clock::resolve, expand::Window, rule::Cadence, slot::Slot},
+    schedule::{calendar, clock::quiet, expand::Window, rule::Cadence, slot::Slot},
     task::{Plan, Reminder},
 };
 use uuid::Uuid;
@@ -62,7 +62,7 @@ impl Search {
         {
             let fire = match quiet(&zone, reminder, until) {
                 Ok(value) => value,
-                Err(error) => return Err(error),
+                Err(error) => return Err(error.into()),
             };
             if let Some(fire) = fire
                 && fire < self.until
@@ -149,7 +149,7 @@ impl Search {
                 };
                 let fire = match quiet(&zone, reminder, when) {
                     Ok(value) => value,
-                    Err(error) => return Err(error),
+                    Err(error) => return Err(error.into()),
                 };
                 let fire = match fire {
                     Some(value) if value < self.until => value,
@@ -200,34 +200,4 @@ fn better(next: Alarm, previous: Alarm, now: Timestamp) -> bool {
                 || next.fire == previous.fire && next.slot.when > previous.slot.when
         }
     }
-}
-
-/// Quiet times are civil times in the schedule zone, including overnight boundaries.
-fn quiet(
-    zone: &TimeZone,
-    settings: &Reminder,
-    when: Timestamp,
-) -> Result<Option<Timestamp>, Error> {
-    let local = zone.to_datetime(when);
-    let hours = match settings.quiet {
-        Some(value) if value.contains(local.time()) => value,
-        _ => return Ok(Some(when)),
-    };
-    if !settings.defer {
-        return Ok(None);
-    }
-    let date = if local.time() >= hours.end {
-        let value = match local.date().tomorrow() {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        value
-    } else {
-        local.date()
-    };
-    let (until, _) = match resolve(zone, date.to_datetime(hours.end)) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    Ok((until > when).then_some(until))
 }

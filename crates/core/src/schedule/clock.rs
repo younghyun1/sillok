@@ -29,3 +29,33 @@ pub fn resolve(zone: &TimeZone, wall: DateTime) -> Result<(Timestamp, bool)> {
 pub fn millis(value: Timestamp) -> i64 {
     value.as_second() * 1_000 + i64::from(value.subsec_nanosecond()).div_euclid(1_000_000)
 }
+
+/// Quiet times are civil times in the schedule zone, including overnight boundaries.
+pub fn quiet(
+    zone: &TimeZone,
+    settings: &crate::task::Reminder,
+    when: Timestamp,
+) -> Result<Option<Timestamp>> {
+    let local = zone.to_datetime(when);
+    let hours = match settings.quiet {
+        Some(value) if value.contains(local.time()) => value,
+        _ => return Ok(Some(when)),
+    };
+    if !settings.defer {
+        return Ok(None);
+    }
+    let date = if local.time() >= hours.end {
+        let value = match local.date().tomorrow() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        value
+    } else {
+        local.date()
+    };
+    let (until, _) = match resolve(zone, date.to_datetime(hours.end)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    Ok((until > when).then_some(until))
+}

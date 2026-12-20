@@ -114,13 +114,7 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
             Ui::Follow,
         ));
     }
-    if !editor.preview.is_empty() {
-        let mut preview = column![heading("Coming up", 14)].spacing(4);
-        for date in &editor.preview {
-            preview = preview.push(small(date.as_str()));
-        }
-        form = form.push(preview);
-    }
+    form = form.push(forecast(&editor.preview));
     form = form.push(alarms(app, editor)).push(action(
         icon::sliders_horizontal(),
         if s.advanced {
@@ -231,4 +225,48 @@ fn advanced(editor: &Editor) -> View<'_> {
             "For 1.25 L use 125 scaled units with 2 decimal places.",
         ))
         .into()
+}
+
+/// Keyboard accessible alternative to a strip of unlabeled dots. Selecting a
+/// day reveals resolved clock changes, exceptions and deferred delivery times.
+fn forecast(week: &sillok_forms::preview::Week) -> View<'_> {
+    let mut panel = column![heading("Next seven days", 14)].spacing(6);
+    let selected = week
+        .selected
+        .or_else(|| week.days.iter().position(|day| day.slots > 0));
+    if !week.days.is_empty() {
+        let mut days = Row::new().spacing(4);
+        for (index, day) in week.days.iter().enumerate() {
+            let count = if day.slots == 0 {
+                "·".to_owned()
+            } else {
+                day.slots.to_string()
+            };
+            let kind = if Some(index) == selected {
+                Kind::Active
+            } else if day.slots == 0 {
+                Kind::Muted
+            } else {
+                Kind::Outline
+            };
+            days = days.push(
+                labelled(
+                    format!("{}\n{count}", day.date.strftime("%a")),
+                    Ui::PreviewDay(index),
+                    kind,
+                )
+                .padding([6, 4]),
+            );
+        }
+        panel = panel
+            .push(small(week.cadence.as_str()))
+            .push(days.wrap().vertical_spacing(3));
+        if let Some(day) = selected.and_then(|i| week.days.get(i)) {
+            panel = panel.push(small(day.describe()));
+        }
+    }
+    if let Some(note) = week.note.as_deref() {
+        panel = panel.push(small(note));
+    }
+    panel.into()
 }

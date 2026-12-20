@@ -138,6 +138,7 @@ pub enum Ui {
     Strong,
     Sensitive,
     Advanced,
+    PreviewDay(usize),
     Follow,
     MoveOnce,
     ClearPauses,
