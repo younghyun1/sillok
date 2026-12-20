@@ -17,6 +17,7 @@ use uuid::Uuid;
 /// No debug or serialization for decrypted state.
 pub struct Vault {
     pub(crate) conn: Connection,
+    pub(super) daily_work: Option<super::statistics::WorkDays>,
     pub(crate) device: Device,
     pub(crate) account: Uuid,
     pub(crate) work: Uuid,
@@ -145,6 +146,7 @@ impl Vault {
             Err(error) => return Err(error.into()),
         };
         Ok(Self {
+            daily_work: None,
             conn,
             device,
             account,

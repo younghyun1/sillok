@@ -152,6 +152,53 @@ fn activity_and_planned_time_have_independent_sources() -> Result<(), Error> {
     );
     assert!(water_only.next.is_none());
     assert!(water_only.refresh_ms.is_some());
+    query.only = None;
+    query.date = jiff::civil::date(2026, 3, 8);
+    let next = match v.report(&query, 3, first) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(
+        next.days.iter().map(|d| d.work).collect::<Vec<_>>(),
+        [2, 1, 0]
+    );
+    query.zone = "UTC".into();
+    let changed = match v.report(&query, 3, first) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(
+        changed.days.iter().map(|d| d.work).collect::<Vec<_>>(),
+        [2, 2, 0]
+    );
+    let item = Box::new(Item {
+        id: Uuid::now_v7(),
+        title: "Backfill".into(),
+        ..Item::default()
+    });
+    let earlier = match "2026-03-08T01:00:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match v.commit(
+        work,
+        vec![Mutation {
+            id: Uuid::now_v7(),
+            change: Change::Save { base: None, item },
+        }],
+        earlier,
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let filled = match v.report(&query, 3, first) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(
+        filled.days.iter().map(|d| d.work).collect::<Vec<_>>(),
+        [3, 2, 0]
+    );
     Ok(())
 }
 

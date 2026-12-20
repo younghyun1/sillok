@@ -150,7 +150,7 @@ pub fn measure(scale: Scale) -> Result<()> {
         Err(error) => return Err(error.into()),
     }
     let before = Sample::capture();
-    let timings = match views(&v, query, scale.samples, scale.interactions, now) {
+    let timings = match views(&mut v, query, scale.samples, scale.interactions, now) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

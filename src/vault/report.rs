@@ -59,7 +59,7 @@ impl Span {
 
 impl Vault {
     /// A partial result is explicitly marked. A different generation invalidates accumulated pages.
-    pub fn report(&self, query: &Query, length: u16, now: Timestamp) -> Result<Report, Error> {
+    pub fn report(&mut self, query: &Query, length: u16, now: Timestamp) -> Result<Report, Error> {
         if query.pane != Pane::Insights {
             return Err(Domain::Invalid("insights filter").into());
         }

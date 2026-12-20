@@ -14,7 +14,7 @@ use std::time::Instant;
 use uuid::Uuid;
 /// Place rare and frequent matches in the report. Do not accept an empty page as a successful search.
 pub fn views(
-    v: &Vault,
+    v: &mut Vault,
     mut query: Query,
     samples: u16,
     turns: u16,
