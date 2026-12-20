@@ -54,6 +54,7 @@ fn replay_is_order_independent() -> Result<(), SillokError> {
         event(
             3,
             EventKind::RecordAmended {
+                clear_note: false,
                 record_id: b,
                 text: None,
                 status: Some(RecordStatus::Completed),

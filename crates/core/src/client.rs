@@ -1,0 +1,166 @@
+//! Typed local view models. IDs are stable across paging, editing and notification callbacks.
+
+use crate::{
+    action::Outcome,
+    analytics::Summary,
+    schedule::slot::{Slot, SlotKey},
+    task::{Category, Change, Item, Plan, Reminder},
+    view::View,
+};
+use jiff::{Timestamp, civil::Date};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// An item ID is scoped even if two legacy sources reused the same UUID.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Ref {
+    pub archive: Uuid,
+    pub item: Uuid,
+}
+
+/// A command reserves its identifier before it enters the helper queue.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mutation {
+    pub id: Uuid,
+    pub change: Change,
+}
+
+/// Paging, navigation and search share one bounded request.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pane {
+    #[default]
+    Today,
+    Inbox,
+    Upcoming,
+    History,
+    Trash,
+    Insights,
+    All,
+    Search,
+}
+
+/// The two UUIDs are the stable tie breaker in the combined view.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cursor {
+    pub updated: i64,
+    pub key: Ref,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Query {
+    pub pane: Pane,
+    pub date: Date,
+    pub zone: String,
+    pub archive: Option<Uuid>,
+    pub text: String,
+    pub category: Option<Uuid>,
+    pub view: Option<Ref>,
+    pub parent: Option<Ref>,
+    pub after: Option<Cursor>,
+    pub limit: u16,
+}
+
+/// Authority and slot information needed to render one actionable timeline entry.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Occasion {
+    pub key: SlotKey,
+    pub slot: Slot,
+    pub outcome: Option<Outcome>,
+    pub action: Option<Uuid>,
+    pub actor: Option<Uuid>,
+    pub actual: Option<Timestamp>,
+    pub eligible: bool,
+}
+
+impl Occasion {
+    /// One check-in must not close another nominal time.
+    pub fn open(self) -> bool {
+        self.eligible
+            && self.slot.eligible()
+            && !matches!(self.outcome, Some(Outcome::Done { .. } | Outcome::Skip))
+    }
+}
+
+/// The page owns its labels. Rendering borrows them directly.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Card {
+    pub key: Ref,
+    pub version: Uuid,
+    pub title: String,
+    pub icon: String,
+    pub accent: Option<u32>,
+    pub due: Option<Date>,
+    pub parent: Option<Uuid>,
+    pub objective: bool,
+    pub completed: bool,
+    pub trashed: bool,
+    pub recurring: bool,
+    pub next: Option<Occasion>,
+    pub updated: i64,
+    pub alert: bool,
+    pub muted: bool,
+    pub summary: Summary,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Page {
+    pub generation: i64,
+    pub items: Vec<Card>,
+    pub next: Option<Cursor>,
+    pub pending: i64,
+    pub conflicts: i64,
+    pub last_sync: Option<i64>,
+    pub destinations: i64,
+    pub timeline: Vec<Tick>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Tick {
+    pub key: Ref,
+    pub when: Timestamp,
+    pub planned: Option<Occasion>,
+    pub label: String,
+}
+
+/// Editing uses observed versions to avoid replacing newer work silently.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Detail {
+    pub archive: Uuid,
+    pub version: Uuid,
+    pub item: Item,
+    pub created: i64,
+    pub updated: i64,
+    pub reason: Option<String>,
+    pub repository: Option<String>,
+    pub revision: Option<Uuid>,
+    pub plan: Option<Plan>,
+    pub alert_version: Option<Uuid>,
+    pub reminder: Reminder,
+    pub muted: bool,
+    pub children: i64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Catalog {
+    pub groups: Vec<(Uuid, Uuid, Category)>,
+    pub views: Vec<(Uuid, Uuid, View)>,
+}
+
+/// A bounded history slice can be displayed without retaining entire event payloads.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Entry {
+    pub id: Uuid,
+    pub author: Uuid,
+    pub at: Timestamp,
+    pub label: String,
+    pub conflict: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Day {
+    pub date: Date,
+    pub counts: Summary,
+    pub work: u64,
+}

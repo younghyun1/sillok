@@ -77,6 +77,7 @@ fn build(ops: &[Op]) -> Vec<Event> {
             }
             Op::Amend { target, status } => match pick(*target) {
                 Some(record_id) => EventKind::RecordAmended {
+                    clear_note: false,
                     record_id,
                     text: None,
                     status: Some(

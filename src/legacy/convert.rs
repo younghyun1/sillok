@@ -135,6 +135,7 @@ fn convert_kind(event: &LegacyEvent, days: &HashSet<LegacyId>) -> Vec<EventKind>
         }],
         LegacyEventKind::ObjectiveCompleted { objective_id, note } => {
             vec![EventKind::RecordAmended {
+                clear_note: false,
                 record_id: record(*objective_id),
                 text: None,
                 status: Some(RecordStatus::Completed),
@@ -197,6 +198,7 @@ fn convert_kind(event: &LegacyEvent, days: &HashSet<LegacyId>) -> Vec<EventKind>
             };
             if text.is_some() || status_change.is_some() || purpose.is_some() || tags.is_some() {
                 kinds.push(EventKind::RecordAmended {
+                    clear_note: false,
                     record_id: record(*record_id),
                     text: text.clone(),
                     status: status_change,

@@ -50,6 +50,9 @@ CREATE TABLE outcome (
     outcome_revision BLOB NOT NULL,
     outcome_id BLOB NOT NULL,
     outcome_slot BLOB NOT NULL CHECK(length(outcome_slot) BETWEEN 1 AND 512),
+    outcome_member BLOB NOT NULL CHECK(length(outcome_member)=16),
+    outcome_amount INTEGER NOT NULL DEFAULT 0 CHECK(outcome_amount>=0),
+    outcome_depth INTEGER NOT NULL DEFAULT 0 CHECK(outcome_depth>=0),
     outcome_due_ms INTEGER NOT NULL,
     outcome_actual_ms INTEGER NOT NULL,
     outcome_winner INTEGER NOT NULL DEFAULT 0 CHECK(outcome_winner IN (0,1)),
@@ -64,6 +67,8 @@ CREATE TABLE outcome (
 CREATE UNIQUE INDEX outcome_winner_idx ON outcome(outcome_archive_id,outcome_revision,outcome_slot) WHERE outcome_winner=1;
 CREATE INDEX outcome_slot_idx ON outcome(outcome_archive_id,outcome_revision,outcome_slot,outcome_id);
 CREATE INDEX outcome_due_idx ON outcome(outcome_archive_id,outcome_revision,outcome_due_ms,outcome_id);
+CREATE INDEX outcome_target_idx ON outcome(outcome_archive_id,outcome_revision,outcome_member,outcome_due_ms,outcome_amount) WHERE outcome_winner=1;
+CREATE INDEX outcome_anchor_idx ON outcome(outcome_archive_id,outcome_revision,outcome_member,outcome_depth) WHERE outcome_winner=1 AND outcome_closed=1;
 CREATE INDEX outcome_actual_idx ON outcome(outcome_archive_id,outcome_actual_ms,outcome_id);
 CREATE INDEX outcome_snoozed_idx ON outcome(outcome_archive_id,outcome_revision,outcome_snoozed_ms) WHERE outcome_snoozed_ms IS NOT NULL;
 

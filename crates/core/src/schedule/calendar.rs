@@ -233,3 +233,31 @@ pub(super) fn candidate(rule: &Rule, date: Date, index: u16) -> Result<Option<Da
         Cadence::After { .. } | Cadence::Interval { .. } => Err(Error::Invalid("calendar cadence")),
     }
 }
+/// Inclusive start and exclusive end of a civil goal period. Never add fixed hours to a timestamp.
+pub fn period_bounds(
+    date: Date,
+    period: Period,
+    zone: &jiff::tz::TimeZone,
+) -> Result<(jiff::Timestamp, jiff::Timestamp)> {
+    let start = match period_start(date, period) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let days = match period {
+        Period::Day => 1,
+        Period::Week { .. } => 7,
+    };
+    let end = match start.checked_add(SignedDuration::from_hours(24 * days)) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (from, _) = match super::clock::resolve(zone, start.at(0, 0, 0, 0)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let (until, _) = match super::clock::resolve(zone, end.at(0, 0, 0, 0)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    Ok((from, until))
+}

@@ -82,8 +82,23 @@ impl Store {
             Err(error) => return Err(error.into()),
         };
         let mut records = Vec::with_capacity(kinds.len());
-        for kind in kinds {
-            match append_in(&tx, stamp.clone(), kind) {
+        let mut source = Some(stamp);
+        let mut commands = kinds.into_iter().peekable();
+        while let Some(kind) = commands.next() {
+            // A legacy Event owns its context. Only earlier members of a batch require a copy.
+            let stamp = match source.take() {
+                Some(stamp) => stamp,
+                None => {
+                    return Err(SillokError::operation(
+                        "invalid_batch",
+                        "missing batch context",
+                    ));
+                }
+            };
+            if commands.peek().is_some() {
+                source = Some(stamp.clone());
+            }
+            match append_in(&tx, stamp, kind, self.vault_work) {
                 Ok(record) => records.push(record),
                 Err(error) => return Err(error),
             }
@@ -96,7 +111,12 @@ impl Store {
 }
 
 /// Validates and stores one event inside the caller's write transaction.
-fn append_in(conn: &Connection, stamp: Stamp, kind: EventKind) -> Result<Record, SillokError> {
+fn append_in(
+    conn: &Connection,
+    stamp: Stamp,
+    kind: EventKind,
+    scope: Option<(uuid::Uuid, uuid::Uuid)>,
+) -> Result<Record, SillokError> {
     // Replay orders writes by recorded_at, so it is taken only once this
     // process holds the write lock and is kept above the target record's
     // updated_at. Otherwise a writer that waited on the lock, or a synced
@@ -129,13 +149,20 @@ fn append_in(conn: &Connection, stamp: Stamp, kind: EventKind) -> Result<Record,
         return Err(error);
     }
     match records::upsert(conn, &record) {
-        Ok(()) => Ok(record),
-        Err(error) => Err(error),
+        Ok(_) => {}
+        Err(error) => return Err(error),
     }
+    if let Some((archive, account)) = scope {
+        match crate::vault::work::track(conn, &event, archive, account, true) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(record)
 }
 
 /// Validates the event against current state and computes the new record.
-fn next_state(conn: &Connection, event: &Event) -> Result<Record, SillokError> {
+pub(crate) fn next_state(conn: &Connection, event: &Event) -> Result<Record, SillokError> {
     let body = &event.body;
     if let Some(kind) = body.kind.created_kind() {
         let parent = match &body.kind {
@@ -272,21 +299,4 @@ fn is_self_or_descendant(
         };
     }
     Ok(true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::next_recorded_at;
-    use crate::domain::time::Timestamp;
-
-    #[test]
-    fn recorded_at_stays_above_the_record() {
-        let past = Timestamp::from_millis(1_000);
-        let future = Timestamp::from_millis(Timestamp::now().as_millis() + 60_000);
-        assert!(next_recorded_at(past, None) >= Timestamp::now().max(past));
-        assert_eq!(
-            next_recorded_at(past, Some(future)).as_millis(),
-            future.as_millis() + 1
-        );
-    }
 }

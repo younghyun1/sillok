@@ -115,6 +115,7 @@ pub fn objective_complete(
         &mut store,
         "objective",
         EventKind::RecordAmended {
+            clear_note: false,
             record_id,
             text: None,
             status: Some(RecordStatus::Completed),
@@ -171,6 +172,7 @@ pub fn amend(ctx: &mut Ctx, args: AmendArgs) -> Result<Outcome, SillokError> {
         ctx,
         "amend",
         EventKind::RecordAmended {
+            clear_note: false,
             record_id,
             text,
             status,

@@ -1,11 +1,26 @@
 pub mod archive;
+pub mod candidates;
 pub mod catalog;
 pub mod cipher;
+pub mod commit;
 pub mod conversion;
 pub mod credentials;
 mod cutover;
+pub mod deadlines;
+pub mod detail;
+pub mod evidence;
 pub mod files;
+pub mod group;
+pub mod history;
 pub mod inspection;
+pub mod items;
+pub mod ledger;
 pub mod migration;
+mod mirror;
+pub mod outcomes;
+pub mod plans;
 pub mod profile;
 pub mod schema;
+pub mod work;
+#[cfg(test)]
+mod write_tests;

@@ -132,6 +132,12 @@ impl SillokError {
     }
 }
 
+impl From<jiff::Error> for SillokError {
+    fn from(error: jiff::Error) -> Self {
+        Self::Domain(sillok_core::Error::Time(error))
+    }
+}
+
 impl From<rusqlite::Error> for SillokError {
     fn from(value: rusqlite::Error) -> Self {
         // Contention surfaces as SQLITE_BUSY/SQLITE_LOCKED once busy_timeout

@@ -92,6 +92,7 @@ pub fn apply(record: &mut Record, event: &EventBody) -> bool {
             clear_purpose,
             tags,
             note,
+            clear_note,
             ..
         } => {
             if let Some(value) = text {
@@ -108,6 +109,9 @@ pub fn apply(record: &mut Record, event: &EventBody) -> bool {
             }
             if let Some(value) = tags {
                 record.tags = value.clone();
+            }
+            if *clear_note {
+                record.note = None;
             }
             if let Some(value) = note {
                 record.note = Some(value.clone());

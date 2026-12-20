@@ -56,6 +56,8 @@ pub enum EventKind {
         tags: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        clear_note: bool,
     },
     /// Re-parents a record; `None` makes it top-level.
     RecordMoved {
