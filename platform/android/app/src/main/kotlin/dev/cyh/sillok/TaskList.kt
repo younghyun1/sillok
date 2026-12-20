@@ -66,6 +66,13 @@ private fun TaskLine(screen: Screen, row: TaskRow, compact: Boolean, modifier: M
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val slot = row.slot
+    val recorded = if (row.scheduled) slot == null && row.done > 0uL else row.completed
+    val action = when {
+        row.scheduled && recorded -> "Checked in"
+        row.scheduled -> "Check in"
+        recorded -> "Reopen"
+        else -> "Complete"
+    }
     val selected = screen.selected
     val accent = row.accent?.let { Color(0xff000000L or it.toLong()) } ?: MaterialTheme.colorScheme.secondary
     val color = if (row.identity in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
@@ -81,10 +88,10 @@ private fun TaskLine(screen: Screen, row: TaskRow, compact: Boolean, modifier: M
             Box(Modifier.width(4.dp).height(38.dp).background(accent, RoundedCornerShape(4.dp)))
             if (selected.isNotEmpty()) Checkbox(row.identity in selected, { screen.pick(row.identity) })
             else if (!row.trashed) Checkbox(
-                checked = if (row.scheduled) slot == null && row.done > 0uL else row.completed,
+                checked = recorded,
                 onCheckedChange = { screen.toggle(row) },
                 enabled = if (row.scheduled) slot?.available == true else row.editable,
-                modifier = Modifier.semantics { contentDescription = "Complete ${row.title}" }
+                modifier = Modifier.semantics { contentDescription = "$action ${row.title}" }
             )
             Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
                 Text(listOf(row.icon, row.title).filter { it.isNotBlank() }.joinToString(" "),

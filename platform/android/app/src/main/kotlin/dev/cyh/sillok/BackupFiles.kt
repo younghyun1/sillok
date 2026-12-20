@@ -3,6 +3,7 @@ package dev.cyh.sillok
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import android.net.Uri
+import android.os.storage.StorageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,7 +42,11 @@ private suspend fun transfer(
             if (written != file.length()) throw IOException("Incomplete export")
         } else {
             resolver.openInputStream(uri)?.use { input ->
-                val maximum = (file.parentFile?.usableSpace ?: 0L) / 3
+                // Leave room for verification and publication without evicting other apps' caches.
+                val storage = screen.app.getSystemService(StorageManager::class.java)
+                    ?: throw IOException("Storage unavailable")
+                val volume = storage.getUuidForPath(directory.toFile())
+                val maximum = minOf(storage.getAllocatableBytes(volume), directory.toFile().usableSpace) / 3
                 val buffer = ByteArray(65536)
                 var total = 0L
                 file.outputStream().use { output ->

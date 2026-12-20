@@ -14,12 +14,13 @@ struct TaskLine: View {
                         .frame(width: 44, height: 44)
                 }.accessibilityLabel("Select \(row.title)")
             } else if !row.trashed {
+                let complete = row.scheduled ? row.slot == nil && row.done > 0 : row.completed
+                let action = row.scheduled ? (complete ? "Checked in" : "Check in") : (complete ? "Reopen" : "Complete")
                 Button { model.toggle(row) } label: {
-                    let complete = row.scheduled ? row.slot == nil && row.done > 0 : row.completed
                     Image(systemName: complete ? "checkmark.circle.fill" : "circle")
                         .font(.title2).frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(row.completed ? "Reopen \(row.title)" : "Complete \(row.title)")
+                .accessibilityLabel("\(action) \(row.title)")
                 .disabled(row.scheduled ? row.slot?.available != true : !row.editable)
             }
             Button {

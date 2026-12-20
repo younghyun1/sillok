@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
+import androidx.core.content.edit
 import androidx.core.app.NotificationCompat
 import dev.cyh.sillok.nativecore.Alarm
 import kotlinx.coroutines.sync.Mutex
@@ -63,7 +64,7 @@ class Alarms(private val app: Sillok) {
         clock.cancelAll()
         for (handle in preferences.getStringSet("pending", null).orEmpty()) withdraw(handle)
         center.cancelAll()
-        preferences.edit().clear().apply()
+        preferences.edit { clear() }
     }
 
     private fun arm(entry: Alarm) {
@@ -103,7 +104,7 @@ class Alarms(private val app: Sillok) {
             accepted += entry.handle
             last = entry.fireMs
         }
-        preferences.edit().putStringSet("pending", accepted).apply()
+        preferences.edit { putStringSet("pending", accepted) }
         app.core.acknowledge(accepted.toList(), horizon.cancel)
         if (horizon.cancel.size == 64) Reconcile.enqueue(app)
         Coverage(last, horizon.limited, allowedNow, exact, incomplete)

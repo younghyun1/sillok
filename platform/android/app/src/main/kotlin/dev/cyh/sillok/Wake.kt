@@ -1,5 +1,6 @@
 package dev.cyh.sillok
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -62,7 +63,14 @@ class AlarmReceiver : BroadcastReceiver() {
 }
 
 class ReconcileReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Reconcile.enqueue(context, force = true)
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED ->
+                Reconcile.enqueue(context, force = true)
+        }
+    }
 }
 
 /** No periodic work. Refill and sync requests have separate coalescing keys. */

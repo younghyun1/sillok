@@ -10,6 +10,7 @@
         android:label="Sillok"
         android:theme="@style/AppTheme"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false"
         android:allowClearUserData="true"
         android:supportsRtl="true">

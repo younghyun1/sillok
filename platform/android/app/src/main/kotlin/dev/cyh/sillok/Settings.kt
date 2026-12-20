@@ -4,7 +4,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import android.Manifest
 import android.content.Intent
-import android.net.Uri
+import android.content.ActivityNotFoundException
+import androidx.core.net.toUri
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,15 @@ fun AlertAccess(screen: Screen) {
     val result = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         screen.reconcile(true)
     }
+    fun launch(intent: Intent, fallback: String) {
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            screen.issue = fallback
+        } catch (_: SecurityException) {
+            screen.issue = fallback
+        }
+    }
     val coverage = screen.coverage
     if (!coverage.allowed) {
         Caption("Allow private, generic reminders with Done, Snooze and Skip. Text stays hidden on the lock screen.")
@@ -36,18 +46,17 @@ fun AlertAccess(screen: Screen) {
     }
     if (!coverage.allowed || coverage.incomplete) {
         TextButton(onClick = {
-            context.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            launch(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                 putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-            })
+            }, "Open notification channels in system settings.")
         }) { Text("Notification channels") }
     }
     if (!coverage.exact) {
         Caption("Strong alerts may arrive late without exact-alarm access. Ordinary reminders use flexible delivery.")
         TextButton(onClick = {
             val settings = Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                Uri.parse("package:${context.packageName}"))
-            if (settings.resolveActivity(context.packageManager) != null) context.startActivity(settings)
-            else screen.issue = "Open Alarms & reminders in system settings."
+                "package:${context.packageName}".toUri())
+            launch(settings, "Open Alarms & reminders in system settings.")
         }) { Text("Choose exact-alarm access") }
     }
 }

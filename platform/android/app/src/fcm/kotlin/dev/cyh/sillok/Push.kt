@@ -1,6 +1,8 @@
 package dev.cyh.sillok
 
+import android.annotation.SuppressLint
 import android.content.Context
+import androidx.core.content.edit
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
@@ -57,17 +59,19 @@ object Push {
                 service.unregister()
                 throw error
             }
-            prefs(app).edit().putBoolean("enabled", true).apply()
+            prefs(app).edit { putBoolean("enabled", true) }
             service.isAutoInitEnabled = true
         } else {
             app.core.push(false, null)
             service.isAutoInitEnabled = false
-            prefs(app).edit().putBoolean("enabled", false).apply()
+            prefs(app).edit { putBoolean("enabled", false) }
             service.unregister().await()
         }
     }
 }
 
+// Lint still checks for onNewToken. The current SDK refreshes the installation ID via onRegistered.
+@SuppressLint("MissingFirebaseInstanceTokenRefresh")
 class WakeService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         if (Push.enabled(sillok)) Reconcile.enqueue(this, sync = true)

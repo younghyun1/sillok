@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.cyh.sillok.nativecore.*
@@ -57,7 +58,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
     var coverage by mutableStateOf(Coverage())
     private var lastDate = LocalDate.now()
     var query by mutableStateOf(initial())
-    var dayCount by mutableStateOf(35)
+    var dayCount by mutableIntStateOf(35)
     var editor by mutableStateOf<Composer?>(null)
     var activity by mutableStateOf<ItemRef?>(null)
     var settings by mutableStateOf(false)

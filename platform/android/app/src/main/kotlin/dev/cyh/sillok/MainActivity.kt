@@ -1,7 +1,8 @@
 package dev.cyh.sillok
 
 import android.content.Intent
-import android.net.Uri
+import android.content.ActivityNotFoundException
+import androidx.core.net.toUri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -21,8 +22,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             SillokTheme {
                 Root(screen) { url ->
-                    val uri = Uri.parse(url)
-                    if (uri.scheme == "https") CustomTabsIntent.Builder().build().launchUrl(this, uri)
+                    val uri = url.toUri()
+                    if (uri.scheme == "https") {
+                        try {
+                            CustomTabsIntent.Builder().build().launchUrl(this, uri)
+                        } catch (_: ActivityNotFoundException) {
+                            screen.issue = "Install a browser to continue signing in."
+                        } catch (_: SecurityException) {
+                            screen.issue = "This device blocks opening the sign-in page."
+                        }
+                    }
                 }
             }
         }
