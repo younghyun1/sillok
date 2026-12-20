@@ -99,14 +99,41 @@ impl Key {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let kdf = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-        let mut key = Zeroizing::new([0; 32]);
-        match kdf.hash_password_into(password, salt, key.as_mut()) {
-            Ok(_) => {}
+        let key = match derive_material(password, salt, params) {
+            Ok(value) => value,
             Err(error) => return Err(error.into()),
-        }
+        };
         Ok(Self(key))
     }
+}
+
+/// The allocator used by Argon2 does not clear its scratch space on drop.
+/// Own the blocks explicitly so both success and error paths erase them.
+pub fn derive_material(
+    password: &[u8],
+    salt: &[u8],
+    params: Params,
+) -> Result<Zeroizing<[u8; 32]>> {
+    if !(19 * 1024..=524288).contains(&params.m_cost())
+        || !(2..=6).contains(&params.t_cost())
+        || params.p_cost() != 1
+        || password.len() > 1024
+    {
+        return Err(Error::Credentials);
+    }
+    let count = params.block_count();
+    let mut blocks = Zeroizing::new(Vec::<argon2::Block>::new());
+    if blocks.try_reserve_exact(count).is_err() {
+        return Err(Error::Limit);
+    }
+    blocks.resize(count, argon2::Block::default());
+    let kdf = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut key = Zeroizing::new([0; 32]);
+    match kdf.hash_password_into_with_memory(password, salt, key.as_mut(), blocks.as_mut_slice()) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(key)
 }
 
 /// Binary strings have a single base64 spelling. Decoding is bounded before allocation.
