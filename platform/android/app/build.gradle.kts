@@ -79,5 +79,7 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     add("fcmImplementation", "com.google.firebase:firebase-messaging:26.0.3")
+    add("fcmImplementation", "com.google.firebase:firebase-installations:20.0.1")
+    add("fcmImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     add("fcmImplementation", "com.google.firebase:firebase-common:23.0.0")
 }

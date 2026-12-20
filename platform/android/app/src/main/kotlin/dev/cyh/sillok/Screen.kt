@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -36,7 +37,13 @@ fun describe(error: Exception): String = when (error) {
 class Screen(application: Application) : AndroidViewModel(application) {
     val app = application.sillok
     val core get() = app.core
-    private var session = SupervisorJob(viewModelScope.coroutineContext[Job])
+    // Cancel the active vault's work as a group without detaching from the ViewModel.
+    private fun sessionScope(): CoroutineScope {
+        val parent = viewModelScope.coroutineContext
+        return CoroutineScope(parent + SupervisorJob(parent[Job]))
+    }
+
+    private var session = sessionScope()
     private var observer: Job? = null
     private var loading: Job? = null
     private var wake: Job? = null
@@ -68,7 +75,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
         "", SearchScope.SUMMARY, "", "", "", "", "", "", null
     )
 
-    fun execute(action: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch(session) {
+    fun execute(action: suspend CoroutineScope.() -> Unit): Job = session.launch {
         try {
             action()
         } catch (cancelled: CancellationException) {
@@ -217,7 +224,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
 
     private fun reset() {
         session.cancel()
-        session = SupervisorJob(viewModelScope.coroutineContext[Job])
+        session = sessionScope()
         library = null
         account = null
         page = null

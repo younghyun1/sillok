@@ -1,5 +1,7 @@
 package dev.cyh.sillok
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,11 +65,11 @@ private suspend fun transfer(
 
 @Composable
 fun BackupFiles(screen: Screen, mode: BackupMode, close: () -> Unit) {
-    var recovery by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
+    val recovery = remember { TextFieldState() }
+    val password = remember { TextFieldState() }
+    val repeat = remember { TextFieldState() }
     var kit by remember { mutableStateOf("") }
-    var proof by remember { mutableStateOf("") }
+    val proof = remember { TextFieldState() }
     var retired by remember { mutableStateOf(false) }
     val restore = mode == BackupMode.Restore
     val verify = mode == BackupMode.Check
@@ -77,7 +79,7 @@ fun BackupFiles(screen: Screen, mode: BackupMode, close: () -> Unit) {
             screen.opening = true
             screen.execute {
                 try {
-                    transfer(screen, mode, uri, password, recovery, kit)
+                    transfer(screen, mode, uri, password.text.toString(), recovery.text.toString().trim().uppercase(), kit)
                     if (restore) screen.enrolled = true
                     screen.issue = when (mode) {
                         BackupMode.Save -> "Backup saved. Keep the recovery key separately."
@@ -107,10 +109,10 @@ fun BackupFiles(screen: Screen, mode: BackupMode, close: () -> Unit) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Caption("Verifying encrypted backup…")
             } else {
-                Field("Offline recovery key", recovery, secret = true) { recovery = it.trim().uppercase() }
-                if (!verify) Field(if (restore) "New password" else "Current vault password", password, secret = true) { password = it }
+                Secret("Offline recovery key", recovery)
+                if (!verify) Secret(if (restore) "New password" else "Current vault password", password)
                 if (restore) {
-                    Field("Repeat new password", repeat, secret = true) { repeat = it }
+                    Secret("Repeat new password", repeat)
                     SwitchRow("The original installation will stay offline", retired) { retired = it }
                     if (kit.isEmpty()) {
                         OutlinedButton(onClick = { screen.execute { kit = screen.core.newKit() } }) {
@@ -119,15 +121,15 @@ fun BackupFiles(screen: Screen, mode: BackupMode, close: () -> Unit) {
                     } else {
                         Caption("Keep this new key separate. The earlier key still opens the backup.")
                         SelectionContainer { Text(kit) }
-                        Field("Final eight characters of new key", proof, secret = true) { proof = it.trim().uppercase() }
+                        Secret("Final eight characters of new key", proof)
                     }
                 }
                 Button(onClick = {
                     if (mode == BackupMode.Save) save.launch("Sillok.sillok")
                     else open.launch(arrayOf("*/*"))
-                }, enabled = recovery.length == 52 && (verify || password.isNotEmpty()) &&
-                    (!restore || (password.trim().length >= 15 && repeat == password && retired &&
-                        proof.length == 8 && kit.endsWith(proof)))
+                }, enabled = recovery.text.trim().length == 52 && (verify || password.text.isNotEmpty()) &&
+                    (!restore || (password.text.trim().length >= 15 && password.text.contentEquals(repeat.text) && retired &&
+                        proof.text.length == 8 && kit.endsWith(proof.text, ignoreCase = true)))
                 ) { Text(if (mode == BackupMode.Save) "Save encrypted file…" else "Choose a .sillok file…") }
                 TextButton(onClick = close) { Text("Back") }
             }

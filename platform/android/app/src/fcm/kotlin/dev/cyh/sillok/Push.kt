@@ -6,9 +6,10 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import com.google.firebase.installations.FirebaseInstallations
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
 
 /** Optional client configuration. No device registration until the user requests wake hints. */
 object Push {
@@ -37,26 +38,33 @@ object Push {
         if (enabled(app)) start(app)
     }
 
-    private suspend fun token(app: Sillok): String = suspendCancellableCoroutine { continuation ->
-        start(app).token.addOnCompleteListener { response ->
-            if (continuation.isActive) {
-                if (response.isSuccessful) continuation.resume(response.result)
-                else continuation.resumeWithException(IllegalStateException("No push token"))
-            }
-        }
+    private val registration = Mutex()
+
+    // Calling register() from onRegistered's worker would trigger another callback.
+    suspend fun registerIfEnabled(app: Sillok) = registration.withLock {
+        if (enabled(app)) app.core.push(false, FirebaseInstallations.getInstance().id.await())
     }
 
-    suspend fun registerIfEnabled(app: Sillok) {
-        if (enabled(app)) app.core.push(false, token(app))
-    }
-
-    suspend fun change(app: Sillok, enabled: Boolean) {
-        if (!available) return
+    suspend fun change(app: Sillok, enabled: Boolean) = registration.withLock {
+        if (!available || enabled == Push.enabled(app)) return@withLock
         val service = start(app)
-        app.core.push(false, if (enabled) token(app) else null)
-        prefs(app).edit().putBoolean("enabled", enabled).apply()
-        service.isAutoInitEnabled = enabled
-        if (!enabled) service.deleteToken()
+        if (enabled) {
+            service.register().await()
+            try {
+                app.core.push(false, FirebaseInstallations.getInstance().id.await())
+            } catch (error: Exception) {
+                // Auto-init is still off. Request provider cleanup even if the operation was cancelled.
+                service.unregister()
+                throw error
+            }
+            prefs(app).edit().putBoolean("enabled", true).apply()
+            service.isAutoInitEnabled = true
+        } else {
+            app.core.push(false, null)
+            service.isAutoInitEnabled = false
+            prefs(app).edit().putBoolean("enabled", false).apply()
+            service.unregister().await()
+        }
     }
 }
 
@@ -65,7 +73,7 @@ class WakeService : FirebaseMessagingService() {
         if (Push.enabled(sillok)) Reconcile.enqueue(this, sync = true)
     }
 
-    override fun onNewToken(token: String) {
+    override fun onRegistered(installationId: String) {
         if (Push.enabled(sillok)) Reconcile.enqueue(this, sync = true, refreshToken = true)
     }
 }

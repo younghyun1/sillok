@@ -13,8 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,12 +63,19 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-fun Field(label: String, value: String, modifier: Modifier = Modifier, secret: Boolean = false,
+fun Field(label: String, value: String, modifier: Modifier = Modifier,
           multi: Boolean = false, edit: (String) -> Unit) {
     OutlinedTextField(value, edit, modifier.fillMaxWidth(), label = { Text(label) },
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         singleLine = !multi, minLines = if (multi) 3 else 1,
         shape = RoundedCornerShape(14.dp))
+}
+
+/** Never place vault credentials in a saved activity bundle or expose clipboard actions. */
+@Composable
+fun Secret(label: String, state: TextFieldState) {
+    OutlinedSecureTextField(state = state, modifier = Modifier.fillMaxWidth(),
+        textObfuscationMode = TextObfuscationMode.Hidden,
+        label = { Text(label) }, shape = RoundedCornerShape(14.dp))
 }
 
 @Composable

@@ -41,10 +41,29 @@ impl Registration {
                     && token.len().is_multiple_of(2)
                     && token.bytes().all(|b| b.is_ascii_hexdigit())
             }
-            Service::Fcm => token
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-' | b'.')),
+            // FCM identifies an installation with an unpadded URL-safe FID.
+            Service::Fcm => {
+                token.len() <= 128
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            }
             Service::Browser => token.starts_with("https://"),
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::{Registration, Service};
+
+    #[test]
+    fn firebase_accepts_installations_instead_of_legacy_registration_tokens() {
+        let mut registration = Registration {
+            service: Service::Fcm,
+            token: "fresh_device-synthetic".into(),
+        };
+        assert!(registration.valid());
+        registration.token.push_str(":legacy");
+        assert!(!registration.valid());
     }
 }

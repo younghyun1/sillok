@@ -1,5 +1,7 @@
 package dev.cyh.sillok
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,10 +26,10 @@ fun Gate(screen: Screen) {
     val enrolled = screen.enrolled
     var recovery by remember { mutableStateOf(false) }
     var kit by remember { mutableStateOf("") }
-    var proof by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
-    var prior by remember { mutableStateOf("") }
+    val proof = remember { TextFieldState() }
+    val password = remember { TextFieldState() }
+    val repeat = remember { TextFieldState() }
+    val prior = remember { TextFieldState() }
     var background by remember { mutableStateOf(true) }
     val fresh = enrolled == false || recovery
     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
@@ -41,10 +43,10 @@ fun Gate(screen: Screen) {
             } else {
                 Heading(if (recovery) "Recover this vault" else if (fresh) "Create a local vault" else "Unlock your vault")
                 if (recovery) Caption("Recovery replaces the database key and signs this device out locally. Sign in again to end its old server sessions. Keep the old key for earlier backups.")
-                if (recovery) Field("Current recovery key", prior, secret = true) { prior = it }
-                Field(if (fresh) "New password · 15+ characters" else "Password", password, secret = true) { password = it }
+                if (recovery) Secret("Current recovery key", prior)
+                Secret(if (fresh) "New password · 15+ characters" else "Password", password)
                 if (fresh) {
-                    Field("Repeat password", repeat, secret = true) { repeat = it }
+                    Secret("Repeat password", repeat)
                     if (kit.isEmpty()) {
                         OutlinedButton(onClick = {
                             screen.execute { kit = screen.core.newKit() }
@@ -52,19 +54,20 @@ fun Gate(screen: Screen) {
                     } else {
                         Caption("Keep this key offline and separate from this device. It opens your local vault without the password.")
                         SelectionContainer { Text(kit, style = MaterialTheme.typography.bodyLarge) }
-                        Field("Final eight characters of the new key", proof, secret = true) { proof = it.trim().uppercase() }
+                        Secret("Final eight characters of the new key", proof)
                     }
                 }
                 SwitchRow("Allow background reminders", background) { background = it }
                 Caption("After the first device unlock, Android Keystore can reopen this vault. Lock Vault removes access. Use test data pending independent review.")
                 Button(onClick = {
-                    screen.unlock(password, if (fresh) kit else null, if (recovery) prior else null, background)
-                    password = ""
-                    repeat = ""
-                    prior = ""
+                    screen.unlock(password.text.toString(), if (fresh) kit else null,
+                        if (recovery) prior.text.toString().trim().uppercase() else null, background)
+                    password.clearText()
+                    repeat.clearText()
+                    prior.clearText()
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                    enabled = password.isNotEmpty() && (!fresh || (password.trim().length >= 15 && password == repeat && proof.length == 8 && kit.endsWith(proof))) &&
-                        (!recovery || prior.length >= 52)) {
+                    enabled = password.text.isNotEmpty() && (!fresh || (password.text.trim().length >= 15 && password.text.contentEquals(repeat.text) && proof.text.length == 8 && kit.endsWith(proof.text, ignoreCase = true))) &&
+                        (!recovery || prior.text.trim().length == 52)) {
                     Text(if (recovery) "Replace password and key" else if (fresh) "Create vault" else "Unlock")
                 }
                 if (!recovery) {
@@ -76,9 +79,11 @@ fun Gate(screen: Screen) {
                 }
                 if (enrolled) TextButton(onClick = {
                     recovery = !recovery
-                    prior = ""
+                    password.clearText()
+                    repeat.clearText()
+                    prior.clearText()
                     kit = ""
-                    proof = ""
+                    proof.clearText()
                 }) { Text(if (recovery) "Back to password" else "Use recovery key") }
             }
         }

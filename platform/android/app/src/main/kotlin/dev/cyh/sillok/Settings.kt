@@ -1,5 +1,7 @@
 package dev.cyh.sillok
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -108,7 +110,7 @@ fun Settings(screen: Screen, library: LibraryState, openBrowser: (String) -> Uni
 @Composable
 private fun Connection(screen: Screen, account: AccountState, openBrowser: (String) -> Unit) {
     var origin by remember { mutableStateOf(account.origin ?: "https://") }
-    var token by remember { mutableStateOf("") }
+    val token = remember { TextFieldState() }
     var strict by remember { mutableStateOf(if (account.origin == null) true else account.strict) }
     var logout by remember { mutableStateOf(false) }
     var push by remember { mutableStateOf(Push.enabled(screen.app)) }
@@ -117,14 +119,14 @@ private fun Connection(screen: Screen, account: AccountState, openBrowser: (Stri
         account.issue?.let { Caption(it.replace('_', ' ')) }
         if (!account.signedIn) {
             Field("Service URL", origin) { origin = it }
-            Field("Invitation or enrollment code", token, secret = true) { token = it }
+            Secret("Invitation or enrollment code", token)
             SwitchRow("Require hybrid TLS 1.3", strict) { strict = it }
             if (!strict) Caption("Compatibility mode can negotiate classical TLS 1.3.")
             Caption("Your provider handles passwords, passkeys and MFA in the system browser. Your vault password stays on this device.")
             Button(onClick = {
                 screen.execute {
-                    val url = screen.core.login(origin.trim(), strict, token.trim())
-                    token = ""
+                    val url = screen.core.login(origin.trim(), strict, token.text.toString().trim())
+                    token.clearText()
                     openBrowser(url)
                 }
             }) { Text("Sign in with browser") }
@@ -144,9 +146,15 @@ private fun Connection(screen: Screen, account: AccountState, openBrowser: (Stri
             Caption("HTTP/2 events are the default. Changing the live stream preserves the encrypted cursor.")
             if (Push.available) {
                 SwitchRow("Allow Firebase wake hints", push) { enabled ->
-                    screen.execute { Push.change(screen.app, enabled); push = enabled }
+                    screen.execute {
+                        try {
+                            Push.change(screen.app, enabled)
+                        } finally {
+                            push = Push.enabled(screen.app)
+                        }
+                    }
                 }
-                Caption("Google receives a device token and wake times. Delivery is best effort.")
+                Caption("Google receives an installation ID and wake times. Delivery is best effort.")
             }
             Row {
                 TextButton(onClick = { screen.execute { screen.core.synchronize(false) } }) { Text("Sync now") }

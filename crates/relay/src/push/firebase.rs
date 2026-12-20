@@ -112,7 +112,7 @@ impl Firebase {
     }
 
     /// Normal-priority signals collapse to a single pending catch-up request.
-    pub async fn request(&mut self, http: &Client, token: &str) -> Result<RequestBuilder> {
+    pub async fn request(&mut self, http: &Client, fid: &str) -> Result<RequestBuilder> {
         if self.bearer.as_ref().is_none_or(|b| !b.fresh()) {
             let session = match self.refresh(http).await {
                 Ok(value) => value,
@@ -123,7 +123,7 @@ impl Firebase {
         let Some(session) = &self.bearer else {
             return Err(Error::Unavailable);
         };
-        let body = json!({"message":{"token":token,"data":{"wake":"2"},"android":{"collapse_key":"sillok-refresh","priority":"NORMAL","ttl":"300s"}}});
+        let body = json!({"message":{"fid":fid,"data":{"wake":"2"},"android":{"collapse_key":"sillok-refresh","priority":"NORMAL","ttl":"300s"}}});
         Ok(http
             .post(&self.endpoint)
             .bearer_auth(session.value.as_str())
