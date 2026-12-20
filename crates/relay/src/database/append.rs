@@ -27,6 +27,7 @@ struct Sealed {
 }
 
 struct Prepared {
+    signer: Uuid,
     scope: Scope,
     generation: Uuid,
     entries: Vec<Sealed>,
@@ -41,12 +42,11 @@ async fn prepare(
     size: usize,
     large: bool,
 ) -> Result<Prepared> {
-    let writer = match devices::contact(
+    let writer = match devices::resolve(
         pool,
-        actor,
         Address {
             account: actor.account,
-            device: actor.device,
+            device: upload.checkpoint.signer,
         },
     )
     .await
@@ -82,6 +82,7 @@ async fn prepare(
             });
         }
         Ok(Prepared {
+            signer: upload.checkpoint.signer,
             scope,
             generation: upload.batch.generation,
             entries,
@@ -126,6 +127,15 @@ pub async fn append(
             let role = Role::from(member.member_role);
             if batch.entries.iter().any(|v| !role.allows(v.class)) {
                 return Err(Error::Forbidden);
+            }
+            if batch.signer != actor.device {
+                if role != Role::Owner {
+                    return Err(Error::Forbidden);
+                }
+                match actor.coauthor(cx, id, batch.signer).await {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
             }
             let ids: Vec<_> = batch.entries.iter().map(|entry| entry.id).collect();
             let rows = match o::table

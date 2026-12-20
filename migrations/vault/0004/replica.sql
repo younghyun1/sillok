@@ -91,3 +91,12 @@ CREATE TABLE IF NOT EXISTS baseline_anchor (
     CONSTRAINT baseline_anchor_pk PRIMARY KEY(baseline_anchor_archive_id,baseline_anchor_revision)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS baseline_anchor_action_idx ON baseline_anchor(baseline_anchor_archive_id,baseline_anchor_action);
+
+CREATE TABLE IF NOT EXISTS forwarding (
+    forwarding_archive_id BLOB NOT NULL REFERENCES archive(archive_id) ON DELETE CASCADE,
+    forwarding_position INTEGER NOT NULL CHECK(forwarding_position>0),
+    forwarding_epoch INTEGER NOT NULL CHECK(forwarding_epoch>0),
+    forwarding_upload BLOB NOT NULL CHECK(length(forwarding_upload) BETWEEN 1 AND 2097152),
+    CONSTRAINT forwarding_pk PRIMARY KEY(forwarding_archive_id,forwarding_epoch,forwarding_position)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS forwarding_position_idx ON forwarding(forwarding_archive_id,forwarding_position);

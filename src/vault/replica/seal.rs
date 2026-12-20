@@ -19,6 +19,7 @@ pub struct Sent {
     pub(super) generation: Uuid,
     pub(super) ids: Vec<Uuid>,
     pub(super) route: Route,
+    pub(super) forwarded: Option<i64>,
 }
 
 impl Pending {
@@ -123,6 +124,7 @@ impl Vault {
                 ids,
                 generation,
                 route,
+                forwarded: None,
             },
         ))
     }

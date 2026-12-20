@@ -3,6 +3,7 @@
 mod access;
 mod commands;
 pub mod error;
+pub mod git;
 pub mod queue;
 mod rounds;
 mod runtime;

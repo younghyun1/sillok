@@ -133,6 +133,29 @@ impl Active {
     /// Upload only sealed objects whose batch signature and ciphertext are already durable.
     async fn upload(&self, pin: Pinned) -> Result<bool> {
         let id = pin.scope.archive;
+        let forwarded = match self
+            .store
+            .call(move |vault| vault.forward(id, pin.cursor.generation))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if let Some((request, sent)) = forwarded {
+            let reply = match self.user().upload(&request).await {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            match self
+                .store
+                .call(move |v| v.accepted(sent, reply, now()))
+                .await
+            {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            return Ok(true);
+        }
         let work = match self
             .store
             .call(move |vault| vault.outgoing(id, Route::Service))

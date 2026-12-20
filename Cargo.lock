@@ -5829,6 +5829,7 @@ dependencies = [
  "data-encoding",
  "getrandom 0.4.4",
  "jiff",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sillok",

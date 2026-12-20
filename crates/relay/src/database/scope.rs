@@ -138,6 +138,36 @@ impl Principal {
     }
 
     /// Re-read the grant after taking the stream lock. An epoch change may have revoked it.
+    pub(super) async fn coauthor(&self, conn: &mut Pg, id: Uuid, signer: Uuid) -> Result<()> {
+        let setting = diesel::select(set_config("sillok.relay_signer", signer.to_string(), true));
+        let _: String = match setting.get_result(conn).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let authorized = match member::table
+            .inner_join(device::table.on(device::device_id.eq(member::member_device_id)))
+            .filter(member::member_stream_id.eq(id))
+            .filter(member::member_device_id.eq(signer))
+            .filter(member::member_account_id.eq(self.account))
+            .filter(member::member_accepted)
+            .filter(member::member_role.eq(super::model::Membership::Owner))
+            .filter(device::device_enabled)
+            .select(device::device_id)
+            .for_share()
+            .first::<Uuid>(conn)
+            .await
+            .optional()
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if authorized != Some(signer) {
+            return Err(Error::Forbidden);
+        }
+        Ok(())
+    }
+
+    /// Resolve the calling device within the current transaction's RLS scope.
     pub async fn access(&self, conn: &mut Pg, id: Uuid) -> Result<Access> {
         let access = match member::table
             .find((id, self.device))

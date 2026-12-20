@@ -50,6 +50,16 @@ impl Vault {
                 Err(error) => return Err(error),
             }
         }
+        if let Some(position) = sent.forwarded {
+            match tx.execute(
+                "DELETE FROM forwarding WHERE forwarding_archive_id=?1 AND forwarding_position=?2
+                AND forwarding_epoch=(SELECT archive_epoch FROM archive WHERE archive_id=?1)",
+                params![sent.archive, position],
+            ) {
+                Ok(_) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
         match touch(&tx, sent.archive, sent.route, now) {
             Ok(_) => {}
             Err(error) => return Err(error),

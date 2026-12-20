@@ -45,6 +45,12 @@ impl Clock {
                 }
             }
         }
+        if let Some(offline) = self.offline
+            && wake.dirty != self.last.dirty
+            && self.fallback.is_none()
+        {
+            self.fallback = Some((offline + Duration::from_secs(60)).max(Instant::now()));
+        }
         self.last = wake;
     }
 

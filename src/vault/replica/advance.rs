@@ -125,6 +125,24 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+        // A fresh epoch uses a disjoint branch. Unpublished old signed work cannot cross this boundary.
+        match tx.execute(
+            "DELETE FROM mirror_head WHERE mirror_head_archive_id=?1",
+            [id],
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        match tx.execute("UPDATE destination SET destination_position=0 WHERE destination_archive_id=?1 AND destination_kind='git'",[id]) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        match tx.execute("INSERT OR IGNORE INTO isolated SELECT outbox_archive_id,outbox_operation,'epoch_changed',?2
+            FROM outbox JOIN sealed ON sealed_archive_id=outbox_archive_id AND sealed_operation=outbox_operation
+            WHERE outbox_archive_id=?1 AND outbox_kind='git'",params![id,now.as_millisecond()]) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
         match withdraw::fence(&tx, id, member.role, now) {
             Ok(_) => {}
             Err(error) => return Err(error),

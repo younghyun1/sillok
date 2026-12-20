@@ -257,6 +257,8 @@ ALTER TABLE ack ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ack FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY member_read ON member FOR SELECT USING ((member_account_id=NULLIF(current_setting('sillok.account',true),'')::uuid AND member_device_id=NULLIF(current_setting('sillok.device',true),'')::uuid) OR member_stream_id=NULLIF(current_setting('sillok.manager',true),'')::uuid);
+-- A forwarding owner may present a batch signed by another still-active device of the same account.
+CREATE POLICY member_forward ON member FOR SELECT USING (member_account_id=NULLIF(current_setting('sillok.account',true),'')::uuid AND member_device_id=NULLIF(current_setting('sillok.relay_signer',true),'')::uuid AND member_accepted AND member_role='owner');
 CREATE POLICY member_create ON member FOR INSERT WITH CHECK (member_stream_id=NULLIF(current_setting('sillok.manager',true),'')::uuid);
 CREATE POLICY member_change ON member FOR UPDATE USING (member_stream_id=NULLIF(current_setting('sillok.manager',true),'')::uuid OR (member_account_id=NULLIF(current_setting('sillok.account',true),'')::uuid AND member_device_id=NULLIF(current_setting('sillok.device',true),'')::uuid)) WITH CHECK (member_stream_id=NULLIF(current_setting('sillok.manager',true),'')::uuid OR (member_account_id=NULLIF(current_setting('sillok.account',true),'')::uuid AND member_device_id=NULLIF(current_setting('sillok.device',true),'')::uuid));
 CREATE POLICY member_remove ON member FOR DELETE USING (member_stream_id=NULLIF(current_setting('sillok.manager',true),'')::uuid);

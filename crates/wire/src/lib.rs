@@ -60,6 +60,7 @@ pub mod authorization;
 pub mod baseline;
 pub mod directory;
 pub mod membership;
+pub mod mirror;
 mod rotation;
 pub mod transfer;
 pub mod web;

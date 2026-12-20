@@ -19,6 +19,11 @@ pub async fn contact(pool: &Pool, actor: Principal, address: Address) -> Result<
             Err(error) => return Err(error),
         }
     }
+    resolve(pool, address).await
+}
+
+/// Internal signature checks already have a device-bound authenticated account.
+pub(super) async fn resolve(pool: &Pool, address: Address) -> Result<Contact> {
     let mut cx = match acquire(pool).await {
         Ok(value) => value,
         Err(error) => return Err(error),

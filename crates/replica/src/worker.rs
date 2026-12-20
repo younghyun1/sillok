@@ -43,6 +43,7 @@ impl Worker {
 
     /// Dropping this future releases the HTTP pool, live channel, session and login verifier.
     pub async fn run(mut self) {
+        let mut git = crate::git::worker::Lane::start(self.store.clone());
         if let Err(error) = self.load().await {
             self.failure(&error).await;
         }
@@ -58,7 +59,14 @@ impl Worker {
                 .await;
             match event {
                 Event::Shutdown => break,
-                Event::Request(message) => self.command(message).await,
+                Event::Request(message) => match message.command {
+                    Control::Git { .. } | Control::SyncGit { .. } => git.manual(message),
+                    Control::SignOut => {
+                        git = crate::git::worker::Lane::start(self.store.clone());
+                        self.command(message).await;
+                    }
+                    _ => self.command(message).await,
+                },
                 Event::Login(result) => {
                     self.login = None;
                     match result {
@@ -76,7 +84,12 @@ impl Worker {
                         self.failure(&error).await;
                     }
                 }
-                Event::Git => self.fallback().await,
+                Event::Git => {
+                    self.clock.fallback = None;
+                    if self.clock.offline.is_some() {
+                        git.automatic();
+                    }
+                }
             }
         }
     }
@@ -255,9 +268,5 @@ impl Worker {
                 response
             }
         }
-    }
-
-    async fn fallback(&mut self) {
-        self.clock.fallback = None;
     }
 }

@@ -5,6 +5,8 @@ pub mod catalog;
 pub mod install;
 pub mod item;
 pub mod keys;
+pub mod mirror;
+pub mod mirror_page;
 pub mod outbox;
 pub mod receipt;
 pub mod receive;
