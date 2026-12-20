@@ -4,7 +4,7 @@ use super::{archives, auth, directory, live};
 use crate::{
     error::{Error, Result},
     repository::session::Sessions,
-    service::context::State as App,
+    service::{context::State as App, limit::Peer},
 };
 use axum::{
     Router,
@@ -15,7 +15,7 @@ use axum::{
     routing::{delete, get, post},
 };
 use sillok_wire::{OBJECT_LIMIT, PAGE_LIMIT, membership::SNAPSHOT_LIMIT};
-use std::{net::SocketAddr, path::PathBuf, sync::atomic::Ordering, time::Duration};
+use std::{path::PathBuf, sync::atomic::Ordering, time::Duration};
 use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
 /// Keep large migration records and membership snapshots off the ordinary route.
@@ -96,8 +96,8 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Result<R
     if host != app.origin.as_str().strip_prefix("https://") {
         return Err(Error::Forbidden);
     }
-    let address = match request.extensions().get::<ConnectInfo<SocketAddr>>() {
-        Some(value) => value.0.ip(),
+    let address = match request.extensions().get::<ConnectInfo<Peer>>() {
+        Some(value) => value.0,
         None => return Err(Error::Invalid),
     };
     let auth = request.uri().path().contains("/auth/");

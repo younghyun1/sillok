@@ -14,9 +14,10 @@ use sillok_relay::{
     identity::gate::Gate,
     routes::{quic, router},
     service::context::Service,
+    service::listeners::Listeners,
 };
 use std::{
-    net::{Ipv4Addr, SocketAddr, TcpListener},
+    net::{Ipv4Addr, SocketAddr},
     path::PathBuf,
     sync::{
         Arc,
@@ -35,14 +36,19 @@ pub struct Lab {
     pub pool: Pool,
     pub cluster: Arc<Cluster>,
     services: JoinSet<Result<()>>,
-    http: axum_server::Handle<SocketAddr>,
+    http: axum_server::Control,
     failed: Arc<AtomicBool>,
 }
 
 impl Lab {
     /// Use fresh ephemeral certificates. Do not alter the OS trust store.
-    pub async fn start(assets: Option<PathBuf>, blackhole: bool, mode: Mode) -> Result<Self> {
-        Self::with_cache(assets, blackhole, mode, |_, _| {
+    pub async fn start(
+        assets: Option<PathBuf>,
+        blackhole: bool,
+        mode: Mode,
+        local: bool,
+    ) -> Result<Self> {
+        Self::with_cache(assets, blackhole, mode, local, |_, _| {
             let cache = match sillok_relay::cache::policy::Cache::memory(
                 16,
                 std::time::Duration::from_secs(120),
@@ -60,6 +66,7 @@ impl Lab {
         assets: Option<PathBuf>,
         blackhole: bool,
         mode: Mode,
+        local: bool,
         cache: impl FnOnce(
             &sillok_relay::identity::secrets::Keys,
             &Origin,
@@ -78,17 +85,18 @@ impl Lab {
             Ok(value) => value,
             Err(error) => return Err(error.context("applying the service schema")),
         };
-        let socket = match TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) {
+        let socket = local.then(|| cluster.path().join("relay.sock"));
+        let network = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let endpoints = match Listeners::new(Some(network), socket) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        match socket.set_nonblocking(true) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        let addr = match socket.local_addr() {
+        let listeners = match endpoints.bind().await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
+        };
+        let Some(addr) = listeners.address() else {
+            return Err(anyhow::anyhow!("no loopback listener"));
         };
         let base = if assets.is_some() {
             format!("https://localhost:{}", addr.port())
@@ -175,21 +183,11 @@ impl Lab {
                 std::future::ready(response)
             },
         ));
-        let config = axum_server::tls_rustls::RustlsConfig::from_config(tls.clone());
-        let http = match axum_server::from_tcp_rustls(socket, config) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let handle = axum_server::Handle::new();
-        let http = http.handle(handle.clone());
+        let handle = axum_server::Control::new();
         let mut services = JoinSet::new();
+        let http = listeners.serve(routes, tls.clone(), handle.clone());
         services.spawn(async move {
-            match http
-                .map(sillok_relay::service::run::no_delay)
-                .first_request_timeout(std::time::Duration::from_secs(10))
-                .serve(routes.into_make_service_with_connect_info::<SocketAddr>())
-                .await
-            {
+            match http.await {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }

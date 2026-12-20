@@ -56,6 +56,7 @@ pub struct Deadline {
 
 /// The owner retains output handles, never references to the receiver internals.
 pub struct Outputs {
+    pub local_relay: bool,
     pub platform: mpsc::Sender<Platform>,
     pub timer: watch::Sender<Deadline>,
     pub replies: Replies,

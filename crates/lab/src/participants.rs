@@ -136,7 +136,7 @@ pub struct Participant {
 
 impl Participant {
     /// Bind a private, already-owned notification name before starting the helper.
-    pub async fn start(home: &Path, name: &str) -> Result<Self> {
+    pub async fn start(home: &Path, name: &str, socket: bool) -> Result<Self> {
         let bus = match Bus::start().await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -157,6 +157,9 @@ impl Participant {
                 previous: PathBuf::new(),
             };
             let mut cmd = programs.command(&programs.sibling("sillok-helper"), &programs.profile);
+            if socket {
+                cmd.env("SILLOK_SERVICE_SOCKET", home.join("relay.sock"));
+            }
             cmd.env("DBUS_SESSION_BUS_ADDRESS", &address)
                 .env("DBUS_SYSTEM_BUS_ADDRESS", address)
                 .env("SILLOK_SERVICE_CA", home.join("relay.pem"))
@@ -208,7 +211,7 @@ impl Participant {
     }
 
     /// Confirm the actual live transport to avoid mislabelling a fallback trial.
-    pub async fn transport(&self, quic: bool) -> Result<()> {
+    pub async fn transport(&self, quic: bool, socket: bool) -> Result<()> {
         let reply = match self.call(Request::Connections).await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -216,7 +219,7 @@ impl Participant {
         let Reply::Connections(c) = reply else {
             return Err(anyhow::anyhow!("missing service state"));
         };
-        if !c.online || c.active_quic != quic || !c.strict {
+        if !c.online || c.active_quic != quic || c.local_relay != socket || !c.strict {
             return Err(anyhow::anyhow!("unexpected live transport"));
         }
         Ok(())

@@ -9,12 +9,12 @@ use sillok_link::{
     origin::Origin,
     tls::{self, Mode},
 };
-use std::{env, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{env, path::PathBuf, sync::Arc};
 use zeroize::{Zeroize, Zeroizing};
 
 /// The public HTTPS origin also determines the passkey relying party.
 pub struct Settings {
-    pub address: SocketAddr,
+    pub listeners: super::listeners::Listeners,
     pub origin: Origin,
     pub tls: Arc<rustls::ServerConfig>,
     pub gate: Gate,
@@ -120,13 +120,9 @@ pub fn load() -> Result<Settings> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let address = match value("SILLOK_LISTEN") {
+    let listeners = match super::listeners::Listeners::load() {
         Ok(value) => value,
         Err(error) => return Err(error),
-    };
-    let address = match address.parse() {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Config),
     };
     let server_mode = match mode("SILLOK_TLS") {
         Ok(value) => value,
@@ -167,7 +163,7 @@ pub fn load() -> Result<Settings> {
     Ok(Settings {
         cache,
         push,
-        address,
+        listeners,
         origin,
         gate,
         tls: Arc::new(tls),

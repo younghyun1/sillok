@@ -2,9 +2,43 @@
 
 use std::{
     hash::{BuildHasher, Hash, RandomState},
+    net::{IpAddr, SocketAddr},
     sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
+
+/// Only the accepting listener supplies this identity. All local socket callers share one budget.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum Peer {
+    Network(IpAddr),
+    #[cfg(unix)]
+    Unix,
+}
+
+impl axum::extract::connect_info::Connected<SocketAddr> for Peer {
+    fn connect_info(peer: SocketAddr) -> Self {
+        Self::Network(peer.ip().to_canonical())
+    }
+}
+
+#[cfg(unix)]
+impl axum::extract::connect_info::Connected<std::os::unix::net::SocketAddr> for Peer {
+    fn connect_info(_: std::os::unix::net::SocketAddr) -> Self {
+        Self::Unix
+    }
+}
+
+impl Peer {
+    /// Treat an IPv6 /64 as a single source for password and account budgets.
+    pub(crate) fn network(self) -> Self {
+        match self {
+            Self::Network(IpAddr::V6(v6)) => Self::Network(IpAddr::V6(
+                std::net::Ipv6Addr::from_bits(v6.to_bits() & (u128::MAX << 64)),
+            )),
+            other => other,
+        }
+    }
+}
 
 /// Hashed windows deliberately share capacity on collision. A new address never allocates a cache entry.
 pub struct Limits {

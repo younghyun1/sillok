@@ -45,6 +45,7 @@ impl Vault {
             strict,
             quic,
             active_quic,
+            local_relay: false,
             error,
             fingerprint,
             archives,

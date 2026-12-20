@@ -19,7 +19,7 @@ use uuid::Uuid;
 #[tokio::test]
 #[ignore = "requires unprivileged local PostgreSQL binaries"]
 async fn shutdown_preserves_final_receipt() -> Result<()> {
-    let lab = match Lab::start(None, false, Mode::Strict).await {
+    let lab = match Lab::start(None, false, Mode::Strict, false).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -128,4 +128,94 @@ async fn shutdown_preserves_final_receipt() -> Result<()> {
     assert_eq!(state.position, head.cursor.position);
     assert_eq!((state.devices, state.applied), (1, 1));
     Ok(())
+}
+/// Prove the same origin works through the socket during enrollment, refresh, live events and REST.
+#[tokio::test]
+#[ignore = "requires unprivileged local PostgreSQL binaries"]
+async fn native_socket_keeps_tls_and_never_uses_the_reachable_tcp_listener() -> Result<()> {
+    use sillok_link::{Error, client::Relay, live::Transport, route::Route};
+    use sillok_wire::authorization::Renew;
+    let lab = match Lab::start(None, false, Mode::Strict, true).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let profile = lab.cluster.path();
+    let route = match Route::socket(profile.join("relay.sock")) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let origin = lab.relay.origin.clone();
+    let trust = Some(lab.pem.as_bytes());
+    let relay = match Relay::via(origin.clone(), Mode::Strict, trust, &route) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let code = match lab.bootstrap().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let signer = match Device::generate(Uuid::now_v7()) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (session, _) =
+        match auth::login(&relay, &lab.pem, "socket", Uuid::now_v7(), &signer, code).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+    let renew = match Renew::create(&signer, &session.refresh) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let active = match relay.renew(&renew).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let user = relay.user(&active);
+    assert!(matches!(
+        user.subscribe(Transport::Quic).await,
+        Err(Error::Rejected(501))
+    ));
+    let feed = match user.preferred(Transport::Quic).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(feed.transport(), Transport::Sse);
+    let heads = match user.heads().await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(heads.is_empty());
+    drop(feed);
+    let untrusted = match Relay::via(origin.clone(), Mode::Strict, None, &route) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match untrusted.user(&active).heads().await {
+        Err(Error::Trust) => {}
+        Err(error) => return Err(anyhow::anyhow!("untrusted issuer misclassified as {error}")),
+        Ok(_) => return Err(anyhow::anyhow!("untrusted issuer accepted")),
+    }
+    let unavailable = match Route::socket(profile.join("absent.sock")) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let absent = match Relay::via(origin, Mode::Strict, trust, &unavailable) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(absent.user(&active).heads().await.is_err());
+    assert!(
+        absent
+            .user(&active)
+            .preferred(Transport::Quic)
+            .await
+            .is_err()
+    );
+    let online = match lab.relay.user(&active).heads().await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(online.is_empty());
+    lab.shutdown().await
 }

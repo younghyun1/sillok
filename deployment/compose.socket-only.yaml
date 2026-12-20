@@ -1,0 +1,6 @@
+# Apply after compose.socket.yaml to disable the TCP and UDP listeners and published ports.
+services:
+  relay:
+    ports: !reset []
+    environment:
+      SILLOK_LISTEN: "off"

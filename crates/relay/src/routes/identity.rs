@@ -7,18 +7,17 @@ use crate::{
         login, management, passkeys,
         protocol::{Reply, Request},
     },
-    service::context::State as App,
+    service::{context::State as App, limit::Peer},
 };
 use axum::{
     Json,
     extract::{ConnectInfo, State},
 };
-use std::net::SocketAddr;
 
 /// No form posts, bearer sessions or cross-origin credential requests. Ignore proxy address headers.
 pub async fn step(
     State(app): State<App>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ConnectInfo(peer): ConnectInfo<Peer>,
     _: Ceremony,
     Body(request, _): Body<Request, true>,
 ) -> Result<Json<Reply>> {
@@ -30,7 +29,7 @@ pub async fn step(
             | Request::Authenticate { .. }
             | Request::Register { .. }
     );
-    match app.gate.budget.source(peer.ip(), expensive) {
+    match app.gate.budget.source(peer, expensive) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

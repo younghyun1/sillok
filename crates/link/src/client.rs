@@ -3,6 +3,7 @@
 use crate::{
     Error, Result, io,
     origin::Origin,
+    route::Route,
     tls::{self, Mode},
 };
 use reqwest::{Client, RequestBuilder};
@@ -26,26 +27,36 @@ pub struct Relay {
     pub origin: Origin,
     pub(crate) http: Client,
     #[cfg(feature = "quic")]
-    pub(crate) tls: std::sync::Arc<rustls::ClientConfig>,
+    pub(crate) tls: Option<std::sync::Arc<rustls::ClientConfig>>,
 }
 
 impl Relay {
     /// Allocate transport state only for profiles with a configured service.
     pub fn new(origin: Origin, mode: Mode, ca: Option<&[u8]>) -> Result<Self> {
-        let http = match tls::multiplexed(mode, ca) {
+        Self::via(origin, mode, ca, &Route::default())
+    }
+
+    /// Local sockets replace only the network connection. The HTTPS identity stays pinned.
+    pub fn via(origin: Origin, mode: Mode, ca: Option<&[u8]>, route: &Route) -> Result<Self> {
+        let http = match tls::multiplexed(mode, ca, route) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
         #[cfg(feature = "quic")]
-        let tls = match tls::client(mode, ca) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
+        let tls = if route.is_local() {
+            None
+        } else {
+            let config = match tls::client(mode, ca) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            Some(std::sync::Arc::new(config))
         };
         Ok(Self {
             origin,
             http,
             #[cfg(feature = "quic")]
-            tls: std::sync::Arc::new(tls),
+            tls,
         })
     }
 
@@ -242,6 +253,12 @@ pub(crate) async fn open(request: RequestBuilder) -> Result<reqwest::Response> {
                         io.kind(),
                         NotConnected | NetworkUnreachable | HostUnreachable | ConnectionRefused
                     );
+                    // Hyper and Tokio can nest multiple I/O errors. source() skips each
+                    // immediate payload, which can hide a certificate failure from the caller.
+                    if let Some(inner) = io.get_ref() {
+                        source = Some(inner);
+                        continue;
+                    }
                 }
                 source = cause.source();
             }

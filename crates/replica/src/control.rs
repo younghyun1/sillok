@@ -62,7 +62,7 @@ impl Worker {
                 Ok(Response::Done)
             }
             Control::Transport { quic } => {
-                if quic && !cfg!(feature = "quic") {
+                if quic && (!cfg!(feature = "quic") || self.route.is_local()) {
                     return Err(Error::Unsupported);
                 }
                 match self.store.call(move |vault| vault.set_quic(quic)).await {
@@ -141,6 +141,7 @@ impl Worker {
             strict,
             invite,
             self.ca.as_deref(),
+            &self.route,
             rx,
         )
         .await
@@ -158,10 +159,11 @@ impl Worker {
         let mut active = match self.active.take() {
             Some(active) => active,
             None => {
-                let saved = match Active::load(self.store.clone(), self.ca.as_deref()).await {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
+                let saved =
+                    match Active::load(self.store.clone(), self.ca.as_deref(), &self.route).await {
+                        Ok(value) => value,
+                        Err(error) => return Err(error),
+                    };
                 let Some(saved) = saved else {
                     return Err(Error::Login);
                 };

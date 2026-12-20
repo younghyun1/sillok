@@ -281,7 +281,7 @@ pub async fn run(options: &Options) -> Result<()> {
             None => Ok(cache),
         }
     };
-    let lab = match Lab::with_cache(None, false, Mode::Strict, setup).await {
+    let lab = match Lab::with_cache(None, false, Mode::Strict, false, setup).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

@@ -93,6 +93,8 @@ impl Programs<'_> {
             "CODEX_HOME",
             "CLAUDE_CONFIG_DIR",
             "SILLOK_OUTPUT",
+            "SILLOK_SERVICE_CA",
+            "SILLOK_SERVICE_SOCKET",
             "SILLOK_LOG",
             "SILLOK_ACTOR",
             "SILLOK_SESSION",

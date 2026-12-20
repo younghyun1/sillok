@@ -1,0 +1,11 @@
+# Optional additional host Unix socket. The directory must be owned by the relay user.
+services:
+  relay:
+    environment:
+      SILLOK_LISTEN_SOCKET: /run/sillok-relay/relay.sock
+    volumes:
+      - type: bind
+        source: ${SILLOK_SOCKET_DIR:?Set an absolute path to a private directory}
+        target: /run/sillok-relay
+        bind:
+          create_host_path: false

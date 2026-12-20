@@ -1,6 +1,6 @@
 //! TLS 1.3 for every controlled hop. Strict mode offers only hybrid key exchanges.
 
-use crate::{Error, Result};
+use crate::{Error, Result, route::Route};
 use reqwest::{Client, redirect::Policy};
 use rustls::{
     ClientConfig, RootCertStore, ServerConfig,
@@ -79,15 +79,15 @@ pub fn client(mode: Mode, ca: Option<&[u8]>) -> Result<ClientConfig> {
 
 /// Never forward credentials on redirects or attach environment-defined HTTP proxies.
 pub fn http(mode: Mode, ca: Option<&[u8]>) -> Result<Client> {
-    pool(mode, ca, false)
+    pool(mode, ca, false, &Route::default())
 }
 
 /// SSE shares the Rustls and HTTP/2 pool with ordinary requests, which set individual timeouts.
-pub(crate) fn multiplexed(mode: Mode, ca: Option<&[u8]>) -> Result<Client> {
-    pool(mode, ca, true)
+pub(crate) fn multiplexed(mode: Mode, ca: Option<&[u8]>, route: &Route) -> Result<Client> {
+    pool(mode, ca, true, route)
 }
 
-fn pool(mode: Mode, ca: Option<&[u8]>, live: bool) -> Result<Client> {
+fn pool(mode: Mode, ca: Option<&[u8]>, live: bool, route: &Route) -> Result<Client> {
     let mut config = match client(mode, ca) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -102,6 +102,13 @@ fn pool(mode: Mode, ca: Option<&[u8]>, live: bool) -> Result<Client> {
         .connect_timeout(Duration::from_secs(8))
         .pool_idle_timeout(Duration::from_secs(75))
         .user_agent(concat!("Sillok/", env!("CARGO_PKG_VERSION")));
+    let builder = match route.path() {
+        #[cfg(unix)]
+        Some(path) => builder.unix_socket(path).http2_prior_knowledge(),
+        #[cfg(not(unix))]
+        Some(_) => return Err(Error::Origin),
+        None => builder,
+    };
     let builder = if live {
         builder
     } else {

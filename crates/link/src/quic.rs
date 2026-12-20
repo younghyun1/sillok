@@ -38,6 +38,9 @@ pub struct Events {
 impl Events {
     /// Obtain a single-use short-lived ticket via the regular authenticated HTTPS session.
     pub async fn open(user: &User<'_>) -> Result<Self> {
+        let Some(policy) = user.relay.tls.as_deref() else {
+            return Err(Error::Rejected(501));
+        };
         let token = match client::send::<String>(user.post("events/ticket", &()), 2048).await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -46,7 +49,7 @@ impl Events {
         if !valid(&ticket) {
             return Err(Error::Integrity);
         }
-        let mut tls = user.relay.tls.as_ref().clone();
+        let mut tls = policy.clone();
         tls.alpn_protocols = vec![wtransport::tls::WEBTRANSPORT_ALPN.to_vec()];
         let config = ClientConfig::builder()
             .with_bind_default()

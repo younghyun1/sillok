@@ -1,9 +1,9 @@
 //! Constant-space authentication limits. Never allocate state for arbitrary user names or addresses.
 use crate::error::{Error, Result};
+use crate::service::limit::Peer;
 use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
 use std::{
     hash::{BuildHasher, Hash, RandomState},
-    net::IpAddr,
     num::NonZeroU32,
     sync::Arc,
 };
@@ -71,11 +71,8 @@ impl Budget {
     }
 
     /// Treat an IPv6 /64 as a source so interface privacy addresses share limits.
-    pub fn source(&self, ip: IpAddr, expensive: bool) -> Result<()> {
-        let network = match ip.to_canonical() {
-            IpAddr::V4(v4) => u128::from(v4.to_bits()),
-            IpAddr::V6(v6) => v6.to_bits() & (u128::MAX << 64),
-        };
+    pub fn source(&self, peer: Peer, expensive: bool) -> Result<()> {
+        let network = peer.network();
         match self.sources.check(network) {
             Ok(_) => {}
             Err(error) => return Err(error),

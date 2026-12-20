@@ -1,6 +1,7 @@
 //! Shared HTTPS transport, HTTP/2 SSE hints and native account authorization.
 #![forbid(unsafe_code)]
 pub mod origin;
+pub mod route;
 pub mod tls;
 
 pub type Result<T> = std::result::Result<T, Error>;

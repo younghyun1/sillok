@@ -16,6 +16,8 @@ Environment=SILLOK_ACCOUNT_KEY_FILE=%d/account
 Environment=SILLOK_KEY_FILE=%d/key
 Environment=SILLOK_CHAIN_FILE=%d/chain
 DynamicUser=yes
+RuntimeDirectory=sillok-relay
+RuntimeDirectoryMode=0700
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=15s

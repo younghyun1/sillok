@@ -130,7 +130,7 @@ impl Owner {
 
     /// A notification action remains available after screen lock. Private content does not.
     fn local(&mut self, request: Request, responder: Responder) {
-        let result = match request {
+        let mut result = match request {
             Request::Wait { generation }
                 if generation == self.generation && !self.screens.hidden() =>
             {
@@ -189,6 +189,9 @@ impl Owner {
             },
             request => self.vault.handle(request, Timestamp::now()),
         };
+        if let Ok(Reply::Connections(snapshot)) = &mut result {
+            snapshot.local_relay = self.out.local_relay;
+        }
         if self
             .out
             .replies

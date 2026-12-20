@@ -99,14 +99,7 @@ enum Action {
     },
     /// Two real Linux helper processes, private notification buses and a disposable relay.
     #[cfg(target_os = "linux")]
-    Alarms {
-        #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u8).range(1..=100))]
-        samples: u8,
-        #[arg(long)]
-        quic: bool,
-        #[command(flatten)]
-        network: path::Profile,
-    },
+    Alarms(alarms::Options),
     /// Confirm live transport fallback on a loopback address with no UDP responses.
     Blocked,
     /// Rebind a live native Quinn connection, verifying delivery under the strict TLS policy.
@@ -142,7 +135,7 @@ impl Action {
             Self::Handoff => "handoff",
             Self::Client => "client",
             #[cfg(target_os = "linux")]
-            Self::Alarms { .. } => "alarms",
+            Self::Alarms(_) => "alarms",
         }
     }
 }
@@ -200,7 +193,7 @@ async fn execute(command: Action) -> Result<()> {
     let path = match &command {
         Action::Measure { network, .. } => Some(network),
         #[cfg(target_os = "linux")]
-        Action::Alarms { network, .. } => Some(network),
+        Action::Alarms(options) => Some(&options.network),
         _ => None,
     };
     if let Some(network) = path
@@ -232,7 +225,11 @@ async fn execute(command: Action) -> Result<()> {
     } else {
         sillok_link::tls::Mode::Strict
     };
-    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked), mode)
+    #[cfg(target_os = "linux")]
+    let socket = matches!(&command,Action::Alarms(options) if options.socket);
+    #[cfg(not(target_os = "linux"))]
+    let socket = false;
+    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked), mode, socket)
         .await
         .context("starting the disposable relay and PostgreSQL")
     {
@@ -265,11 +262,7 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             network,
         } => measure::run(lab, samples, idle, reverse, network).await,
         #[cfg(target_os = "linux")]
-        Action::Alarms {
-            samples,
-            quic,
-            network,
-        } => alarms::run(lab, samples, quic, network).await,
+        Action::Alarms(options) => alarms::run(lab, options).await,
         #[cfg(target_os = "linux")]
         Action::Access => Err(anyhow::anyhow!("unexpected accessibility command")),
         Action::Blocked => handshake::blocked(lab).await,

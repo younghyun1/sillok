@@ -9,12 +9,14 @@ use crate::{
 };
 use sillok::local::network::Control;
 use sillok_link::live::Live;
+pub use sillok_link::route::Route;
 use sillok_wire::transfer::Notice;
 use tokio::time::Instant;
 
 pub struct Worker {
     queue: Receiver,
     pub(crate) store: Store,
+    pub(crate) route: Route,
     pub(crate) ca: Option<Vec<u8>>,
     pub(crate) active: Option<Active>,
     pub(crate) login: Option<Login>,
@@ -32,6 +34,7 @@ impl Worker {
             queue,
             store,
             ca,
+            route: Route::default(),
             active: None,
             login: None,
             redirect: None,
@@ -40,6 +43,12 @@ impl Worker {
             clock: Clock::default(),
             receipts: Receipts::All,
         }
+    }
+
+    /// A local relay route is chosen by the launching process and never replicated.
+    pub fn via(mut self, route: Route) -> Self {
+        self.route = route;
+        self
     }
 
     /// Dropping this future releases the HTTP pool, live channel, session and login verifier.
@@ -103,7 +112,8 @@ impl Worker {
         if self.paused {
             return Ok(());
         }
-        let session = match Active::load(self.store.clone(), self.ca.as_deref()).await {
+        let session = match Active::load(self.store.clone(), self.ca.as_deref(), &self.route).await
+        {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

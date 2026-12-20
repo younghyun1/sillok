@@ -10,6 +10,7 @@ use sillok_link::{
     client::{Relay, User},
     live::Transport,
     origin::Origin,
+    route::Route,
     tls::Mode,
 };
 use sillok_wire::{
@@ -36,7 +37,7 @@ pub(crate) struct Active {
 
 impl Active {
     /// One authenticated HTTP pool is reused until lock, sign-out or an explicit policy change.
-    pub async fn load(store: Store, ca: Option<&[u8]>) -> Result<Option<Active>> {
+    pub async fn load(store: Store, ca: Option<&[u8]>, route: &Route) -> Result<Option<Active>> {
         let credentials = match store.call(|vault| vault.credentials()).await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -54,7 +55,7 @@ impl Active {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let relay = match Relay::new(origin, policy(strict), ca) {
+        let relay = match Relay::via(origin, policy(strict), ca, route) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -63,7 +64,7 @@ impl Active {
             Err(error) => return Err(error),
         };
         let actor = session.account;
-        let mode = if quic {
+        let mode = if quic && !route.is_local() {
             Transport::Quic
         } else {
             Transport::Sse
@@ -153,6 +154,7 @@ pub(crate) async fn begin(
     strict: bool,
     invite: Option<String>,
     ca: Option<&[u8]>,
+    route: &Route,
     redirect: Option<tokio::sync::oneshot::Receiver<String>>,
 ) -> Result<(String, Login)> {
     let origin = match Origin::parse(&raw) {
@@ -164,7 +166,7 @@ pub(crate) async fn begin(
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let relay = match Relay::new(origin, policy(strict), ca) {
+    let relay = match Relay::via(origin, policy(strict), ca, route) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

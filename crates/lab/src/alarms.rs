@@ -13,15 +13,37 @@ use sillok::local::api::{Reply, Request};
 use sillok_core::{action::Outcome, client::Ref};
 use uuid::Uuid;
 
+#[derive(clap::Args)]
+pub struct Options {
+    #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u8).range(1..=100))]
+    samples: u8,
+    #[arg(long)]
+    quic: bool,
+    /// Route native users over the socket, preserving the separate browser origin.
+    #[arg(long,conflicts_with_all=["quic", "rtt_ms", "loss_per_mille"])]
+    pub socket: bool,
+    #[command(flatten)]
+    pub network: Profile,
+}
+
 /// No actual GUI, no notification outside either synthetic D-Bus session.
 /// Start before the action is committed to give a conservative upper bound.
-pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result<()> {
+pub async fn run(lab: &Lab, options: Options) -> Result<()> {
+    let Options {
+        samples,
+        quic,
+        socket,
+        network,
+    } = options;
     let archive = match participants::prepare(lab, quic).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     let home = lab.cluster.path();
-    let (owner, guest) = tokio::join!(Participant::start(home, "a"), Participant::start(home, "b"));
+    let (owner, guest) = tokio::join!(
+        Participant::start(home, "a", socket),
+        Participant::start(home, "b", socket)
+    );
     let mut a = match owner {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -34,7 +56,7 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
     let mut remote = Vec::with_capacity(samples.into());
     let mut seen = Vec::with_capacity(samples.into());
     for i in 1..=samples {
-        let trial = sample(&mut a, &mut b, archive, quic, i == 1).await;
+        let trial = sample(&mut a, &mut b, archive, quic, socket, i == 1).await;
         match trial {
             Ok((wake, elapsed, key)) => {
                 delivery.push(wake);
@@ -76,7 +98,7 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let report = json!({"live":if quic{"quic"}else{"sse"},"path":network,
+    let report = json!({"live":if quic{"quic"}else{"sse"},"unix_socket":socket,"path":network,
         "snooze_due_to_notify_us":Distribution::report(delivery),
         "button_to_peer_close_us":Distribution::report(remote),"identical_histories":samples,"both_acknowledged":position,"screen_privacy":true});
     println!("{report}");
@@ -90,6 +112,7 @@ async fn sample(
     b: &mut Participant,
     archive: Uuid,
     quic: bool,
+    socket: bool,
     privacy: bool,
 ) -> Result<(u64, u64, Ref)> {
     let (save, key, occurrence) = match routine::schedule(archive) {
@@ -108,11 +131,11 @@ async fn sample(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    match a.transport(quic).await {
+    match a.transport(quic, socket).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match b.transport(quic).await {
+    match b.transport(quic, socket).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

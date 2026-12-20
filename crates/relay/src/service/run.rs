@@ -13,14 +13,10 @@ use crate::{
     repository::auth::Logins,
     routes::router,
 };
-use axum_server::{
-    Handle,
-    accept::NoDelayAcceptor,
-    tls_rustls::{RustlsAcceptor, RustlsConfig},
-};
+use axum_server::{Control, accept::NoDelayAcceptor, tls_rustls::RustlsAcceptor};
 use diesel_async::AsyncPgConnection;
 use futures_util::StreamExt;
-use std::{net::SocketAddr, time::Duration};
+use std::time::Duration;
 
 /// A tiny invalidation may follow a TLS record or a control frame. Send it
 /// immediately even while the peer is waiting to acknowledge the previous write.
@@ -98,27 +94,30 @@ async fn serve(db: Database) -> Result<()> {
         settings.cache,
     );
     let api = router::build(app.clone(), settings.assets);
-    let handle = Handle::new();
+    let listeners = match settings.listeners.bind().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let handle = Control::new();
     #[cfg(feature = "quic")]
-    let alternate = crate::routes::quic::serve(app.clone(), settings.address, settings.tls.clone());
+    let alternate = {
+        use std::sync::Arc;
+        let address = listeners.address();
+        let tls = Arc::clone(&settings.tls);
+        let app = Arc::clone(&app);
+        async move {
+            match address {
+                Some(address) => crate::routes::quic::serve(app, address, tls).await,
+                None => std::future::pending::<Result<()>>().await,
+            }
+        }
+    };
     #[cfg(not(feature = "quic"))]
     let alternate = std::future::pending::<Result<()>>();
-    let server =
-        axum_server::bind_rustls(settings.address, RustlsConfig::from_config(settings.tls))
-            .map(no_delay)
-            .handle(handle.clone())
-            .first_request_timeout(Duration::from_secs(10))
-            .serve(api.into_make_service_with_connect_info::<SocketAddr>());
+    let server = listeners.serve(api, settings.tls, handle.clone());
     let mut server = std::pin::pin!(server);
-    tracing::info!(listen=%settings.address,"Starting encrypted relay");
     let (result, finished) = tokio::select! {
-        value = server.as_mut() => {
-            let status = match value {
-                Ok(()) => Ok(()),
-                Err(error) => Err(error.into()),
-            };
-            (status, true)
-        },
+        value = server.as_mut() => (value, true),
         value = shutdown() => (value, false),
         value = alternate => (value, false),
         value = supervise(&app, &mut lease) => (value, false),
@@ -130,7 +129,7 @@ async fn serve(db: Database) -> Result<()> {
         handle.graceful_shutdown(Some(Duration::from_secs(8)));
         match server.await {
             Ok(_) => result,
-            Err(error) => Err(error.into()),
+            Err(error) => Err(error),
         }
     };
     match app.drain_writes().await {

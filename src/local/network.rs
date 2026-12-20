@@ -121,6 +121,9 @@ pub struct Connections {
     pub strict: bool,
     pub quic: bool,
     pub active_quic: bool,
+    /// Runtime route only. The filesystem path never leaves the helper.
+    #[serde(default)]
+    pub local_relay: bool,
     pub error: Option<String>,
     pub fingerprint: String,
     pub archives: Vec<Destination>,

@@ -52,6 +52,32 @@ The offline manifest uses canonical URLs. Changes to the entry document, icons, 
 - **Health** returns 204 at `/health/live` for a responding process, `/health/events` for a ready publisher and `/health/ready` for publisher and database readiness. Check all three with a TLS client capable of the configured mode. Check [structured diagnostics](logging.md) for cache failure, credential cleanup and slow request counters. A working liveness route alone cannot prove sync works.
 - **Upgrades** require a verified backup. Stop the relay, leave PostgreSQL running, stage and build the replacement, run `migrate`, reapply the grants and restart the relay. Keep the enrollment step out of upgrades. Check health, authentication, an encrypted edit and reconnect. Only one publisher owns the PostgreSQL advisory lock. Losing its session stops the service. Avoid transaction-pooling proxies for that connection.
 
+## Same-host connections
+
+The CLI and desktop already use a private Unix socket to talk to their helper on Linux and macOS. Windows uses a named pipe. The PostgreSQL and Valkey overlays use their own sockets. Relay ingress is independently selectable.
+
+| Relay process | TCP and UDP | Unix socket |
+| --- | --- | --- |
+| `SILLOK_LISTEN=127.0.0.1:8443` | Loopback | None |
+| Set `SILLOK_LISTEN` and `SILLOK_LISTEN_SOCKET=/run/sillok-relay/relay.sock` | Configured address | Enabled |
+| Set `SILLOK_LISTEN_SOCKET` and omit `SILLOK_LISTEN` or set it to `off` | Disabled | Enabled |
+
+The relay requires at least one listener. Use an absolute path inside a dedicated directory owned by the service user. Reserve the socket and its adjacent `.lock` file. Mode 0700 keeps the socket owner-only. Mode 0750 allows a trusted local proxy or helper in the same group to connect to a 0660 socket. Keep the runtime directory out of writable shared trees, avoid symlinks and ensure the socket inherits the intended group. The relay refuses a second owner. On restart it checks its lock and recorded device and inode before reclaiming a stale socket. Directory permissions matter on platforms with different [socket permission semantics](https://man7.org/linux/man-pages/man7/unix.7.html).
+
+Set `SILLOK_SERVICE_SOCKET` on the process that **starts the helper** to its local path. Set `SILLOK_SERVICE_CA` to a PEM file for a private CA. Lock the vault and restart the helper after changing either. The service address remains the canonical HTTPS origin, including the port. The [native connector](https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.unix_socket) carries verified TLS over the socket. HTTP/2 requests and SSE stay on it even when QUIC was previously selected. An unavailable socket cannot silently select a TCP or UDP connection. The local path is absent from synchronized data. Existing encrypted Git mirrors are independent.
+
+Browser sign-in and browser clients still require the canonical HTTPS address. For a socket-only service, route that name to a TLS passthrough proxy with this socket as its upstream. Desktop sign-in uses a temporary loopback callback. All traffic entering the socket shares a source rate limit. The application ignores forwarded IP headers. Use a direct listener for per-IP enforcement, and keep the optional WebTransport UDP port only on the network listener.
+
+For Compose, create an owner-only directory on the host with the configured uid and gid, and export its absolute path as `SILLOK_SOCKET_DIR`. Append `-f deployment/compose.socket.yaml` for both endpoints. Append `-f deployment/compose.socket-only.yaml` **after** that overlay to remove the published ports and disable the network listeners. Use the same files in the same order for every command. Check the merged configuration before starting.
+
+```bash
+curl --fail --noproxy '*' --http2 --tlsv1.3 --unix-socket "$SILLOK_SOCKET_DIR/relay.sock" \
+  --cacert /path/to/ca.pem --output /dev/null --write-out '%{response_code} h%{http_version}\n' \
+  https://tasks.example.org/health/ready
+```
+
+Expect `204 h2` with a client that supports the configured key exchanges. A socket-only deployment can still reach external providers if enabled separately.
+
 ## External PostgreSQL and systemd
 
 Use the [base Compose file](../../../deployment/compose.yaml) without the database overlay, or stage the executable and assets for the [systemd unit](../../../deployment/sillok-relay.service) and adapt [relay.conf](../../../deployment/relay.conf.example). For the latter, protect each host credential and have systemd load the runtime DSN, account key, TLS key and chain. Run migration and bootstrap separately.
