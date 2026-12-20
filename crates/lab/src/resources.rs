@@ -20,6 +20,7 @@ pub struct Sample {
     private_kib: Option<u64>,
     private_clean_kib: Option<u64>,
     private_dirty_kib: Option<u64>,
+    anonymous_kib: Option<u64>,
     anon_huge_kib: Option<u64>,
     rss_kib: Option<u64>,
     voluntary_switches: Option<u64>,
@@ -53,6 +54,7 @@ impl Sample {
             private_kib: mem.map(|m| m.clean + m.dirty),
             private_clean_kib: mem.map(|m| m.clean),
             private_dirty_kib: mem.map(|m| m.dirty),
+            anonymous_kib: mem.and_then(|m| m.anon),
             anon_huge_kib: mem.and_then(|m| m.huge),
             rss_kib: mem.map(|m| m.rss),
             voluntary_switches,
@@ -80,6 +82,7 @@ struct Memory {
     rss: u64,
     clean: u64,
     dirty: u64,
+    anon: Option<u64>,
     huge: Option<u64>,
 }
 
@@ -97,6 +100,7 @@ fn memory(path: &Path) -> Option<Memory> {
             rss,
             clean,
             dirty,
+            anon: value(&raw, "Anonymous:"),
             huge: value(&raw, "AnonHugePages:"),
         }),
         _ => None,

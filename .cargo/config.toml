@@ -6,3 +6,7 @@ build-std = ["core", "alloc", "std", "panic_unwind"]
 # Use version-prefixed AWS-LC symbols. Some distributions also expose AWS-LC
 # as libcrypto.so, masking the OpenSSL API required by bundled SQLCipher.
 AWS_LC_SYS_USE_SYSTEM = "0"
+# The desktop and helper have few workers and mostly small, short-lived frames.
+# Limit idle arenas and decay dirty spans while the application is quiescent.
+X86_64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_MALLOC_CONF = "narenas:2,dirty_decay_ms:500,muzzy_decay_ms:0,tcache_max:8192,thp:never,metadata_thp:disabled"
+AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_MALLOC_CONF = "narenas:2,dirty_decay_ms:500,muzzy_decay_ms:0,tcache_max:8192,thp:never,metadata_thp:disabled"

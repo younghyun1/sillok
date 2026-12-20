@@ -9,7 +9,8 @@ repository.workspace = true
 workspace = true
 
 [features]
-default = ["software"]
+jemalloc = ["dep:tikv-jemallocator"]
+default = ["software", "jemalloc"]
 probe = []
 software = ["iced/tiny-skia"]
 gpu = ["iced/wgpu"]
@@ -34,7 +35,7 @@ tracing.workspace = true
 zeroize.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-tikv-jemallocator.workspace = true
+tikv-jemallocator = { workspace = true, optional = true }
 
 [build-dependencies]
 iced_lucide = { version = "0.1.0", default-features = false }

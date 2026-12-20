@@ -9,6 +9,8 @@ license.workspace = true
 workspace = true
 
 [features]
+default = ["jemalloc"]
+jemalloc = ["dep:tikv-jemallocator"]
 quic = ["sillok-replica/quic"]
 
 [dependencies]
@@ -28,7 +30,7 @@ zeroize.workspace = true
 keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
 
 [target.'cfg(unix)'.dependencies]
-tikv-jemallocator.workspace = true
+tikv-jemallocator = { workspace = true, optional = true }
 rustix = { workspace = true, features = ["time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

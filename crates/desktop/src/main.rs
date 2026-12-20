@@ -1,7 +1,7 @@
 //! Sillok desktop, a local view of the current authorized profile.
 #![cfg_attr(all(windows, not(feature = "probe")), windows_subsystem = "windows")]
 
-#[cfg(unix)]
+#[cfg(all(unix, feature = "jemalloc"))]
 #[global_allocator]
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
@@ -13,5 +13,7 @@ mod login;
 mod view;
 
 fn main() -> std::process::ExitCode {
+    #[cfg(target_os = "linux")]
+    sillok::local::memory::small_pages();
     app::bootstrap::run()
 }
