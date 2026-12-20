@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS connection (
     connection_online INTEGER NOT NULL DEFAULT 0 CHECK(connection_online IN (0,1)),
     connection_bound INTEGER NOT NULL DEFAULT 0 CHECK(connection_bound IN (0,1)),
     connection_quic INTEGER NOT NULL DEFAULT 0 CHECK(connection_quic IN (0,1)),
+    connection_active_quic INTEGER NOT NULL DEFAULT 0 CHECK(connection_active_quic IN (0,1)),
     connection_error TEXT
 ) STRICT;
 

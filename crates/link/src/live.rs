@@ -27,6 +27,27 @@ impl User<'_> {
         }
     }
 
+    /// Try the preferred channel once per session. Only absent support or an unreachable UDP path
+    /// permits HTTP/2, with the original HTTPS pool and an unchanged TLS policy.
+    pub async fn preferred(&self, transport: Transport) -> Result<Live> {
+        if transport == Transport::Quic {
+            match timeout(Duration::from_millis(2500), self.subscribe(transport)).await {
+                Ok(Ok(stream)) => return Ok(stream),
+                Err(_) | Ok(Err(Error::Rejected(404 | 405 | 501 | 504))) => {}
+                Ok(Err(Error::Io(error)))
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::AddrNotAvailable
+                            | std::io::ErrorKind::NetworkUnreachable
+                            | std::io::ErrorKind::PermissionDenied
+                            | std::io::ErrorKind::Unsupported
+                    ) => {}
+                Ok(Err(error)) => return Err(error),
+            }
+        }
+        self.subscribe(Transport::Sse).await
+    }
+
     async fn connect(&self, transport: Transport) -> Result<Live> {
         let mut live = match transport {
             Transport::Sse => {
@@ -59,6 +80,14 @@ impl User<'_> {
 }
 
 impl Live {
+    /// Record the selected channel independently of the user's persisted preference.
+    pub const fn transport(&self) -> Transport {
+        match self {
+            Self::Sse(_) => Transport::Sse,
+            #[cfg(feature = "quic")]
+            Self::Quic(_) => Transport::Quic,
+        }
+    }
     /// Cancellation-safe when a local write or session refresh interrupts a partial frame.
     pub async fn receive(&mut self) -> Result<Notice> {
         match self {

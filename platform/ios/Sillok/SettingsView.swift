@@ -99,6 +99,9 @@ private struct AccountPanel: View {
             } else {
                 LabeledContent(account.online ? "Connected" : "Offline", value: account.origin ?? "")
                 Text(account.strict ? "Hybrid TLS required" : "Compatibility mode").font(.caption)
+                if account.online {
+                    Text(account.activeQuic ? "Live on QUIC" : (account.quic ? "QUIC unavailable. Live on HTTP/2." : "Live on HTTP/2")).font(.caption)
+                }
                 Toggle("Try WebTransport over QUIC", isOn: Binding(get: { account.quic }, set: { value in
                     model.run {
                         try await model.core.transport(quic: value)

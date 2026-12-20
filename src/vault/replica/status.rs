@@ -48,7 +48,7 @@ impl Vault {
             Err(error) => return Err(error.into()),
         }
         match tx.execute(
-            "UPDATE connection SET connection_online=0,connection_error='signed_out'",
+            "UPDATE connection SET connection_online=0,connection_active_quic=0,connection_error='signed_out'",
             [],
         ) {
             Ok(_) => {}
@@ -70,6 +70,16 @@ impl Vault {
 
     /// Status changes are only persisted when changed, so a keepalive never wakes a renderer.
     pub fn connected(&mut self, online: bool, error: Option<&'static str>) -> Result<(), Error> {
+        self.connection_state(online, false, error)
+    }
+
+    /// Store the active transport without overwriting the preference after a blocked UDP path.
+    pub fn connection_state(
+        &mut self,
+        online: bool,
+        active_quic: bool,
+        error: Option<&'static str>,
+    ) -> Result<(), Error> {
         let tx = match self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -78,9 +88,9 @@ impl Vault {
             Err(error) => return Err(error.into()),
         };
         let changed = match tx.execute(
-            "UPDATE connection SET connection_online=?1,connection_error=?2
-            WHERE connection_online<>?1 OR connection_error IS NOT ?2",
-            params![online, error],
+            "UPDATE connection SET connection_online=?1,connection_error=?2,connection_active_quic=?3
+            WHERE connection_online<>?1 OR connection_error IS NOT ?2 OR connection_active_quic<>?3",
+            params![online, error, online && active_quic],
         ) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -101,7 +111,7 @@ impl Vault {
         Ok(())
     }
 
-    /// Policy changes are explicit. The next subscription must succeed with this transport.
+    /// Use this preference on the next connection. Both channels share the same TLS policy.
     pub fn set_quic(&mut self, enabled: bool) -> Result<(), Error> {
         let changed = match self.conn.execute(
             "UPDATE connection SET connection_quic=?1 WHERE connection_id=1",

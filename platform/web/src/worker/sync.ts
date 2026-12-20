@@ -21,6 +21,7 @@ export class Sync {
   #retry: number | undefined;
   #wake: number | undefined;
   #round = false;
+  #ready = false;
   #pending: Mode | undefined;
   #delay = 500;
   #visible = false;
@@ -47,6 +48,7 @@ export class Sync {
   #disconnect(): void {
     this.#feed?.abort();
     this.#feed = undefined;
+    this.#ready = false;
     clearTimeout(this.#refresh);
     clearTimeout(this.#retry);
     clearTimeout(this.#wake);
@@ -92,12 +94,13 @@ export class Sync {
     this.#refresh = setTimeout(() => {
       if (!live.signal.aborted) this.foreground(true);
     }, Math.max(1000, expires - Date.now() - 45_000));
-    const receive = (hint: Hint) => {
+    const receive = (hint: Hint, channel: "sse" | "quic") => {
       if (live.signal.aborted) return;
       switch (hint) {
         case "ready":
           this.#delay = 500;
-          this.#status(quic ? "quic" : "sse");
+          this.#ready = true;
+          this.#status(channel);
           this.wake(true);
           break;
         case "reconcile":
@@ -190,7 +193,7 @@ export class Sync {
         if (!this.#online() || !this.#pending) return;
         const action = this.#pending;
         this.#pending = undefined;
-        if (!await this.#prepare()) return;
+        if (!await this.#prepare() || !this.#ready) return;
         const { more } = await this.#drive("control", { action });
         this.#send({ event: "update" });
         if (more) this.wake(false);

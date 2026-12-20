@@ -124,7 +124,9 @@ fn account<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
             .push(row![labelled("Sync now",L(Sync),Kind::Primary),labelled("Sign out",L(Ask(Operation::SignOut)),Kind::Outline)].spacing(6))
             .push(rule::horizontal(1)).push(heading("Live updates",16))
             .push(row![choice("SSE · HTTP/2",!c.quic,L(Transport(false))),choice("WebTransport · QUIC",c.quic,L(Transport(true)))].spacing(6).wrap())
-            .push(small("Only change hints use this channel. QUIC is experimental and requires support in the helper and service."))
+            .push(small(if !c.online {"Only change hints use this channel. QUIC falls back to HTTP/2 if UDP is unavailable."}
+                else if c.active_quic {"Live on WebTransport over QUIC."} else if c.quic {"QUIC unavailable. Live on HTTP/2 with the same TLS policy."}
+                else {"Live on HTTP/2. No idle polling."}))
             .push(small("Publish each archive separately. Invitations and device access stay independent."));
     }
     if !c.signed_in || c.error.as_deref() == Some("sign_in") {

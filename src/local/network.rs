@@ -114,6 +114,7 @@ pub struct Connections {
     pub online: bool,
     pub strict: bool,
     pub quic: bool,
+    pub active_quic: bool,
     pub error: Option<String>,
     pub fingerprint: String,
     pub archives: Vec<Destination>,

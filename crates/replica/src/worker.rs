@@ -129,7 +129,7 @@ impl Worker {
             }
         }
         if self.live.is_none() {
-            let channel = match active.user().subscribe(active.mode).await {
+            let channel = match active.user().preferred(active.mode).await {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
@@ -184,9 +184,13 @@ impl Worker {
     }
 
     pub(crate) async fn status(&mut self, online: bool, code: Option<&'static str>) {
+        let quic = self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.transport() == sillok_link::live::Transport::Quic);
         if let Err(error) = self
             .store
-            .call(move |vault| vault.connected(online, code))
+            .call(move |vault| vault.connection_state(online, quic, code))
             .await
         {
             tracing::warn!(code = error.code(), "Cannot persist connection status");

@@ -100,7 +100,8 @@ export function Account(props: { info: Connections; control: ControlAction }) {
         <option value="sse">Server-Sent Events · HTTP/2</option>
         <option value="quic" disabled={!("WebTransport" in window)}>WebTransport · HTTP/3 (experimental)</option>
       </select></label>
-      <small>Encrypted changes always use HTTPS. An unavailable transport stays offline until you switch it back.</small>
+      <small>Encrypted changes always use HTTPS. Blocked UDP falls back to HTTP/2.</small>
+      <Show when={props.info.quic && app.session() === "sse"}><small>QUIC unavailable. Live on HTTP/2.</small></Show>
       <Show when={"serviceWorker" in navigator && "PushManager" in window && "Notification" in window}>
         <button class="outline" onClick={() => void notifications()}>{push() ? "Disable" : "Enable"} generic Web Push</button>
       </Show>

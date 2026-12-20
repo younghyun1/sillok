@@ -14,17 +14,17 @@ use uuid::Uuid;
 impl Vault {
     /// List pending work and service state from the same local transaction owner.
     pub fn connections(&self) -> Result<Connections, Error> {
-        let row=match self.conn.query_row("SELECT connection_origin,connection_online,connection_strict,connection_quic,connection_error,
+        let row=match self.conn.query_row("SELECT connection_origin,connection_online,connection_strict,connection_quic,connection_active_quic,connection_error,
             EXISTS(SELECT 1 FROM credential WHERE credential_origin=connection_origin) FROM connection WHERE connection_id=1",
-            [],|r|<(String,bool,bool,bool,Option<String>,bool)>::try_from(r)).optional() {
+            [],|r|<(String,bool,bool,bool,bool,Option<String>,bool)>::try_from(r)).optional() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let (origin, online, strict, quic, error, signed_in) = match row {
-            Some((url, live, strict, quic, error, auth)) => {
-                (Some(url), live, strict, quic, error, auth)
+        let (origin, online, strict, quic, active_quic, error, signed_in) = match row {
+            Some((url, live, strict, quic, active_quic, error, auth)) => {
+                (Some(url), live, strict, quic, active_quic, error, auth)
             }
-            None => (None, false, true, false, None, false),
+            None => (None, false, true, false, false, None, false),
         };
         let fingerprint = match self.fingerprint() {
             Ok(value) => value,
@@ -44,6 +44,7 @@ impl Vault {
             signed_in,
             strict,
             quic,
+            active_quic,
             error,
             fingerprint,
             archives,

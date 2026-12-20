@@ -117,6 +117,8 @@ private fun Connection(screen: Screen, account: AccountState, openBrowser: (Stri
             }) { Text("Cancel sign-in") }
         } else {
             Caption(account.origin.orEmpty() + if (account.strict) " · Hybrid TLS required" else " · Compatible TLS")
+            if (account.online) Caption(if (account.activeQuic) "Live on QUIC"
+                else if (account.quic) "QUIC unavailable. Live on HTTP/2." else "Live on HTTP/2")
             SwitchRow("Try WebTransport over QUIC", account.quic) {
                 screen.execute { screen.core.transport(it); screen.account = screen.core.account() }
             }

@@ -57,8 +57,16 @@ impl Events {
             Err(error) => return Err(error.into()),
         };
         let url = user.relay.origin.api("events/quic");
+        use wtransport::error::{ConnectingError, ConnectionError};
         let connection = match endpoint.connect(url.as_str()).await {
             Ok(value) => value,
+            Err(ConnectingError::ConnectionError(ConnectionError::TimedOut)) => {
+                return Err(Error::Rejected(504));
+            }
+            Err(ConnectingError::ConnectionError(
+                ConnectionError::QuicProto(_) | ConnectionError::ConnectionClosed(_),
+            )) => return Err(Error::Trust),
+            Err(ConnectingError::SessionRejected) => return Err(Error::Revoked),
             Err(_) => return Err(Error::Rejected(503)),
         };
         let stream = match connection.open_bi().await {
