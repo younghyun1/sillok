@@ -131,6 +131,7 @@ AGENTS.md
 *.sql
 !migrations/**/*.sql
 !crates/relay/migrations/**/*.sql
+!deployment/postgresql/*.sql
 *.jsonl
 
 # Golden fixtures are committed test data, whatever their extension.

@@ -1,0 +1,189 @@
+//! Isolated Unix-only test cluster. No environment DSN, home folder or TCP listener is used.
+
+use crate::Result;
+use sillok_relay::database::connect::{Channel, Database, Pool};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+use tempfile::TempDir;
+use zeroize::Zeroizing;
+
+/// Destroy a cluster only after its own postmaster exits.
+pub struct Cluster {
+    dir: TempDir,
+    data: PathBuf,
+}
+
+impl Cluster {
+    /// A fresh random 0700 directory contains the server, socket, log and every local test profile.
+    pub fn start() -> Result<Self> {
+        let dir = match tempfile::Builder::new()
+            .prefix("sillok-lab-")
+            .tempdir_in("/tmp")
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let data = dir.path().join("pg");
+        let mut init = command("initdb");
+        init.args([
+            "-U",
+            "sillok_bootstrap",
+            "--auth-local=trust",
+            "--auth-host=reject",
+            "--encoding=UTF8",
+            "--locale=C",
+            "-D",
+        ])
+        .arg(&data);
+        match success(init) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let mut server = command("pg_ctl");
+        server
+            .arg("-D")
+            .arg(&data)
+            .arg("-l")
+            .arg(dir.path().join("server.log"))
+            .args(["-w", "-o"])
+            .arg(format!(
+                "-h '' -k {} -c shared_buffers=32MB -c max_connections=24",
+                dir.path().display()
+            ))
+            .arg("start");
+        match success(server) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let cluster = Self { dir, data };
+        match cluster.exec("sillok_bootstrap", "postgres", "CREATE DATABASE sillok;") {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match cluster.exec(
+            "sillok_bootstrap",
+            "sillok",
+            include_str!("../../../deployment/postgresql/roles.sql"),
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(cluster)
+    }
+
+    pub fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    /// Apply the same migrations and least-privilege role grants used by deployment.
+    pub async fn database(self: std::sync::Arc<Self>) -> Result<Pool> {
+        let migrator = self.connect("sillok_migrator");
+        let count = match migrator.migrate().await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if count < 2 {
+            return Err("relay migrations were not embedded".into());
+        }
+        let grant = self.clone();
+        let result = match tokio::task::spawn_blocking(move || {
+            grant.exec(
+                "sillok_migrator",
+                "sillok",
+                include_str!("../../../deployment/postgresql/grants.sql"),
+            )
+        })
+        .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match result {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let pool = match self.connect("sillok_runtime").pool().await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(pool)
+    }
+
+    fn connect(&self, role: &str) -> Database {
+        Database {
+            dsn: Zeroizing::new(format!(
+                "host={} user={role} dbname=sillok",
+                self.dir.path().display()
+            )),
+            channel: Channel::Unix,
+        }
+    }
+
+    fn exec(&self, user: &str, database: &str, script: &str) -> Result<()> {
+        let mut psql = command("psql");
+        psql.args(["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-U", user, "-h"])
+            .arg(self.dir.path())
+            .args(["-d", database])
+            .stdin(Stdio::piped());
+        let mut process = match psql.spawn() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let Some(mut input) = process.stdin.take() else {
+            return Err("psql stdin unavailable".into());
+        };
+        let written = input.write_all(script.as_bytes());
+        drop(input);
+        let status = match process.wait() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match written {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        if !status.success() {
+            return Err("PostgreSQL provisioning failed".into());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Cluster {
+    fn drop(&mut self) {
+        let mut stop = command("pg_ctl");
+        stop.arg("-D")
+            .arg(&self.data)
+            .args(["-m", "fast", "-w", "stop"]);
+        if let Err(error) = success(stop) {
+            tracing::error!(error=%error,"Test postmaster did not stop cleanly");
+            self.dir.disable_cleanup(true);
+        }
+    }
+}
+
+/// Ensure psql, pg_ctl and initdb cannot consume connection options from PG* or startup files.
+fn command(binary: &str) -> Command {
+    let mut command = Command::new(binary);
+    for (key, _) in std::env::vars_os() {
+        if key.as_encoded_bytes().starts_with(b"PG") {
+            command.env_remove(key);
+        }
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::null());
+    command
+}
+
+fn success(mut cmd: Command) -> Result<()> {
+    let status = match cmd.status() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !status.success() {
+        return Err(format!("{} failed", cmd.get_program().to_string_lossy()).into());
+    }
+    Ok(())
+}

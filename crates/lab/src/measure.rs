@@ -1,0 +1,269 @@
+//! Paired isolated client measurements. Every run has a new stream and authentication challenge.
+
+use crate::isolated::child;
+use crate::{
+    Result, auth, metrics::Distribution, packet::Producer, resources::Sample, server::Lab,
+};
+use serde::{Deserialize, Serialize};
+use sillok_core::policy::Scope;
+use sillok_link::{client::Relay, live::Transport, origin::Origin, tls::Mode};
+use sillok_wire::{
+    box_key::Key,
+    device::Device,
+    membership::{Roster, Signed},
+};
+use std::{
+    io::Read,
+    time::{Duration, Instant},
+};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Setup {
+    origin: String,
+    pem: String,
+    token: String,
+    quic: bool,
+    samples: u8,
+    idle: u16,
+}
+
+#[derive(Serialize)]
+struct Report {
+    transport: &'static str,
+    idle_seconds: u16,
+    before: Sample,
+    after: Sample,
+    reconnect_us: Distribution,
+    current_heads_us: Distribution,
+    upload_to_hint_us: Distribution,
+    upload_to_verified_event_us: Distribution,
+}
+
+/// Run both clients sequentially so context switches and resident pages are process-local.
+pub async fn run(lab: &Lab, samples: u8, idle: u16, reverse: bool) -> Result<()> {
+    let group = match auth::handshake(lab).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let code = match lab.bootstrap().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let device = match Device::generate(Uuid::now_v7()) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let admin = match auth::login(&lab.relay, "a", Uuid::now_v7(), &device, Some(code)).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let user = lab.relay.user(&admin);
+    let first = match user.invite_account(Some("b")).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let second = match user.invite_account(Some("c")).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut results = Vec::with_capacity(2);
+    let mut clients = [(false, first), (true, second)];
+    if reverse {
+        clients.reverse();
+    }
+    for (quic, token) in clients {
+        let setup = Setup {
+            origin: lab.relay.origin.as_str().into(),
+            pem: lab.pem.clone(),
+            token,
+            quic,
+            samples,
+            idle,
+        };
+        let report = match child(setup).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        results.push(report);
+    }
+    let comparison = serde_json::json!({"environment":"loopback","hybrid_group":group,
+        "classical_refused":true,"clients":results,"handoff":null,"packet_loss":null,"isolated_energy":null});
+    println!("{comparison}");
+    Ok(())
+}
+
+/// Only the loopback harness may supply a client fixture.
+pub async fn client() -> Result<()> {
+    let job = tokio::task::spawn_blocking(|| {
+        let mut bytes = Zeroizing::new(Vec::new());
+        match std::io::stdin().lock().take(16384).read_to_end(&mut bytes) {
+            Ok(_) => Ok(bytes),
+            Err(error) => Err(error),
+        }
+    })
+    .await;
+    let data = match job {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let data = match data {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let setup: Setup = match serde_json::from_slice(&data) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    drop(data);
+    if !(1..=20).contains(&setup.samples) || setup.idle > 420 {
+        return Err("invalid measurement bounds".into());
+    }
+    let origin = match Origin::parse(&setup.origin) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !origin.as_str().starts_with("https://127.0.0.1:") {
+        return Err("loopback required".into());
+    }
+    let report = {
+        let report = match observe(setup, origin).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let encoded = match serde_json::to_string(&report) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        encoded
+    };
+    println!("{report}");
+    Ok(())
+}
+
+/// Recreate the entire connection pool for each reconnect and measure a separately warmed idle period.
+async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
+    let transport = if setup.quic {
+        Transport::Quic
+    } else {
+        Transport::Sse
+    };
+    let name = if setup.quic { "webtransport" } else { "sse" };
+    let ca = Some(setup.pem.as_bytes());
+    let relay = match Relay::new(origin.clone(), Mode::Strict, ca) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let signer = match Device::generate(Uuid::now_v7()) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let account = Uuid::now_v7();
+    let subject = if setup.quic { "c" } else { "b" };
+    let session = match auth::login(&relay, subject, account, &signer, Some(setup.token)).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let scope = Scope {
+        archive: Uuid::now_v7(),
+        stream: Uuid::now_v7(),
+        epoch: 1,
+    };
+    let doc = match Signed::create(Roster::root(scope, account, &signer), &signer) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let user = relay.user(&session);
+    match user.publish(&doc).await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    drop(doc);
+    let heads = match user.heads().await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let [head] = heads.as_slice() else {
+        return Err("unexpected stream inventory".into());
+    };
+    let key = match Key::random() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut producer = Producer {
+        signer,
+        account,
+        scope,
+        key,
+        cursor: head.cursor,
+    };
+    drop(relay);
+    let (mut setup_us, mut read_us, mut hint_us, mut apply_us) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..setup.samples {
+        let t = Instant::now();
+        let relay = match Relay::new(origin.clone(), Mode::Strict, ca) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let user = relay.user(&session);
+        let mut live = match user.subscribe(transport).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        setup_us.push(t.elapsed().as_micros() as u64);
+        let heads = match user.heads().await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if !matches!(heads.as_slice(),[head] if head.cursor==producer.cursor) {
+            return Err("stale reconnect".into());
+        }
+        read_us.push(t.elapsed().as_micros() as u64);
+        let (hint, apply) = match producer.round(&user, &mut live).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        hint_us.push(hint);
+        apply_us.push(apply);
+    }
+    let relay = match Relay::new(origin, Mode::Strict, ca) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let user = relay.user(&session);
+    let mut live = match user.subscribe(transport).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let before = Sample::capture();
+    if setup.idle > 0
+        && tokio::time::timeout(Duration::from_secs(u64::from(setup.idle)), live.receive())
+            .await
+            .is_ok()
+    {
+        return Err("live connection changed while idle".into());
+    }
+    let after = Sample::capture();
+    match producer.round(&user, &mut live).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    drop(live);
+    match user.logout().await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(Report {
+        transport: name,
+        idle_seconds: setup.idle,
+        before,
+        after,
+        reconnect_us: Distribution::report(setup_us),
+        current_heads_us: Distribution::report(read_us),
+        upload_to_hint_us: Distribution::report(hint_us),
+        upload_to_verified_event_us: Distribution::report(apply_us),
+    })
+}

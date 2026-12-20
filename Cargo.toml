@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica"]
+members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab"]
 exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"

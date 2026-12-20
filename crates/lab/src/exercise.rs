@@ -1,0 +1,294 @@
+//! End-to-end membership, notification cancellation and revocation across both live protocols.
+
+use crate::{Result, auth, installation::Installation, routine, server::Lab};
+use jiff::Timestamp;
+use sillok::local::{
+    api::Request,
+    network::{Control, Kind, Response},
+};
+use sillok_core::{
+    action::Outcome,
+    policy::{History, Role},
+};
+use sillok_wire::{device::Device, transfer::Range};
+use uuid::Uuid;
+
+/// A simulated platform ID exercises the actual delivery state machine without an OS notification.
+pub async fn run(lab: &Lab) -> Result<()> {
+    let group = match auth::handshake(lab).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let code = match lab.bootstrap().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let unknown = match Device::generate(Uuid::now_v7()) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if auth::login(
+        &lab.relay,
+        "weak",
+        Uuid::now_v7(),
+        &unknown,
+        Some(code.clone()),
+    )
+    .await
+    .is_ok()
+    {
+        return Err("issuer context below the configured MFA level was accepted".into());
+    }
+    let a = match Installation::new(lab, "a", code, false).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let owner = lab.relay.user(&a.access);
+    let code = match owner.invite_account(Some("b")).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let b = match Installation::new(lab, "b", code, true).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let guest = lab.relay.user(&b.access);
+    let (key, occurrence) = match routine::create(&a).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let archive = key.archive;
+    let published = match a.control(Control::Publish { archive }).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let Response::Published { scope, .. } = published else {
+        return Err("archive missing".into());
+    };
+    match a.caught_up(archive, 1, 3).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let inventory = match owner.heads().await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let [head] = inventory.as_slice() else {
+        return Err("unexpected inventory".into());
+    };
+    let visible = match guest.heads().await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !visible.is_empty() {
+        return Err("cross-tenant stream discovery".into());
+    }
+    let range = Range {
+        generation: head.cursor.generation,
+        after: 0,
+        through: None,
+    };
+    if guest.page(scope.stream, range).await.is_ok() {
+        return Err("cross-tenant read".into());
+    }
+    let invitation = match a
+        .control(Control::Invite {
+            archive,
+            address: b.address,
+            fingerprint: b.fingerprint.clone(),
+            role: Role::Participant,
+            history: History::Current,
+        })
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let Response::Published { scope, pin } = invitation else {
+        return Err("invitation missing".into());
+    };
+    match b
+        .until("invitation discovery", move |vault| {
+            match vault.connections() {
+                Ok(c) => Ok(c.invitations.iter().any(|i| i.scope == scope)),
+                Err(e) => Err(e),
+            }
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match b
+        .control(Control::Accept {
+            stream: scope.stream,
+            issuer: a.fingerprint.clone(),
+            pin,
+            name: "Household".into(),
+            kind: Kind::Shared,
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match a.caught_up(archive, 2, 3).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match b.caught_up(archive, 2, 3).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    if guest.page(scope.stream, range).await.is_ok() {
+        return Err("history cutoff bypassed".into());
+    }
+    let detail = match b.client.store.call(move |v| v.detail(key)).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if detail.item.title != "Water the seedlings" {
+        return Err("snapshot mismatch".into());
+    }
+    let alert = match a
+        .client
+        .store
+        .call(|vault| vault.claim(Timestamp::now()))
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let Some(alert) = alert else {
+        return Err("no due alert".into());
+    };
+    let submitted = match a
+        .client
+        .store
+        .call(move |vault| vault.submitted(alert.handle, Some("synthetic"), Timestamp::now()))
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !submitted {
+        return Err("simulated alert was not accepted".into());
+    }
+    match b.control(Control::Standby { paused: true }).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let action = Uuid::now_v7();
+    match b
+        .client
+        .request(Request::Act {
+            id: action,
+            occasion: Box::new(occurrence),
+            outcome: Outcome::Done { amount: 1 },
+            supersedes: None,
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let offline = match b.client.store.call(|v| v.pending()).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if offline != Some(true) {
+        return Err("offline action was not marked urgent".into());
+    }
+    let reconnect = std::time::Instant::now();
+    match b.control(Control::Standby { paused: false }).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match a
+        .until("remote notification cancellation", move |v| {
+            match v.cancellations() {
+                Ok(pending) => Ok(pending.iter().any(|item| item.handle == alert.handle)),
+                Err(e) => Err(e),
+            }
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let cancel_us = reconnect.elapsed().as_micros();
+    let history = match a.client.store.call(move |v| v.history(key, None)).await {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if history
+        .iter()
+        .filter(|(_, entry)| entry.id == action)
+        .count()
+        != 1
+    {
+        return Err("action not applied exactly once".into());
+    }
+    match a.caught_up(archive, 2, 4).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match b.caught_up(archive, 2, 4).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match a
+        .until("peer receipt", move |v| match v.connections() {
+            Ok(c) => Ok(c
+                .archives
+                .iter()
+                .any(|d| d.scope.archive == archive && d.applied == 2 && d.devices == 2)),
+            Err(e) => Err(e),
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match a
+        .control(Control::Remove {
+            archive,
+            address: b.address,
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match b
+        .until("membership withdrawal", move |v| match v.archives() {
+            Ok(lists) => Ok(lists.iter().all(|a| a.scope.archive != archive)),
+            Err(e) => Err(e),
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    if guest.admission(scope.stream, 2).await.is_ok()
+        || b.client.store.call(move |v| v.detail(key)).await.is_ok()
+    {
+        return Err("withdrawn membership still active".into());
+    }
+    match a.caught_up(archive, 3, 4).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match a.host.close().await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match b.host.close().await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let report = serde_json::json!({"group":group,"protocols":["sse","webtransport"],"verified_position":4,
+        "simulated_cancel_us":cancel_us,"withdrawn":true,"classical_refused":true,"weak_acr_refused":true});
+    println!("{report}");
+    Ok(())
+}
