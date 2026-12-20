@@ -115,6 +115,4 @@ CREATE UNIQUE INDEX delivery_slot_uk ON delivery(delivery_archive_id,delivery_it
 CREATE INDEX delivery_item_fire_idx ON delivery(delivery_archive_id,delivery_item_id,delivery_fire_ms);
 CREATE INDEX delivery_state_idx ON delivery(delivery_state,delivery_lease_ms);
 CREATE INDEX delivery_expiry_idx ON delivery(delivery_expires_ms);
-CREATE INDEX delivery_submitted_idx ON delivery(delivery_fire_ms,delivery_handle) WHERE delivery_state='submitted';
-CREATE INDEX delivery_live_expiry_idx ON delivery(delivery_expires_ms) WHERE delivery_state IN ('submitted','claimed','failed');
 CREATE INDEX delivery_revision_idx ON delivery(delivery_archive_id,delivery_revision);

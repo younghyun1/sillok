@@ -161,11 +161,11 @@ fn offers(conn: &Connection) -> Result<Vec<Offer>, Error> {
 fn destinations(conn: &Connection) -> Result<Vec<Destination>, Error> {
     let mut stmt=match conn.prepare_cached("SELECT archive_id,archive_stream_id,archive_epoch,archive_checkpoint,
         s.destination_generation,s.destination_position,
-        (SELECT count(*) FROM outbox WHERE outbox_archive_id=archive_id AND outbox_kind='service'),
+        coalesce(s.destination_pending,0),
         (SELECT count(*) FROM isolated WHERE isolated_archive_id=archive_id),
         coalesce(exchange_acknowledged,0),coalesce(exchange_peers,0),coalesce(exchange_applied,0),
         s.destination_last_ms,s.destination_failure,g.destination_uri,g.destination_last_ms,
-        (SELECT count(*) FROM outbox WHERE outbox_archive_id=archive_id AND outbox_kind='git'),g.destination_failure
+        coalesce(g.destination_pending,0),g.destination_failure
         FROM archive LEFT JOIN destination s ON s.destination_archive_id=archive_id AND s.destination_kind='service'
         LEFT JOIN destination g ON g.destination_archive_id=archive_id AND g.destination_kind='git'
         LEFT JOIN exchange ON exchange_archive_id=archive_id WHERE s.destination_archive_id IS NOT NULL OR g.destination_archive_id IS NOT NULL

@@ -36,6 +36,10 @@ pub fn initialize(conn: &Connection, _path: &Path, profile: Uuid) -> Result<(), 
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match super::accelerators::install(conn) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match conn.execute("CREATE INDEX event_version_idx ON event(event_record_id,event_recorded_at_ms DESC,event_id DESC)",[]) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
@@ -110,8 +114,8 @@ pub fn initialize(conn: &Connection, _path: &Path, profile: Uuid) -> Result<(), 
 
 /// Populate the unified index in set operations. Original events are referenced, never re-encoded.
 fn index_work(conn: &Connection, work: Uuid, account: Uuid) -> Result<(), Error> {
-    match conn.execute("INSERT INTO ledger(ledger_archive_id,ledger_id,ledger_item_id,ledger_author_id,ledger_recorded_ms,ledger_legacy_id,ledger_priority,ledger_local)
-        SELECT ?1,event_id,event_record_id,?2,event_recorded_at_ms,event_id,0,1 FROM event ORDER BY event_seq",params![work,account]) {
+    match conn.execute("INSERT INTO ledger(ledger_archive_id,ledger_id,ledger_item_id,ledger_author_id,ledger_recorded_ms,ledger_legacy_id,ledger_priority,ledger_local,ledger_activity_ms,ledger_label)
+        SELECT ?1,event_id,event_record_id,?2,event_recorded_at_ms,event_id,0,1,event_occurred_at_ms,event_kind FROM event ORDER BY event_seq",params![work,account]) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }

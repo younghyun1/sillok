@@ -1,0 +1,145 @@
+//! Page by source order, then sort the visible slice by the next actionable occurrence.
+use super::{agenda, profile::Vault, range, report::Span};
+use crate::error::SillokError as Error;
+use jiff::Timestamp;
+use sillok_core::client::{Card, Cursor, Pane, Query, Tick};
+
+#[derive(Default)]
+pub(super) struct Slice {
+    pub items: Vec<Card>,
+    pub next: Option<Cursor>,
+    pub timeline: Vec<Tick>,
+    pub condensed: bool,
+}
+
+/// Keep in sync with the virtual SQLite sort column. This is independent of display order.
+pub(super) fn cursor(card: &Card) -> Cursor {
+    Cursor {
+        lane: if card.scheduled {
+            0
+        } else if card.due.is_some() {
+            1
+        } else {
+            2
+        },
+        updated: card.updated,
+        key: card.key,
+    }
+}
+
+/// Inactive seasons, closed slots or a quiet day can hide an entire page of calendar candidates.
+/// Examine at most eight bounded batches. A continuation always starts after the last consumed candidate.
+pub(super) fn collect(
+    vault: &Vault,
+    query: &Query,
+    span: &Span,
+    now: Timestamp,
+) -> Result<Slice, Error> {
+    if !(1..=128).contains(&query.limit) {
+        return Err(sillok_core::Error::Limit.into());
+    }
+    let calendar = matches!(query.pane, Pane::Today | Pane::Upcoming);
+    let mut result = Slice {
+        next: query.after,
+        ..Slice::default()
+    };
+    let target = usize::from(query.limit);
+    for _ in 0..8 {
+        let size = if calendar {
+            query.limit.max(16)
+        } else {
+            query.limit
+        };
+        let (mut batch, after) = match vault.cards(query, result.next, size) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let schedules = match range::fetch(&vault.conn, &batch, span, vault.account) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let (mut ticks, overflow) =
+            match agenda::build(&mut batch, schedules, query.pane, span, now, vault.account) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+        result.condensed |= overflow;
+        let remaining = target - result.items.len();
+        let mut count = 0;
+        let mut consumed = batch.len();
+        if calendar {
+            for (index, row) in batch.iter().enumerate() {
+                if visible(row, query) {
+                    count += 1;
+                }
+                if count == remaining {
+                    consumed = index + 1;
+                    break;
+                }
+            }
+        }
+        result.next = after;
+        if consumed < batch.len() {
+            batch.truncate(consumed);
+            result.next = batch.last().map(cursor);
+            let used = batch
+                .iter()
+                .map(|c| c.key)
+                .collect::<std::collections::BTreeSet<_>>();
+            ticks.retain(|t| used.contains(&t.key));
+        }
+        if !calendar && result.timeline.len() < 512 {
+            let extra = match agenda::activity(&vault.conn, &batch, span, &mut ticks) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            result.condensed |= extra;
+        }
+        if result.timeline.len() + ticks.len() > 512 {
+            result.condensed = true;
+        }
+        result
+            .timeline
+            .extend(ticks.into_iter().take(512 - result.timeline.len()));
+        result
+            .items
+            .extend(batch.into_iter().filter(|c| visible(c, query)));
+        if result.next.is_none() || result.items.len() == target {
+            break;
+        }
+    }
+    if query.pane == Pane::Today {
+        let overflow = match agenda::today(vault, query, span, &mut result.timeline) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        result.condensed |= overflow;
+    }
+    result
+        .timeline
+        .sort_unstable_by_key(|t| (t.when, t.key, t.planned.is_none()));
+    if calendar {
+        result.items.sort_by_key(|c| {
+            (
+                c.next.is_none(),
+                c.next.map(|o| o.slot.when),
+                c.due.is_none(),
+                c.due,
+            )
+        });
+    }
+    Ok(result)
+}
+
+/// The list displays only actionable slots. The timeline retains executed and skipped ones.
+fn visible(card: &Card, query: &Query) -> bool {
+    match query.pane {
+        Pane::Today => {
+            !card.scheduled
+                || card.next.is_some()
+                || card.due.is_some_and(|date| date <= query.date)
+        }
+        Pane::Upcoming => card.next.is_some() || card.due.is_some_and(|date| date > query.date),
+        _ => true,
+    }
+}

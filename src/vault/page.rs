@@ -1,6 +1,6 @@
 //! Keyset paging over authorized projections. No remote reads or full event hydration.
 
-use super::{agenda, detail, profile::Vault, range, report::Span, selection::Selection};
+use super::{detail, profile::Vault, report::Span, selection::Selection, visible};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
 use rusqlite::{Connection, Row, params_from_iter};
@@ -27,52 +27,15 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let (mut items, next) = match self.cards(query) {
+        let visible::Slice {
+            items,
+            timeline,
+            next,
+            condensed,
+        } = match visible::collect(self, query, &span, now) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let schedules = match range::fetch(&self.conn, &items, &span, self.account) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let (mut timeline, mut condensed) =
-            match agenda::build(&mut items, schedules, query.pane, &span, now, self.account) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-        if query.pane != Pane::Upcoming {
-            let overflow = match agenda::activity(&self.conn, &items, &span, &mut timeline) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            condensed |= overflow;
-        }
-        timeline.sort_unstable_by_key(|t| (t.when, t.key, t.planned.is_none()));
-        if timeline.len() > 512 {
-            timeline.truncate(512);
-            condensed = true;
-        }
-        match query.pane {
-            Pane::Today => items.retain(|card| {
-                !card.scheduled
-                    || card.next.is_some()
-                    || card.due.is_some_and(|date| date <= query.date)
-            }),
-            Pane::Upcoming => items.retain(|card| {
-                card.next.is_some() || card.due.is_some_and(|date| date > query.date)
-            }),
-            _ => {}
-        }
-        if matches!(query.pane, Pane::Today | Pane::Upcoming) {
-            items.sort_by_key(|card| {
-                (
-                    card.next.is_none(),
-                    card.next.map(|v| v.slot.when),
-                    card.due.is_none(),
-                    card.due,
-                )
-            });
-        }
         let (pending, conflicts, last_sync, destinations) =
             match health(&self.conn, self.account, query.archive) {
                 Ok(value) => value,
@@ -97,11 +60,17 @@ impl Vault {
     }
 
     /// Load at most one extra row to decide whether to issue a cursor.
-    pub(crate) fn cards(&self, query: &Query) -> Result<(Vec<Card>, Option<Cursor>), Error> {
-        let select = match Selection::new(&self.conn, query, self.account, self.personal) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
+    pub(crate) fn cards(
+        &self,
+        query: &Query,
+        after: Option<Cursor>,
+        limit: u16,
+    ) -> Result<(Vec<Card>, Option<Cursor>), Error> {
+        let select =
+            match Selection::new(&self.conn, query, self.account, self.personal, after, limit) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
         let sql = format!("{COLUMNS}{}", select.sql);
         let mut stmt = match self.conn.prepare_cached(&sql) {
             Ok(value) => value,
@@ -111,7 +80,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let mut cards: Vec<Card> = Vec::with_capacity(usize::from(query.limit));
+        let mut cards: Vec<Card> = Vec::with_capacity(usize::from(limit));
         loop {
             let next = match rows.next() {
                 Ok(value) => value,
@@ -121,11 +90,8 @@ impl Vault {
                 Some(row) => row,
                 None => return Ok((cards, None)),
             };
-            if cards.len() == usize::from(query.limit) {
-                let next = cards.last().map(|row| Cursor {
-                    updated: row.updated,
-                    key: row.key,
-                });
+            if cards.len() == usize::from(limit) {
+                let next = cards.last().map(visible::cursor);
                 return Ok((cards, next));
             }
             let value = match card(row) {
@@ -254,7 +220,7 @@ fn health(
 ) -> Result<(i64, i64, Option<i64>, i64), Error> {
     let mut stmt=match conn.prepare_cached("WITH allowed AS (SELECT archive_id FROM archive JOIN member ON member_archive_id=archive_id
         AND member_epoch=archive_epoch WHERE member_account_id=?1 AND (?2 IS NULL OR archive_id=?2))
-        SELECT (SELECT count(*) FROM outbox JOIN allowed ON outbox_archive_id=archive_id),
+        SELECT coalesce(sum(destination_pending),0),
         (SELECT count(*) FROM ledger JOIN allowed ON ledger_archive_id=archive_id WHERE ledger_conflict=1),
         min(destination_last_ms),count(*) FROM destination JOIN allowed ON destination_archive_id=archive_id") {
         Ok(value) => value,

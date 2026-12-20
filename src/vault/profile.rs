@@ -127,15 +127,11 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let conn = match cipher::connect(path, &key) {
+        let mut conn = match cipher::connect(path, &key) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        match schema::verify(&conn, header.profile) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        match schema::replica(&conn) {
+        match super::accelerators::open(&mut conn, header.profile) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
@@ -275,6 +271,10 @@ impl Vault {
     /// Database structure, page authentication and replay equality for the original Work log.
     pub fn doctor(&self) -> Result<(), Error> {
         match cipher::verify(&self.conn) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match super::accelerators::verify(&self.conn) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }

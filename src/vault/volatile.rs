@@ -73,7 +73,7 @@ impl Vault {
                 Err(error) => return Err(error.into()),
             }
         }
-        match schema::verify(&conn, profile) {
+        match super::accelerators::open(&mut conn, profile) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
@@ -147,6 +147,10 @@ impl Vault {
         };
         if result != "ok" {
             return Err(Error::datashape("integrity", "Browser storage is damaged."));
+        }
+        match super::accelerators::verify(&self.conn) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
         }
         schema::verify(&self.conn, self.profile)
     }

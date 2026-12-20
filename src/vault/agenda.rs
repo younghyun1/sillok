@@ -1,19 +1,19 @@
 //! Compact actionable rows alongside a planned and actual timeline.
 
 use super::{
-    ledger,
+    profile::Vault,
     range::{Revision, selected},
     report::Span,
     samples::Visit,
+    selection::Selection,
 };
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
 use rusqlite::{Connection, params_from_iter};
 use sillok_core::{
     Error as Domain,
-    client::{Card, Pane, Tick},
+    client::{Card, Pane, Query, Ref, Tick},
     schedule::{clock::millis, rule::Cadence},
-    task::Change,
 };
 use uuid::Uuid;
 
@@ -99,10 +99,12 @@ pub(crate) fn activity(
         return Ok(false);
     }
     let (mut sql, mut args) = selected(cards);
-    sql.push_str("SELECT idx,coalesce(event_occurred_at_ms,ledger_recorded_ms),ledger_body,event_kind FROM selected
-        JOIN ledger ON ledger_archive_id=a AND ledger_item_id=i LEFT JOIN event ON event_id=ledger_legacy_id
-        WHERE coalesce(event_occurred_at_ms,ledger_recorded_ms)>=? AND coalesce(event_occurred_at_ms,ledger_recorded_ms)<?
-        ORDER BY 2,ledger_id LIMIT 257");
+    sql.push_str(
+        "SELECT idx,ledger_activity_ms,ledger_label FROM selected
+        JOIN ledger ON ledger_archive_id=a AND ledger_item_id=i
+        WHERE ledger_activity_ms>=? AND ledger_activity_ms<?
+        ORDER BY 2,ledger_id LIMIT 257",
+    );
     args.extend([millis(span.from).into(), millis(span.until).into()]);
     let mut stmt = match conn.prepare_cached(&sql) {
         Ok(value) => value,
@@ -133,32 +135,13 @@ pub(crate) fn activity(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let mut when = match Timestamp::from_millisecond(ms) {
+        let when = match Timestamp::from_millisecond(ms) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let data: Option<Vec<u8>> = match row.get(2) {
+        let label: String = match row.get(2) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
-        };
-        let label = match data {
-            Some(data) => {
-                let event = match ledger::decode(&data) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                if let Change::Act { action } = &event.change {
-                    when = action.at;
-                }
-                ledger::label(&event.change).to_owned()
-            }
-            None => {
-                let kind = match row.get(3) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                kind
-            }
         };
         timeline.push(Tick {
             key: card.key,
@@ -171,4 +154,74 @@ pub(crate) fn activity(
         });
     }
     Ok(true)
+}
+
+/// Today's executed events are independent of the open task page. Completed rows remain discoverable.
+/// An indexed time range avoids loading event bodies, including large imported Work entries.
+pub(super) fn today(
+    vault: &Vault,
+    query: &Query,
+    span: &Span,
+    timeline: &mut Vec<Tick>,
+) -> Result<bool, Error> {
+    let mut select = match Selection::filters(
+        &vault.conn,
+        query,
+        vault.account,
+        vault.personal,
+        " FROM ledger INDEXED BY ledger_activity_idx CROSS JOIN item ON item_archive_id=ledger_archive_id AND item_id=ledger_item_id",
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    select.sql.push_str(
+        " AND ledger_item_id IS NOT NULL AND ledger_activity_ms>=? AND ledger_activity_ms<?
+        ORDER BY ledger_activity_ms DESC,ledger_id DESC LIMIT 257",
+    );
+    select
+        .args
+        .extend([millis(span.from).into(), millis(span.until).into()]);
+    let sql = format!(
+        "SELECT item_archive_id,item_id,ledger_activity_ms,ledger_label,substr(item_title,1,128){}",
+        select.sql
+    );
+    let mut stmt = match vault.conn.prepare_cached(&sql) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let rows = match stmt.query_map(params_from_iter(&select.args), |r| {
+        <(Uuid, Uuid, i64, String, String)>::try_from(r)
+    }) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut condensed = false;
+    let mut recent = Vec::new();
+    for (idx, row) in rows.enumerate() {
+        let (archive, item, ms, action, title) = match row {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if idx == 256 {
+            condensed = true;
+            break;
+        }
+        let when = match Timestamp::from_millisecond(ms) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        recent.push(Tick {
+            key: Ref { archive, item },
+            when,
+            label: format!("{action} · {title}"),
+            planned: None,
+        });
+    }
+    let room = 512 - recent.len();
+    if timeline.len() > room {
+        condensed = true;
+        timeline.truncate(room);
+    }
+    timeline.extend(recent);
+    Ok(condensed)
 }

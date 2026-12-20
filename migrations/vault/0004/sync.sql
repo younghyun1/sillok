@@ -7,6 +7,7 @@ CREATE TABLE destination (
     destination_position INTEGER NOT NULL DEFAULT 0 CHECK(destination_position>=0),
     destination_last_ms INTEGER,
     destination_failure TEXT,
+    destination_pending INTEGER NOT NULL DEFAULT 0 CHECK(destination_pending>=0),
     destination_strict INTEGER NOT NULL CHECK(destination_strict IN (0,1)),
     CONSTRAINT destination_pk PRIMARY KEY(destination_archive_id,destination_kind)
 ) STRICT, WITHOUT ROWID;

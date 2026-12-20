@@ -5,7 +5,7 @@ use crate::error::SillokError as Error;
 use rusqlite::{Connection, OptionalExtension, params, types::Value};
 use sillok_core::{
     Error as Domain,
-    client::{Pane, Query, Ref},
+    client::{Cursor, Pane, Query, Ref},
     task::Change,
     view::{Frequency, Predicate, View},
 };
@@ -17,7 +17,7 @@ pub(crate) struct Selection {
     pub args: Vec<Value>,
 }
 
-const FROM:&str=" FROM item JOIN archive ON archive_id=item_archive_id
+const JOINS:&str=" JOIN archive ON archive_id=item_archive_id
     JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?
     LEFT JOIN schedule ON schedule_archive_id=item_archive_id AND schedule_item_id=item_id AND schedule_current=1
     LEFT JOIN preference ON preference_archive_id=item_archive_id AND preference_item_id=item_id
@@ -40,12 +40,79 @@ impl Selection {
         query: &Query,
         account: Uuid,
         personal: Uuid,
+        after: Option<Cursor>,
+        limit: u16,
     ) -> Result<Self, Error> {
-        if !(1..=128).contains(&query.limit) || query.text.len() > 512 {
+        if !(1..=128).contains(&limit) || query.text.len() > 512 {
             return Err(Domain::Limit.into());
         }
+        let mut sel = match Self::filters(conn, query, account, personal, " FROM item") {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match query.pane {
+            Pane::Inbox => sel
+                .sql
+                .push_str(" AND item_status<>'completed' AND item_lane=2"),
+            Pane::Today => sel.and(
+                "item_status<>'completed' AND (item_lane<>1 OR item_due<=?)",
+                query.date.to_string().into(),
+            ),
+            Pane::Upcoming => sel.and(
+                "item_status<>'completed' AND (item_lane=0 OR item_due>?)",
+                query.date.to_string().into(),
+            ),
+            Pane::All => sel.sql.push_str(" AND item_status<>'completed'"),
+            _ => {}
+        }
+        if matches!(query.pane, Pane::Today | Pane::Upcoming) {
+            if query.pane == Pane::Upcoming {
+                sel.sql.push_str(" AND item_lane<2");
+            }
+            if let Some(cursor) = after {
+                if cursor.lane > 2 {
+                    return Err(Domain::Invalid("page section").into());
+                }
+                sel.sql.push_str(
+                    " AND (item_lane,-item_updated_ms,item_archive_id,item_id)>(?,-?,?,?)",
+                );
+                sel.args.extend([
+                    i64::from(cursor.lane).into(),
+                    cursor.updated.into(),
+                    id(cursor.key.archive),
+                    id(cursor.key.item),
+                ]);
+            }
+            sel.sql
+                .push_str(" ORDER BY item_lane,-item_updated_ms,item_archive_id,item_id LIMIT ?");
+        } else {
+            if let Some(cursor) = after {
+                sel.and("item_updated_ms<=?", cursor.updated.into());
+                sel.sql
+                    .push_str(" AND (item_updated_ms<? OR (item_archive_id,item_id)>(?,?))");
+                sel.args.extend([
+                    cursor.updated.into(),
+                    id(cursor.key.archive),
+                    id(cursor.key.item),
+                ]);
+            }
+            sel.sql
+                .push_str(" ORDER BY item_updated_ms DESC,item_archive_id,item_id LIMIT ?");
+        }
+        sel.args.push((i64::from(limit) + 1).into());
+        Ok(sel)
+    }
+
+    /// Share the same access and saved filters with the day rail, including completed activity.
+    pub(super) fn filters(
+        conn: &Connection,
+        query: &Query,
+        account: Uuid,
+        personal: Uuid,
+        source: &'static str,
+    ) -> Result<Self, Error> {
         let mut sel = Self {
-            sql: FROM.into(),
+            sql: format!("{source}{JOINS}"),
             args: vec![id(account)],
         };
         if let Some(value) = query.archive {
@@ -94,26 +161,6 @@ impl Selection {
             Pane::History | Pane::Insights => {}
             _ => sel.sql.push_str(" AND item_reason IS NULL"),
         }
-        match query.pane{
-            Pane::Inbox=>sel.sql.push_str(" AND item_status<>'completed' AND item_due IS NULL AND coalesce(schedule_enabled,0)=0"),
-            Pane::Today=>sel.and("item_status<>'completed' AND (item_due IS NULL OR item_due<=? OR schedule_enabled=1)",query.date.to_string().into()),
-            Pane::Upcoming=>sel.and("item_status<>'completed' AND (item_due>? OR schedule_enabled=1)",query.date.to_string().into()),
-            Pane::All=>sel.sql.push_str(" AND item_status<>'completed'"),
-            _=>{}
-        }
-        if let Some(cursor) = query.after {
-            sel.and("item_updated_ms<=?", cursor.updated.into());
-            sel.sql
-                .push_str(" AND (item_updated_ms<? OR (item_archive_id,item_id)>(?,?))");
-            sel.args.extend([
-                cursor.updated.into(),
-                id(cursor.key.archive),
-                id(cursor.key.item),
-            ]);
-        }
-        sel.sql
-            .push_str(" ORDER BY item_updated_ms DESC,item_archive_id,item_id LIMIT ?");
-        sel.args.push((i64::from(query.limit) + 1).into());
         Ok(sel)
     }
 

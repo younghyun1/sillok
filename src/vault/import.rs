@@ -152,8 +152,8 @@ fn merge(conn: &Connection, archive: Uuid, account: Uuid, apply: bool) -> Result
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
-            match conn.execute("UPDATE ledger SET ledger_item_id=?3,ledger_recorded_ms=?4 WHERE ledger_archive_id=?1 AND ledger_id=?2",
-                params![archive,id,item,event.body.recorded_at.as_millis()]) {
+            match conn.execute("UPDATE ledger SET ledger_item_id=?3,ledger_recorded_ms=?4,ledger_activity_ms=?5,ledger_label=?6 WHERE ledger_archive_id=?1 AND ledger_id=?2",
+                params![archive,id,item,event.body.recorded_at.as_millis(),event.body.event_at.as_millis(),event.body.kind.label()]) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }
@@ -167,8 +167,8 @@ fn merge(conn: &Connection, archive: Uuid, account: Uuid, apply: bool) -> Result
                 return Err(sillok_core::Error::Collision.into());
             }
             match conn.execute("INSERT INTO ledger(ledger_archive_id,ledger_id,ledger_item_id,ledger_author_id,
-                ledger_recorded_ms,ledger_legacy_id,ledger_priority,ledger_local) VALUES(?1,?2,?3,?4,?5,?2,0,1)",
-                params![archive,id,item,account,event.body.recorded_at.as_millis()]) {
+                ledger_recorded_ms,ledger_legacy_id,ledger_priority,ledger_local,ledger_activity_ms,ledger_label) VALUES(?1,?2,?3,?4,?5,?2,0,1,?6,?7)",
+                params![archive,id,item,account,event.body.recorded_at.as_millis(),event.body.event_at.as_millis(),event.body.kind.label()]) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }

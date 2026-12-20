@@ -16,6 +16,9 @@ CREATE TABLE item (
     item_icon TEXT NOT NULL DEFAULT '' CHECK(length(item_icon)<=16),
     item_accent INTEGER CHECK(item_accent BETWEEN 0 AND 16777215),
     item_repository TEXT,
+    item_scheduled INTEGER NOT NULL DEFAULT 0 CHECK(item_scheduled IN (0,1)),
+    item_lane INTEGER GENERATED ALWAYS AS
+        (CASE WHEN item_scheduled THEN 0 WHEN item_due IS NOT NULL THEN 1 ELSE 2 END) VIRTUAL,
     CONSTRAINT item_pk PRIMARY KEY(item_archive_id,item_id),
     CONSTRAINT item_parent_fk FOREIGN KEY(item_archive_id,item_parent_id)
         REFERENCES item(item_archive_id,item_id) DEFERRABLE INITIALLY DEFERRED

@@ -44,6 +44,9 @@ pub enum Pane {
 /// The two UUIDs are the stable tie breaker in the combined view.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cursor {
+    /// Stable section for scheduled, dated and undated items on calendar pages.
+    #[serde(default)]
+    pub lane: u8,
     pub updated: i64,
     pub key: Ref,
 }

@@ -1,3 +1,4 @@
+pub mod accelerators;
 pub mod agenda;
 pub mod archive;
 pub mod callbacks;
@@ -54,6 +55,7 @@ pub mod selection;
 #[cfg(feature = "synthetic")]
 pub mod synthetic;
 pub mod travel;
+pub mod visible;
 pub mod work;
 #[cfg(test)]
 mod write_tests;

@@ -65,6 +65,8 @@ CREATE TABLE ledger (
     ledger_item_id BLOB CHECK(ledger_item_id IS NULL OR length(ledger_item_id)=16),
     ledger_author_id BLOB NOT NULL CHECK(length(ledger_author_id)=16),
     ledger_recorded_ms INTEGER NOT NULL,
+    ledger_activity_ms INTEGER NOT NULL,
+    ledger_label TEXT NOT NULL CHECK(length(ledger_label) BETWEEN 1 AND 96),
     ledger_body BLOB CHECK(length(ledger_body) BETWEEN 1 AND 2097152),
     ledger_legacy_id BLOB REFERENCES event(event_id),
     ledger_priority INTEGER NOT NULL CHECK(ledger_priority IN (0,1)),

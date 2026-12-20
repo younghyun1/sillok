@@ -27,8 +27,8 @@ pub(crate) fn track(
         .record_id()
         .map(|value| Uuid::from_bytes(value.as_bytes()));
     let instant = event.body.recorded_at;
-    match conn.execute("INSERT INTO ledger(ledger_archive_id,ledger_id,ledger_item_id,ledger_author_id,ledger_recorded_ms,ledger_legacy_id,ledger_priority,ledger_local)
-        VALUES(?1,?2,?3,?4,?5,?2,0,?6)",params![archive,id,item,account,instant.as_millis(),local]) {
+    match conn.execute("INSERT INTO ledger(ledger_archive_id,ledger_id,ledger_item_id,ledger_author_id,ledger_recorded_ms,ledger_legacy_id,ledger_priority,ledger_local,ledger_activity_ms,ledger_label)
+        VALUES(?1,?2,?3,?4,?5,?2,0,?6,?7,?8)",params![archive,id,item,account,instant.as_millis(),local,event.body.event_at.as_millis(),event.body.kind.label()]) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }

@@ -2,6 +2,8 @@
 
 #[path = "routines/mobile.rs"]
 mod mobile;
+#[path = "routines/paging.rs"]
+mod paging;
 
 use jiff::{SignedDuration, Timestamp};
 use sillok::{

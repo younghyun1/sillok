@@ -81,7 +81,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let (cards, next) = match self.cards(query) {
+        let (cards, next) = match self.cards(query, query.after, query.limit) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
