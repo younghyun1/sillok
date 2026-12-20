@@ -1,0 +1,200 @@
+//! The window owns one viewport, one inspector and one optional range report.
+
+use super::{
+    bootstrap,
+    catalog::Organizer,
+    edit::Editor,
+    events::{Message, Panel},
+    gate::Gate,
+    jobs::{Job, Work},
+    motion::Motion,
+    preferences::Preferences,
+};
+use iced::{Size, Task, theme::Mode, widget::image::Handle};
+use jiff::{
+    Timestamp,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
+use sillok::{
+    local::api::{Request, State},
+    vault::archive::Archive,
+};
+use sillok_core::client::{Card, Cursor, Entry, Page, Query, Ref, Report};
+use std::{collections::BTreeSet, path::Path, sync::Arc};
+use uuid::Uuid;
+
+/// All counters advance independently to suppress late replies and superseded drafts.
+pub struct App {
+    pub path: Arc<Path>,
+    pub mark: Option<Handle>,
+    pub size: Size,
+    pub mode: Mode,
+    pub preferences: Preferences,
+    pub epoch: u64,
+    pub revision: u64,
+    pub search_revision: u64,
+    pub draft_revision: u64,
+    pub toast_revision: u64,
+    pub session: Option<Box<State>>,
+    pub gate: Gate,
+    pub now: Timestamp,
+    pub zone: TimeZone,
+    pub query: Query,
+    pub page: Option<Page>,
+    pub cursors: Vec<Option<Cursor>>,
+    pub rail: usize,
+    pub offset: f32,
+    pub report: Option<Report>,
+    pub days: u16,
+    pub table: bool,
+    pub loading: bool,
+    pub busy: bool,
+    pub panel: Panel,
+    pub selected: Option<Ref>,
+    pub bulk: BTreeSet<Ref>,
+    pub bulk_date: String,
+    pub shift: bool,
+    pub search: bool,
+    pub editor: Option<Box<Editor>>,
+    pub history: Vec<(i64, Entry)>,
+    pub more_history: bool,
+    pub organizer: Organizer,
+    pub motion: Motion,
+    pub error: Option<String>,
+    pub banner: Option<&'static str>,
+    pub undo: Option<Box<Request>>,
+    pub muted: bool,
+    pub issues: Vec<String>,
+    pub watching: bool,
+    pub persisting: bool,
+    pub unsaved: bool,
+    pub closing: Option<iced::window::Id>,
+    pub lock_after_save: bool,
+    pub prefs_dirty: bool,
+    pub prefs_writing: bool,
+    pub draft_available: bool,
+    pub settings_ready: bool,
+}
+
+impl App {
+    /// No synchronous inspection, keychain prompt, network or SQL on the first frame.
+    pub fn new(path: Arc<Path>) -> (Self, Task<Message>) {
+        let now = Timestamp::now();
+        let zone = TimeZone::system();
+        let name = match zone.iana_name() {
+            Some(value) => value,
+            None => "UTC",
+        };
+        let query = Query::today(zone.to_datetime(now).date(), name.into());
+        let mark = bootstrap::mark(include_bytes!("../../../../assets/brand/sillok-128.png"))
+            .map(|image| Handle::from_rgba(128, 128, image.into_raw()));
+        let app = Self {
+            path,
+            mark,
+            size: Size::new(1232., 782.),
+            mode: Mode::None,
+            preferences: Preferences::default(),
+            epoch: 1,
+            revision: 0,
+            search_revision: 0,
+            draft_revision: 0,
+            toast_revision: 0,
+            session: None,
+            gate: Gate::default(),
+            now,
+            zone,
+            query,
+            page: None,
+            cursors: Vec::new(),
+            rail: 0,
+            offset: 0.,
+            report: None,
+            days: 91,
+            table: false,
+            loading: false,
+            busy: false,
+            panel: Panel::Main,
+            selected: None,
+            bulk: BTreeSet::new(),
+            bulk_date: String::new(),
+            shift: false,
+            search: false,
+            editor: None,
+            history: Vec::new(),
+            more_history: false,
+            organizer: Organizer::default(),
+            motion: Motion::idle(),
+            error: None,
+            banner: None,
+            undo: None,
+            muted: false,
+            issues: Vec::new(),
+            watching: false,
+            persisting: false,
+            unsaved: false,
+            closing: None,
+            lock_after_save: false,
+            prefs_dirty: false,
+            prefs_writing: false,
+            draft_available: false,
+            settings_ready: false,
+        };
+        let task = app.run(Job::Inspect, Work::Inspect);
+        (
+            app,
+            Task::batch([task, iced::system::theme().map(Message::Theme)]),
+        )
+    }
+
+    /// All presentation dates are resolved from the same frame time.
+    pub fn today(&self) -> Date {
+        self.zone.to_datetime(self.now).date()
+    }
+
+    /// Suggest a future local time on a ten-minute boundary.
+    pub fn start_time(&self) -> Time {
+        let time = self.zone.to_datetime(self.now).time();
+        let mins = (i16::from(time.hour()) * 60 + i16::from(time.minute())) / 10 * 10 + 10;
+        match Time::new(((mins / 60) % 24) as i8, (mins % 60) as i8, 0, 0) {
+            Ok(value) => value,
+            Err(_) => Time::MIN,
+        }
+    }
+
+    /// An archive must still be visible to be selectable.
+    pub fn archive(&self, id: Uuid) -> Option<&Archive> {
+        self.session
+            .as_ref()
+            .and_then(|s| s.archives.iter().find(|a| a.scope.archive == id))
+    }
+
+    /// Personal is the default target for the united view.
+    pub fn target(&self) -> Uuid {
+        match self.query.archive {
+            Some(value) => value,
+            None => match &self.session {
+                Some(s) => s.personal,
+                None => Uuid::nil(),
+            },
+        }
+    }
+
+    /// Look up by identity instead of retaining indices across a page refresh.
+    pub fn card(&self, key: Ref) -> Option<&Card> {
+        self.page
+            .as_ref()
+            .and_then(|page| page.items.iter().find(|row| row.key == key))
+    }
+
+    /// A stable height supports row arithmetic and keyboard paging.
+    pub fn row_height(&self) -> f32 {
+        if self.preferences.compact { 32. } else { 40. }
+    }
+
+    /// Keep actionable feedback until the user retries or dismisses it.
+    pub fn fail(&mut self, error: impl Into<String>) -> Task<Message> {
+        self.error = Some(error.into());
+        Task::none()
+    }
+}

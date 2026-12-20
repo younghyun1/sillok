@@ -1,0 +1,124 @@
+//! Form regression cases require no native window or notification service.
+
+use super::{
+    edit::{Creation, Editor},
+    gate::{Gate, Stage},
+    schedule::RuleField,
+};
+use jiff::{
+    Timestamp,
+    civil::{date, time},
+};
+use sillok_core::{
+    client::Detail,
+    task::{Change, Item, Reminder},
+};
+use uuid::Uuid;
+
+/// A previous value is retained only until the next observed revision is accepted.
+fn detail(title: &str, version: u128) -> Box<Detail> {
+    Box::new(Detail {
+        archive: Uuid::from_u128(1),
+        version: Uuid::from_u128(version),
+        item: Item {
+            id: Uuid::from_u128(11),
+            title: title.into(),
+            ..Item::default()
+        },
+        created: 0,
+        updated: 0,
+        reason: None,
+        repository: None,
+        revision: None,
+        plan: None,
+        alert_version: None,
+        reminder: Reminder::default(),
+        muted: false,
+        children: 0,
+    })
+}
+
+#[test]
+fn named_fields_merge_without_losing_remote_notes() {
+    let mut editor = Editor::open(
+        detail("First", 1),
+        date(2026, 5, 1),
+        "UTC",
+        time(9, 0, 0, 0),
+    );
+    editor.item.title = "Mine".into();
+    let mut latest = detail("First", 2);
+    latest.item.note = Some("Shared".into());
+    assert!(editor.reconcile(latest, false));
+    assert_eq!(editor.item.title, "Mine");
+    assert_eq!(editor.note, "Shared");
+    assert_eq!(editor.base, Some(Uuid::from_u128(2)));
+    assert!(!editor.reconcile(detail("Theirs", 3), false));
+    assert!(editor.conflict.is_some());
+    assert_eq!(editor.item.title, "Mine");
+}
+
+#[test]
+fn quiet_hours_preserve_occurrence_revision() -> Result<(), &'static str> {
+    let day = date(2027, 1, 2);
+    let mut original = detail("Water", 1);
+    let device = Uuid::now_v7();
+    let mut editor = Editor::new(
+        original.archive,
+        Creation::Chore,
+        day,
+        "UTC",
+        time(9, 0, 0, 0),
+    );
+    let now = Timestamp::UNIX_EPOCH;
+    let plan = match editor.schedule.plan(None, now, device, false) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    original.plan = Some(plan);
+    original.revision = Some(Uuid::now_v7());
+    original.reminder.enabled = true;
+    original.alert_version = Some(Uuid::now_v7());
+    editor = Editor::open(original, day, "UTC", time(9, 0, 0, 0));
+    editor.schedule.quiet = true;
+    editor.schedule.set(RuleField::QuietUntil, "08:00".into());
+    let commands = match editor.commands(now, device, false) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(commands.len(), 1);
+    assert!(matches!(
+        commands.first().map(|m| &m.change),
+        Some(Change::Remind { .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn copy_requires_review_and_drops_relations() {
+    let mut editor = Editor::open(detail("One", 1), date(2027, 1, 2), "UTC", time(9, 0, 0, 0));
+    let old = editor.key;
+    editor.item.categories.push(Uuid::now_v7());
+    editor.parent = Uuid::now_v7().to_string();
+    editor.duplicate(Uuid::now_v7());
+    assert_ne!(old.item, editor.key.item);
+    assert_eq!(editor.item.id, editor.key.item);
+    assert!(editor.parent.is_empty() && editor.item.categories.is_empty());
+    assert!(!editor.schedule.enabled && editor.base.is_none() && editor.dirty);
+}
+
+#[test]
+fn migration_requires_rollback_review_and_kit_confirmation() {
+    let mut gate = Gate {
+        stage: Stage::Upgrade,
+        source: Stage::Upgrade,
+        ..Gate::default()
+    };
+    gate.password.push_str("sample passphrase for migration");
+    gate.repeat.push_str(&gate.password);
+    assert!(gate.ready(false).is_err());
+    gate.reviewed = true;
+    assert_eq!(gate.ready(false), Ok(false));
+    assert!(gate.stage == Stage::Kit);
+    assert!(gate.ready(false).is_err());
+}

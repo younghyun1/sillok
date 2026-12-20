@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/wire", "crates/helper"]
+members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop"]
 exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"
@@ -16,6 +16,7 @@ repository = "https://github.com/younghyun1/sillok"
 sqlcipher-src = { path = "crates/sqlcipher-source" }
 
 [workspace.dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 tokio = { version = "1.54.2", default-features = false, features = ["sync", "net", "macros", "parking_lot", "rt", "time"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 crossbeam-channel = { version = "0.5.17", default-features = false, features = ["std"] }

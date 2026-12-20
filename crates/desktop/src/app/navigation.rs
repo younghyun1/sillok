@@ -1,0 +1,224 @@
+//! Navigation keeps independent archive, predicate and calendar filters.
+
+use super::{
+    events::{Message, Panel, Ui},
+    jobs::{Job, later},
+    model::App,
+};
+use iced::{
+    Task,
+    widget::operation::{self, AbsoluteOffset},
+};
+use jiff::SignedDuration;
+use sillok::local::api::Request;
+use sillok_core::client::{Pane, Ref};
+
+impl App {
+    /// Clear structural predicates without broadening the archive scope.
+    pub fn clear_filters(&mut self) {
+        self.query.category = None;
+        self.query.view = None;
+        self.query.parent = None;
+    }
+
+    /// Reset keyset navigation on a scope change.
+    pub fn navigate(&mut self, intent: Ui) -> Task<Message> {
+        self.error = None;
+        self.search_revision += 1;
+        let mut reset = true;
+        match intent {
+            Ui::Nav(pane) => {
+                self.query.pane = pane;
+                self.query.date = self.today();
+                self.query.text.clear();
+                self.clear_filters();
+                self.search = false;
+            }
+            Ui::Group(archive, id) => {
+                self.clear_filters();
+                self.query.archive = Some(archive);
+                self.query.category = Some(id);
+                self.query.pane = Pane::All;
+            }
+            Ui::Children(key) => {
+                self.clear_filters();
+                self.query.parent = Some(key);
+                self.query.archive = Some(key.archive);
+                self.query.pane = Pane::All;
+            }
+            Ui::View(key) => {
+                self.clear_filters();
+                self.query.view = Some(key);
+                self.query.archive = None;
+                self.query.pane = Pane::All;
+            }
+            Ui::Scope(id) => {
+                self.clear_filters();
+                self.query.archive = id;
+            }
+            Ui::Clear => {
+                self.clear_filters();
+                self.query.text.clear();
+                self.search = false;
+            }
+            Ui::ToggleSearch(all) => {
+                if all {
+                    self.query.archive = None;
+                    self.query.pane = Pane::Search;
+                    self.clear_filters();
+                }
+                self.panel = Panel::Main;
+                self.search = true;
+                self.query.after = None;
+                self.cursors.clear();
+                return Task::batch([self.fetch(), operation::focus("search")]);
+            }
+            Ui::Search(text) => {
+                self.query.text = text;
+                self.query.after = None;
+                self.cursors.clear();
+                self.offset = 0.;
+                self.revision += 1;
+                return later(105, Message::Search(self.search_revision));
+            }
+            Ui::Date(day) => {
+                self.query.date = day;
+                self.query.pane = Pane::Today;
+            }
+            Ui::Day(delta) => {
+                self.query.date = match self
+                    .query
+                    .date
+                    .checked_add(SignedDuration::from_hours(24 * i64::from(delta)))
+                {
+                    Ok(value) => value,
+                    Err(_) => return self.fail("Date is outside the supported range."),
+                };
+            }
+            Ui::Today => {
+                self.query.date = self.today();
+                self.query.pane = Pane::Today;
+            }
+            Ui::InsightDays(days) => self.days = days.clamp(1, 366),
+            Ui::Next => {
+                let Some(next) = self.page.as_ref().and_then(|p| p.next) else {
+                    return Task::none();
+                };
+                if self.cursors.len() == 32 {
+                    self.cursors.remove(0);
+                }
+                self.cursors.push(self.query.after);
+                self.query.after = Some(next);
+                reset = false;
+            }
+            Ui::Previous => {
+                self.query.after = match self.cursors.pop() {
+                    Some(cursor) => cursor,
+                    None => None,
+                };
+                reset = false;
+            }
+            _ => return Task::none(),
+        }
+        if reset {
+            self.cursors.clear();
+            self.query.after = None;
+        }
+        self.panel = Panel::Main;
+        self.bulk.clear();
+        self.page = None;
+        self.rail = 0;
+        self.offset = 0.;
+        Task::batch([
+            self.fetch(),
+            operation::scroll_to("items", AbsoluteOffset { x: 0., y: 0. }),
+        ])
+    }
+
+    /// Drawer and sheet navigation remains usable at narrow widths.
+    pub fn panel(&mut self, panel: Panel) -> Task<Message> {
+        self.panel = panel;
+        self.error = None;
+        match panel {
+            Panel::Settings => return self.call(Job::Diagnostics, Request::Diagnostics),
+            Panel::Editor => return self.show_editor(),
+            Panel::Organize => self.organizer.archive = Some(self.target()),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Escape backs out one level. Unsaved input remains recoverable.
+    pub fn back(&mut self) -> Task<Message> {
+        if self.error.take().is_some() {
+            return Task::none();
+        }
+        match self.panel {
+            Panel::ConfirmDelete => self.panel = Panel::Editor,
+            Panel::Main if self.search => return self.navigate(Ui::Clear),
+            Panel::Main => self.bulk.clear(),
+            Panel::Editor => {
+                self.panel = Panel::Main;
+                if self.editor.as_ref().is_none_or(|e| !e.dirty) {
+                    self.editor = None;
+                    self.history.clear();
+                }
+                return self.flush();
+            }
+            _ => self.panel = Panel::Main,
+        }
+        Task::none()
+    }
+
+    /// Scroll the focused row into view using the same arithmetic as the virtual renderer.
+    pub fn focus_row(&mut self, step: i8) -> Task<Message> {
+        if self.panel != Panel::Main {
+            return Task::none();
+        }
+        let page = match &self.page {
+            Some(v) if !v.items.is_empty() => v,
+            _ => return Task::none(),
+        };
+        let index = match page.items.iter().position(|r| Some(r.key) == self.selected) {
+            Some(i) => i
+                .saturating_add_signed(isize::from(step))
+                .min(page.items.len() - 1),
+            None => 0,
+        };
+        self.selected = page.items.get(index).map(|r| r.key);
+        let h = self.row_height();
+        let top = h * index as f32;
+        let bottom = top + h;
+        let height = (self.size.height - 290.).max(h);
+        if top >= self.offset && bottom <= self.offset + height {
+            return Task::none();
+        }
+        self.offset = if top < self.offset {
+            top
+        } else {
+            bottom - height
+        };
+        operation::scroll_to(
+            "items",
+            AbsoluteOffset {
+                x: 0.,
+                y: self.offset,
+            },
+        )
+    }
+
+    /// Shift extends selection only across visible rows. The archive boundary is checked again on commit.
+    pub fn select(&mut self, key: Ref, range: bool) {
+        if range && let Some(page) = &self.page {
+            let start = page.items.iter().position(|r| Some(r.key) == self.selected);
+            let end = page.items.iter().position(|r| r.key == key);
+            if let (Some(a), Some(b)) = (start, end) {
+                self.bulk
+                    .extend(page.items[a.min(b)..=a.max(b)].iter().map(|v| v.key));
+            }
+        } else if !self.bulk.remove(&key) {
+            self.bulk.insert(key);
+        }
+        self.selected = Some(key);
+    }
+}

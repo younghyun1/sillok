@@ -1,0 +1,160 @@
+//! View intents carry stable IDs, never complete record snapshots.
+
+use super::{
+    catalog::CatalogEdit,
+    edit::{Creation, Field},
+    gate::GateInput,
+    jobs::{Job, Payload},
+    preferences::Appearance,
+    schedule::{Preset, RuleField},
+};
+use iced::time::Instant;
+use jiff::civil::Date;
+use sillok::error::SillokError;
+use sillok_core::{
+    client::{Pane, Ref},
+    task::Status,
+};
+use uuid::Uuid;
+
+pub enum Message {
+    Ui(Ui),
+    Tab(bool),
+    Shift(bool),
+    Closing(iced::window::Id),
+    Received {
+        epoch: u64,
+        job: Job,
+        result: Result<Payload, SillokError>,
+    },
+    Theme(iced::theme::Mode),
+    Frame(Instant),
+    Clock(u64),
+    Search(u64),
+    Draft(u64),
+    Clear(u64),
+    Resize(iced::Size),
+}
+
+/// A notification and its matching timeline tick share the same command.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Done,
+    Skip,
+    Snooze(u16),
+    Undo,
+}
+
+/// Panels collapse responsively into a single back stack.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Panel {
+    #[default]
+    Main,
+    Menu,
+    Timeline,
+    Editor,
+    Settings,
+    Organize,
+    ConfirmDelete,
+    ConfirmLock,
+    Bulk,
+    Share,
+    Export,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    Compact,
+    Motion,
+    Scale,
+    Clock,
+    Sunday,
+    Rtl,
+    Pin,
+    Test,
+    Mute,
+    Forget,
+    Login,
+}
+
+#[derive(Clone)]
+pub enum Ui {
+    Gate(GateInput),
+    SubmitGate,
+    Keychain,
+    Nav(Pane),
+    Panel(Panel),
+    Back,
+    Date(Date),
+    Day(i16),
+    Today,
+    Scope(Option<Uuid>),
+    Group(Uuid, Uuid),
+    View(Ref),
+    Target(Uuid),
+    ToggleSearch(bool),
+    Search(String),
+    Focus(i8),
+    OpenFocused,
+    FinishFocused,
+    Open(Ref),
+    Children(Ref),
+    Select(Ref),
+    Choose(Ref),
+    Toggle(Ref),
+    Slot(Box<sillok_core::client::Occasion>, Action),
+    New(Creation),
+    Kind(Creation),
+    Field(Field, String),
+    Status(Status),
+    Rule(RuleField, String),
+    Preset(Preset),
+    Weekday(u8),
+    Reminder,
+    Quiet,
+    Strong,
+    Sensitive,
+    Advanced,
+    Follow,
+    MoveOnce,
+    ClearPauses,
+    Category(Uuid),
+    Save,
+    Delete,
+    Restore,
+    Copy(Uuid),
+    Move(Option<Uuid>),
+    Mute,
+    Undo,
+    MoreHistory,
+    EditAgain,
+    AcceptLatest,
+    KeepProposed,
+    Discard,
+    Theme(Appearance),
+    Setting(Setting),
+    ConfirmLock,
+    Retry,
+    Clear,
+    Next,
+    Previous,
+    Rail(usize),
+    Scrolled(f32),
+    InsightDays(u16),
+    Table,
+    Export,
+    Organize(CatalogEdit),
+    Bulk(Bulk),
+    CloseMessage,
+    ConfirmExport,
+    SelectRange(Ref),
+}
+
+#[derive(Clone)]
+pub enum Bulk {
+    Complete,
+    Attach(Uuid),
+    Due,
+    Move(Option<Uuid>),
+    Trash,
+}

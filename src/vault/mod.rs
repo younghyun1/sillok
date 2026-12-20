@@ -24,6 +24,7 @@ pub mod migration;
 mod mirror;
 pub mod outcomes;
 pub mod page;
+pub mod patch;
 pub mod plans;
 pub mod profile;
 pub mod range;
@@ -34,4 +35,3 @@ pub mod selection;
 pub mod work;
 #[cfg(test)]
 mod write_tests;
-pub mod patch;

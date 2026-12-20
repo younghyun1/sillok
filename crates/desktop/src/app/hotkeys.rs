@@ -1,0 +1,98 @@
+//! Shortcuts are globally available without consuming IME events inside an editor.
+
+use super::{
+    edit::Creation,
+    events::{Message, Panel, Ui},
+    model::App,
+};
+use iced::{
+    Event, Subscription,
+    event::{self, Status},
+    futures::{Stream, stream},
+    keyboard::{self, Key, key::Named},
+    window,
+};
+use jiff::Timestamp;
+use sillok_core::schedule::clock::resolve;
+use std::time::Duration;
+
+impl App {
+    /// Only animate on demand. A wall timer covers midnight and the next visible time.
+    pub fn subscriptions(&self) -> Subscription<Message> {
+        let mut sources = vec![
+            event::listen_with(keypress),
+            window::resize_events().map(|(_, size)| Message::Resize(size)),
+            window::close_requests().map(Message::Closing),
+            iced::system::theme_changes().map(Message::Theme),
+        ];
+        if self.motion.active() {
+            sources.push(window::frames().map(Message::Frame));
+        }
+        if self.session.is_some() {
+            let mut wake = match self.today().tomorrow() {
+                Ok(date) => match resolve(&self.zone, date.at(0, 0, 0, 0)) {
+                    Ok((at, _)) => at.as_millisecond(),
+                    Err(_) => i64::MAX,
+                },
+                Err(_) => i64::MAX,
+            };
+            if let Some(when) = self
+                .page
+                .as_ref()
+                .and_then(|page| page.timeline.iter().find(|t| t.when > self.now))
+            {
+                wake = wake.min(when.when.as_millisecond());
+            }
+            if wake != i64::MAX {
+                sources.push(Subscription::run_with((self.epoch, wake), timer));
+            }
+        }
+        Subscription::batch(sources)
+    }
+}
+
+/// Replacing the deadline drops the previous timer before arming another one.
+fn timer(input: &(u64, i64)) -> impl Stream<Item = Message> + use<> {
+    let (epoch, at) = *input;
+    stream::once(async move {
+        let delay = at.saturating_sub(Timestamp::now().as_millisecond()).max(1);
+        tokio::time::sleep(Duration::from_millis(delay as u64)).await;
+        Message::Clock(epoch)
+    })
+}
+
+/// Captured text or composition events never become single-key list commands.
+fn keypress(event: Event, status: Status, _id: window::Id) -> Option<Message> {
+    if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = &event {
+        return Some(Message::Shift(modifiers.shift()));
+    }
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        repeat,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    let command = modifiers.command();
+    let action = match key.as_ref() {
+        Key::Named(Named::Tab) if status == Status::Ignored => {
+            return Some(Message::Tab(modifiers.shift()));
+        }
+        Key::Named(Named::Escape) => Ui::Back,
+        Key::Named(Named::Enter) if command && !repeat => Ui::Save,
+        Key::Character("k") if command => Ui::ToggleSearch(true),
+        Key::Character("f") if command => Ui::ToggleSearch(false),
+        Key::Character("n") if command && !repeat => Ui::New(Creation::Task),
+        Key::Character("l") if command => Ui::Panel(Panel::ConfirmLock),
+        Key::Character(",") if command => Ui::Panel(Panel::Settings),
+        _ if status == Status::Captured || command => return None,
+        Key::Named(Named::ArrowUp) => Ui::Focus(-1),
+        Key::Named(Named::ArrowDown) => Ui::Focus(1),
+        Key::Named(Named::Enter) if !repeat => Ui::OpenFocused,
+        Key::Named(Named::Space) if !repeat => Ui::FinishFocused,
+        _ => return None,
+    };
+    Some(Message::Ui(action))
+}

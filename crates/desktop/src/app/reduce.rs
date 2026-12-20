@@ -1,0 +1,194 @@
+//! Route widget intents to pure form edits or explicit helper commands.
+
+use super::{
+    edit::Field,
+    events::{Action, Message, Panel, Setting, Ui},
+    jobs::{Job, Work, Write},
+    model::App,
+    motion::Motion,
+};
+use iced::{Task, widget::operation};
+use jiff::Timestamp;
+use sillok::local::api::Request;
+
+impl App {
+    /// All asynchronous results carry a session epoch, generation, or originating record identity.
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Ui(input) => return self.input(input),
+            Message::Closing(id) => return self.close(Some(id)),
+            Message::Tab(reverse) => {
+                return if reverse {
+                    operation::focus_previous()
+                } else {
+                    operation::focus_next()
+                };
+            }
+            Message::Shift(held) => self.shift = held,
+            Message::Theme(mode) => self.mode = mode,
+            Message::Resize(size) => self.size = size,
+            Message::Frame(now) => {
+                if self.motion.step(now) {
+                    return self.fetch();
+                }
+            }
+            Message::Clock(epoch) if epoch == self.epoch => {
+                let was_today = self.today() == self.query.date;
+                self.now = Timestamp::now();
+                if was_today {
+                    self.query.date = self.today();
+                }
+                return self.fetch();
+            }
+            Message::Draft(revision) if revision == self.draft_revision => return self.flush(),
+            Message::Search(revision) if revision == self.search_revision => return self.fetch(),
+            Message::Clear(revision) if revision == self.toast_revision => {
+                self.banner = None;
+                self.undo = None;
+            }
+            Message::Received { epoch, job, result } if epoch == self.epoch => {
+                return self.receive(job, result);
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Keep locked and unlocked intents disjoint, including global keyboard actions.
+    fn input(&mut self, intent: Ui) -> Task<Message> {
+        if self.busy || self.closing.is_some() || self.lock_after_save {
+            return Task::none();
+        }
+        if self.session.is_none() {
+            match intent {
+                Ui::Gate(value) => self.gate.input(value),
+                Ui::SubmitGate => return self.submit_gate(false),
+                Ui::Keychain => return self.submit_gate(true),
+                Ui::Retry => return self.run(Job::Inspect, Work::Inspect),
+                Ui::CloseMessage => self.error = None,
+                _ => {}
+            }
+            return Task::none();
+        }
+        match intent {
+            Ui::Panel(panel) => return self.panel(panel),
+            Ui::Back => return self.back(),
+            Ui::Retry => {
+                self.error = None;
+                return Task::batch([self.call(Job::Metadata, Request::State), self.flush()]);
+            }
+            Ui::Nav(_)
+            | Ui::Scope(_)
+            | Ui::Date(_)
+            | Ui::Today
+            | Ui::Day(_)
+            | Ui::Children(_)
+            | Ui::View(_)
+            | Ui::Group(..)
+            | Ui::Previous
+            | Ui::Next
+            | Ui::ToggleSearch(_)
+            | Ui::Search(_)
+            | Ui::Clear
+            | Ui::InsightDays(_) => return self.navigate(intent),
+            Ui::Focus(delta) => return self.focus_row(delta),
+            Ui::Open(key) => return self.inspect(key),
+            Ui::OpenFocused if self.panel == Panel::Main => {
+                if let Some(key) = self.selected {
+                    return self.inspect(key);
+                }
+            }
+            Ui::FinishFocused if self.panel == Panel::Main && !self.search => {
+                if let Some(key) = self.selected {
+                    return self.toggle(key, Action::Done);
+                }
+            }
+            Ui::Select(key) => self.select(key, false),
+            Ui::SelectRange(key) => self.select(key, true),
+            Ui::Choose(key) => return self.choose_parent(key.archive, key.item),
+            Ui::Toggle(key) => return self.toggle(key, Action::Done),
+            Ui::Slot(slot, action) => return self.slot(*slot, action),
+
+            Ui::New(kind) => return self.create(kind),
+            Ui::Field(Field::ArchiveName, value) => self.organizer.archive_name = value,
+            Ui::Field(Field::BulkDate, value) => self.bulk_date = value,
+            Ui::Save if self.panel == Panel::Editor => return self.save(),
+            Ui::Field(Field::Reason, value) if self.panel == Panel::ConfirmDelete => {
+                return self.edit(Ui::Field(Field::Reason, value));
+            }
+            Ui::Delete => return self.trash(false),
+            Ui::Restore => return self.trash(true),
+            Ui::Undo => {
+                if let Some(request) = self.undo.take() {
+                    return self.write(*request, Write::simple("Undone"));
+                }
+            }
+            Ui::MoreHistory => {
+                if let Some(key) = self.editor.as_ref().map(|e| e.key) {
+                    return self.history_page(key, true);
+                }
+            }
+            Ui::EditAgain => return self.show_editor(),
+            Ui::Discard => return self.discard(),
+            Ui::ConfirmLock => return self.close(None),
+            Ui::Theme(mode) => {
+                self.preferences.appearance = mode;
+                return self.persist_preferences();
+            }
+            Ui::Setting(setting) => return self.setting(setting),
+            Ui::Rail(page) => {
+                self.rail = page.min(15);
+                return operation::scroll_to("rail", operation::AbsoluteOffset { x: 0., y: 0. });
+            }
+            Ui::Scrolled(offset) => self.offset = offset,
+            Ui::Table => self.table = !self.table,
+            Ui::Export => self.panel = Panel::Export,
+            Ui::ConfirmExport => return self.export(),
+            Ui::Organize(value) => return self.organize(value),
+            Ui::Bulk(value) => return self.batch(value),
+            Ui::CloseMessage => {
+                self.error = None;
+                self.banner = None;
+                self.undo = None;
+            }
+            _ if self.panel == Panel::Editor => return self.edit(intent),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Profile preferences never change an occurrence or another device's notification policy.
+    fn setting(&mut self, setting: Setting) -> Task<Message> {
+        let prefs = &mut self.preferences;
+        match setting {
+            Setting::Compact => prefs.compact = !prefs.compact,
+            Setting::Motion => {
+                prefs.reduce_motion = !prefs.reduce_motion;
+                self.motion = Motion::idle();
+            }
+            Setting::Scale => prefs.large = (prefs.large + 1) % 4,
+            Setting::Clock => prefs.clock12 = !prefs.clock12,
+            Setting::Sunday => prefs.sunday = !prefs.sunday,
+            Setting::Rtl => prefs.rtl = !prefs.rtl,
+            Setting::Pin => {
+                prefs.launch = self.query.pane;
+                prefs.archive = self.query.archive;
+                prefs.pinned = self.query.view;
+            }
+            Setting::Test => {
+                return self.write(Request::TestAlert, Write::simple("Test requested"));
+            }
+            Setting::Mute => {
+                return self.write(
+                    Request::ToggleMute,
+                    Write::simple("Device reminders updated"),
+                );
+            }
+            Setting::Forget => {
+                return self.write(Request::ForgetDevice, Write::simple("Device key removed"));
+            }
+            Setting::Login => return self.panel(Panel::Share),
+        }
+        self.persist_preferences()
+    }
+}

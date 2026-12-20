@@ -73,7 +73,7 @@ pub(crate) fn build(
                     key: card.key,
                     when: at.slot.when,
                     planned: Some(sample.at),
-                    label: String::new(),
+                    label: card.title.chars().take(128).collect(),
                 });
                 count += 1;
             } else {
@@ -164,7 +164,10 @@ pub(crate) fn activity(
             key: card.key,
             when,
             planned: None,
-            label,
+            label: format!(
+                "{label} · {}",
+                card.title.chars().take(128).collect::<String>()
+            ),
         });
     }
     Ok(true)
