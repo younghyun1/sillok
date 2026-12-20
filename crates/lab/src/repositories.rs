@@ -1,9 +1,13 @@
 //! Compare storage adapters over the same strict HTTPS path and signed upload workload.
-use crate::{Result, auth, metrics::Distribution, packet::Producer, server::Lab, valkey::Instance};
-use anyhow::Context;
+use crate::{
+    Result, auth, cache_drill,
+    packet::Producer,
+    server::Lab,
+    valkey::{Channel, Instance},
+};
 use serde_json::{Value, json};
 use sillok_core::policy::Scope;
-use sillok_link::{client::User, tls::Mode};
+use sillok_link::tls::Mode;
 use sillok_relay::cache::{policy::Cache, valkey::Shared};
 use sillok_wire::{
     box_key::Key,
@@ -11,7 +15,7 @@ use sillok_wire::{
     membership::{Roster, Signed},
     transfer::Range,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(clap::ValueEnum, Copy, Clone, Debug)]
@@ -28,48 +32,17 @@ pub struct Options {
     storage: Storage,
     #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(20..=400))]
     samples: u16,
+    /// TLS uses a disposable loopback certificate. Untrusted tests the wrong trust anchor.
+    #[arg(long,value_enum,default_value_t=Channel::Socket)]
+    channel: Channel,
+    /// Check expiration after the measured reads.
+    #[arg(long)]
+    check_expiry: bool,
 }
-
-/// Pre-warm the same proof and its exact requested range, then verify every response.
-async fn repeat(
-    user: &User<'_>,
-    stream: Uuid,
-    range: Range,
-    count: usize,
-    n: u16,
-) -> Result<Value> {
-    let first = Instant::now();
-    let page = match user.page(stream, range).await {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let cold = first.elapsed().as_micros() as u64;
-    if page.entries.len() != count {
-        return Err(anyhow::anyhow!("unexpected row count"));
+impl Options {
+    fn ttl(&self) -> Duration {
+        Duration::from_secs(if self.check_expiry { 5 } else { 120 })
     }
-    let expected = match serde_json::to_vec(&page) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut timings = Vec::with_capacity(n.into());
-    for _ in 0..n {
-        let start = Instant::now();
-        let actual = match user.page(stream, range).await {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        timings.push(start.elapsed().as_micros() as u64);
-        let bytes = match serde_json::to_vec(&actual) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if expected != bytes {
-            return Err(anyhow::anyhow!("cached response differs from the original"));
-        }
-    }
-    Ok(
-        json!({"events":count,"bytes":expected.len(),"cold_us":cold,"warm_us":Distribution::report(timings)}),
-    )
 }
 
 /// Every request passes through the real repository and middleware. No provider account is used.
@@ -136,10 +109,11 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
             after: producer.cursor.position,
             through: Some(accepted.cursor.position),
         };
-        let result = match repeat(&user, scope.stream, range, count, options.samples).await {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
+        let result =
+            match cache_drill::repeat(&user, scope.stream, range, count, options.samples).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
         times.push(result);
         producer.cursor = accepted.cursor;
     }
@@ -149,11 +123,18 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
     };
     let expected = u64::from(options.samples) * 3;
     let good = match options.storage {
+        Storage::Valkey if options.channel == Channel::Untrusted => {
+            before.loads == expected + 3
+                && before.failures > 0
+                && before.bypasses > 0
+                && before.valkey_hits == 0
+                && before.valkey_writes == 0
+        }
         Storage::Postgres => before.loads == expected + 3,
         Storage::Memory | Storage::Tiered => before.memory_hits == expected,
         Storage::Valkey => before.valkey_hits == expected,
     };
-    if !good || before.failures != 0 {
+    if !good || options.channel != Channel::Untrusted && before.failures != 0 {
         return Err(anyhow::anyhow!(
             "storage counters disagree with workload {before:?}"
         ));
@@ -180,29 +161,44 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
     if old_page.head != 1 || old_page.entries.len() != 1 {
         return Err(anyhow::anyhow!("pinned head altered by a later upload"));
     }
-    if let Some(instance) = fixture {
-        match tokio::task::spawn_blocking(move || drop(instance)).await {
+    if options.check_expiry {
+        match cache_drill::expiry(
+            lab,
+            &user,
+            scope.stream,
+            old,
+            options.ttl(),
+            matches!(options.storage, Storage::Tiered),
+        )
+        .await
+        {
             Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        let range = Range {
-            through: None,
-            ..old
-        };
-        let current = match user.page(scope.stream, range).await {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if current.head != producer.cursor.position || current.entries.is_empty() {
-            return Err(anyhow::anyhow!("cache outage changed the head"));
-        }
-        let after = match lab.pages() {
-            Ok(value) => value,
             Err(error) => return Err(error),
-        };
-        if after.failures == 0 || after.loads <= before.loads {
-            return Err(anyhow::anyhow!("expected a live failover"));
         }
+    }
+    match fixture {
+        Some(instance) if options.channel == Channel::Untrusted => {
+            match tokio::task::spawn_blocking(move || drop(instance)).await {
+                Ok(_) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Some(instance) => {
+            match cache_drill::restart(
+                lab,
+                &user,
+                scope.stream,
+                old,
+                producer.cursor.position,
+                instance,
+            )
+            .await
+            {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        None => {}
     }
     match user.logout().await {
         Ok(_) => {}
@@ -216,19 +212,25 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
         Err(error) => return Err(error),
     };
     Ok(
-        json!({"storage":format!("{:?}",options.storage),"workloads":times,"measured":before,"final":after,"logout_rejected":true}),
+        json!({"storage":format!("{:?}",options.storage),"channel":format!("{:?}",options.channel),"expiry_checked":options.check_expiry,"workloads":times,"measured":before,"final":after,"logout_rejected":true}),
     )
 }
 
 /// Keep control of the child process in the measurement so it can exercise a live outage.
 pub async fn run(options: &Options) -> Result<()> {
+    let channel = options.channel;
+    if channel == Channel::Untrusted
+        && (!matches!(options.storage, Storage::Valkey) || options.check_expiry)
+        || channel != Channel::Socket
+            && !matches!(options.storage, Storage::Valkey | Storage::Tiered)
+    {
+        return Err(anyhow::anyhow!(
+            "use --storage valkey for channel controls and omit --check-expiry with untrusted"
+        ));
+    }
     let mut fixture = match options.storage {
         Storage::Valkey | Storage::Tiered => {
-            let instance = match tokio::task::spawn_blocking(Instance::start).await {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let instance = match instance.context("starting isolated Valkey") {
+            let instance = match Instance::isolated(channel).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
@@ -236,7 +238,7 @@ pub async fn run(options: &Options) -> Result<()> {
         }
         _ => None,
     };
-    let ttl = Duration::from_secs(120);
+    let ttl = options.ttl();
     let setup = |keys: &sillok_relay::identity::secrets::Keys,
                  origin: &sillok_link::origin::Origin|
      -> Result<Cache> {
@@ -249,14 +251,23 @@ pub async fn run(options: &Options) -> Result<()> {
         };
         match fixture.as_mut() {
             Some(instance) => {
-                let password = std::mem::take(&mut instance.password);
-                let remote = match Shared::unix(
-                    instance.socket.clone(),
-                    "sillok".into(),
-                    password,
+                let endpoint = match instance.endpoint() {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                // Expire memory first in the tiered drill so a remote hit must promote the page.
+                let remote_ttl =
+                    if options.check_expiry && matches!(options.storage, Storage::Tiered) {
+                        ttl * 2
+                    } else {
+                        ttl
+                    };
+                let remote = match Shared::new(
+                    endpoint,
                     keys,
                     origin,
-                    ttl,
+                    remote_ttl,
+                    Duration::from_millis(25),
                 ) {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),

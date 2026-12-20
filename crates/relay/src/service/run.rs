@@ -130,12 +130,22 @@ async fn serve(db: Database) -> Result<()> {
 /// React to a dropped database connection without repeatedly querying the stream tables.
 async fn supervise(app: &State, lease: &mut AsyncPgConnection) -> Result<()> {
     let mut lost = std::pin::pin!(lease.notifications_stream());
+    let mut previous = crate::cache::policy::Counts::default();
     let mut housekeeping = tokio::time::interval(Duration::from_secs(300));
     housekeeping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
             _=lost.next()=>return Err(Error::Unavailable),
             _=housekeeping.tick()=>{
+                // Reuse the maintenance wakeup. Empty intervals generate no telemetry.
+                let counts=app.cache.counts();
+                if counts!=previous {
+                    tracing::info!(mode=app.cache.name(),memory_hits=counts.memory_hits,
+                        valkey_hits=counts.valkey_hits, valkey_writes=counts.valkey_writes,
+                        loads=counts.loads,bypasses=counts.bypasses,failures=counts.failures,
+                        "Cumulative page repository counters");
+                    previous=counts;
+                }
                 app.gate.tickets.prune().await;
                 if let Err(error)=app.store.prune().await{
                     tracing::warn!(code=error.response().1,"Credential cleanup unavailable");

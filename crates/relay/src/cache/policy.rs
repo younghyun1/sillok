@@ -11,10 +11,11 @@ use std::{
 };
 
 /// Content-free cumulative counters, available locally for measurements.
-#[derive(Debug, Default, Clone, Copy, serde::Serialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Counts {
     pub memory_hits: u64,
     pub valkey_hits: u64,
+    pub valkey_writes: u64,
     pub loads: u64,
     pub bypasses: u64,
     pub failures: u64,
@@ -28,6 +29,7 @@ pub struct Cache {
     shared: Option<super::valkey::Shared>,
     hits: AtomicU64,
     remote: AtomicU64,
+    writes: AtomicU64,
     loads: AtomicU64,
     bypasses: AtomicU64,
     failures: AtomicU64,
@@ -57,6 +59,7 @@ impl Cache {
         Counts {
             memory_hits: self.hits.load(Relaxed),
             valkey_hits: self.remote.load(Relaxed),
+            valkey_writes: self.writes.load(Relaxed),
             loads: self.loads.load(Relaxed),
             bypasses: self.bypasses.load(Relaxed),
             failures: self.failures.load(Relaxed),
@@ -109,6 +112,9 @@ impl PageCache for Cache {
                     }
                     return Some(body);
                 }
+                Err(Error::Busy) => {
+                    self.bypasses.fetch_add(1, Relaxed);
+                }
                 Err(_) => {
                     self.failures.fetch_add(1, Relaxed);
                 }
@@ -127,9 +133,12 @@ impl PageCache for Cache {
         #[cfg(feature = "valkey")]
         if let Some(shared) = &self.shared
             && shared.available()
-            && shared.put(key, body).await.is_err()
         {
-            self.failures.fetch_add(1, Relaxed);
+            match shared.put(key, body).await {
+                Ok(()) => self.writes.fetch_add(1, Relaxed),
+                Err(Error::Busy) => self.bypasses.fetch_add(1, Relaxed),
+                Err(_) => self.failures.fetch_add(1, Relaxed),
+            };
         }
     }
 }

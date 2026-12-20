@@ -1,7 +1,8 @@
 //! Optional Valkey read cache. A failed connection only affects the hit rate.
+pub use super::transport::Endpoint;
 use super::{
     packet::{LIMIT, Protection},
-    transport::{Connection, Endpoint},
+    transport::Connection,
 };
 use crate::{
     error::{Error, Result},
@@ -57,32 +58,17 @@ impl Shared {
         )
     }
 
-    /// Explicit endpoint for isolated fixtures and embedders. No environment variables are read.
-    #[cfg(unix)]
-    pub fn unix(
-        path: std::path::PathBuf,
-        user: String,
-        password: zeroize::Zeroizing<String>,
-        keys: &Keys,
-        origin: &Origin,
-        ttl: Duration,
-    ) -> Result<Self> {
-        let endpoint = match Endpoint::unix(path, user, password) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        Self::new(endpoint, keys, origin, ttl, Duration::from_millis(25))
-    }
-
     /// Limit outstanding cache work independently of request admission and database capacity.
-    fn new(
+    pub fn new(
         endpoint: Endpoint,
         keys: &Keys,
         origin: &Origin,
         ttl: Duration,
         deadline: Duration,
     ) -> Result<Self> {
-        if !(1..=3600).contains(&ttl.as_secs()) {
+        if !(1..=3600).contains(&ttl.as_secs())
+            || !(Duration::from_millis(1)..=Duration::from_secs(1)).contains(&deadline)
+        {
             return Err(Error::Config);
         }
         let protection = match Protection::new(keys, origin) {

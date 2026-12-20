@@ -27,7 +27,7 @@ impl Drop for Connection {
 }
 
 /// Credential material is kept outside URLs. Unix deployments can use a private shared socket.
-pub(super) struct Endpoint {
+pub struct Endpoint {
     channel: Channel,
     user: String,
     password: Zeroizing<String>,
@@ -79,28 +79,46 @@ impl Endpoint {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
-                let name = match ServerName::try_from(host.clone()) {
-                    Ok(name) => name,
-                    Err(_) => return Err(Error::Config),
-                };
-                let tls = match tls::client(mode, ca.as_deref()) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                let channel = Channel::Tls {
-                    host,
-                    port: port as u16,
-                    name,
-                    connector: TlsConnector::from(Arc::new(tls)),
-                };
-                Self::new(channel, user, password)
+                Self::tls(host, port as u16, mode, ca.as_deref(), user, password)
             }
         }
     }
 
-    /// The caller controls the entire directory that contains the socket.
+    /// Open only a verified TLS 1.3 channel. Private trust replaces the public roots.
+    pub fn tls(
+        host: String,
+        port: u16,
+        mode: tls::Mode,
+        ca: Option<&[u8]>,
+        user: String,
+        password: Zeroizing<String>,
+    ) -> Result<Self> {
+        if port == 0 {
+            return Err(Error::Config);
+        }
+        let name = match ServerName::try_from(host.clone()) {
+            Ok(name) => name,
+            Err(_) => return Err(Error::Config),
+        };
+        let tls = match tls::client(mode, ca) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Self::new(
+            Channel::Tls {
+                host,
+                port,
+                name,
+                connector: TlsConnector::from(Arc::new(tls)),
+            },
+            user,
+            password,
+        )
+    }
+
+    /// Private sockets require an absolute path and the same ACL as remote deployments.
     #[cfg(unix)]
-    pub(super) fn unix(
+    pub fn unix(
         path: std::path::PathBuf,
         user: String,
         password: Zeroizing<String>,

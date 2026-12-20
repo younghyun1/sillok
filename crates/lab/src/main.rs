@@ -5,6 +5,8 @@
 mod alarms;
 mod auth;
 mod browser;
+#[cfg(unix)]
+mod cache_drill;
 mod connections;
 mod exercise;
 mod fixtures;
