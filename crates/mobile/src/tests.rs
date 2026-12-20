@@ -18,6 +18,7 @@ fn today() -> Browse {
         view: String::new(),
         view_archive: String::new(),
         parent: String::new(),
+        only: String::new(),
         cursor: None,
     }
 }

@@ -34,11 +34,13 @@ pub struct Browse {
     pub view_archive: String,
     pub view: String,
     pub parent: String,
+    pub only: String,
     pub cursor: Option<String>,
 }
 
 #[derive(uniffi::Record)]
 pub struct Agenda {
+    pub refresh_ms: Option<i64>,
     pub travel: Option<crate::travel::TravelPrompt>,
     pub generation: i64,
     pub rows: Vec<TaskRow>,
@@ -118,6 +120,17 @@ impl Browse {
         };
         query.archive = archive;
         query.category = category;
+        if !self.only.is_empty() && query.pane == Pane::Insights {
+            let archive = match id(&self.archive) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            let item = match id(&self.only) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            query.only = Some(Ref { archive, item });
+        }
         if !self.view.is_empty() {
             let archive = match id(&self.view_archive) {
                 Ok(value) => value,
@@ -270,6 +283,7 @@ impl Mobile {
             Err(error) => return Err(error),
         };
         Ok(Agenda {
+            refresh_ms: page.refresh_ms,
             travel,
             generation: page.generation,
             rows,

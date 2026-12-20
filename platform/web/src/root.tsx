@@ -57,5 +57,6 @@ export function Root() {
     <Show when={client()} keyed>{worker =>
       <Gate client={worker} error={error()} lock={lock} opened={(state, readonly) => { setActive({ state, readonly }); if (document.hidden) visibility(); }} />
     }</Show>
-  }>{session => <Workspace client={client()} initial={session.state} readonly={session.readonly} lock={lock} />}</Show>;
+  }>{session => <Workspace client={client()} initial={session.state} readonly={session.readonly} lock={lock}
+      restrict={state => { if (active() === session) setActive({ state, readonly: session.readonly }); }} />}</Show>;
 }

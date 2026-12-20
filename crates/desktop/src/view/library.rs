@@ -51,7 +51,9 @@ pub fn current(app: &App) -> &str {
             return view.name.as_ref();
         }
     }
-    if app.query.parent.is_some() {
+    if app.query.only.is_some() {
+        "Task trend"
+    } else if app.query.parent.is_some() {
         "Children"
     } else {
         title(app.query.pane)

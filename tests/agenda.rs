@@ -132,5 +132,38 @@ fn identical_ids_in_two_archives_are_not_combined() -> Result<(), Error> {
     };
     assert_eq!(report.days.len(), 91);
     assert_eq!(report.hours.len(), 168);
+    let desktop = Ref {
+        archive: vault.personal(),
+        item: Uuid::from_u128(1),
+    };
+    let web = Ref {
+        archive: vault.personal(),
+        item: Uuid::from_u128(0x5a5f67520902478da44e401ce4756772),
+    };
+    let editor = serde_json::json!({"key":key,"title":"Private draft"}).to_string();
+    let browser = serde_json::json!({"editor":{"key":key}}).to_string();
+    match vault.draft(desktop, &editor, now) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match vault.draft(web, &browser, now) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match vault.withdraw(shared, now) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let desktop_copy = match vault.resume(desktop) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let web_copy = match vault.resume(web) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(desktop_copy.is_none() && web_copy.is_none());
+    assert!(vault.draft(desktop, &editor, now).is_err());
+    assert!(vault.draft(web, &browser, now).is_err());
     Ok(())
 }

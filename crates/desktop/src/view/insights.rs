@@ -45,6 +45,25 @@ pub fn view(app: &App) -> View<'_> {
         .spacing(6)
     ]
     .spacing(16);
+    if let Some(key) = app.query.only {
+        let label = match app
+            .editor
+            .as_ref()
+            .filter(|f| f.key == key)
+            .and_then(|f| f.prior.as_ref())
+        {
+            Some(value) => value.item.title.as_str(),
+            None => "One task",
+        };
+        body = body.push(
+            row![
+                small(label),
+                labelled("Entire archive", Ui::Clear, Kind::Outline)
+            ]
+            .spacing(10)
+            .align_y(Center),
+        );
+    }
     let report = match &app.report {
         Some(value) if !app.loading && value.next.is_none() => value,
         _ => return body.push(small("Summarizing local history…")).into(),

@@ -9,6 +9,14 @@ struct Insights: View {
 
     var body: some View {
         List {
+            if !model.query.only.isEmpty {
+                HStack {
+                    Text(model.page?.rows.first { $0.identity.archive == model.query.archive &&
+                        $0.identity.item == model.query.only }?.title ?? "One task").lineLimit(2)
+                    Spacer()
+                    Button("Entire archive") { model.update { $0.only = "" } }
+                }
+            }
             Picker("Range", selection: Binding(get: { model.dayCount }, set: { model.dayCount = $0; model.load() })) {
                 Text("5 weeks").tag(35)
                 Text("Quarter").tag(91)

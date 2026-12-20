@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import { Archive, Copy, Trash2 } from "lucide";
 import type { Creation, Detail, Draft, Editor, Item, Status } from "./model.ts";
 import { Dialog, explain, Icon } from "./ui.tsx";
@@ -11,6 +12,7 @@ const choices: Creation[] = ["Task", "Chore", "Log", "Objective"];
 
 export default function Edit(props: { draft: Draft }) {
   const app = useWorkspace();
+  const navigate = useNavigate();
   const [draft, setDraft] = createSignal<Draft>(props.draft);
   const [detail, setDetail] = createSignal<Detail>();
   const [error, setError] = createSignal("");
@@ -38,6 +40,14 @@ export default function Edit(props: { draft: Draft }) {
     update({ creation: kind, item: { ...form().item, kind: kind === "Objective" ? "objective" : "task",
       status: kind === "Log" ? "completed" : existing() ? form().item.status : "open" } });
   }
+  function trend(): void {
+    const only = form().key;
+    if (busy() || form().dirty) return;
+    app.setForm(undefined);
+    app.filter({ pane: "insights", archive: only.archive, only, text: "", view: null, parent: null, category: null });
+    void navigate("/insights");
+  }
+
   function close(): void {
     if (busy()) return;
     if (form().dirty && confirm() === "none") setConfirm("close");
@@ -198,6 +208,7 @@ export default function Edit(props: { draft: Draft }) {
       }>
         <div class="actions">
           <Show when={controls() && existing()}><button type="button" class="danger" onClick={() => setConfirm("delete")}><Icon name={Trash2}/>Trash</button></Show>
+          <Show when={existing() && !form().dirty}><button type="button" onClick={trend}>Trend</button></Show>
           <Show when={!app.readonly && existing()}><button type="button" onClick={() => setConfirm("copy")}><Icon name={Copy}/>Copy</button></Show>
           <div class="push" />
           <Show when={trash() && write()}><button type="button" class="primary" onClick={() => setConfirm("restore")}>Restore</button></Show>

@@ -13,6 +13,7 @@ use sillok_core::{
 
 #[derive(uniffi::Record)]
 pub struct Stats {
+    pub refresh_ms: Option<i64>,
     pub days: Vec<Daily>,
     pub incomplete: bool,
     pub generation: i64,
@@ -53,6 +54,7 @@ impl Mobile {
         let mut totals: Vec<Day> = Vec::new();
         let mut incomplete = false;
         let mut generation = -1;
+        let mut refresh_ms = None;
         for _ in 0..128 {
             let reply = match self
                 .request(Request::Report {
@@ -78,6 +80,11 @@ impl Mobile {
                     target.work = target.work.saturating_add(entry.work);
                 }
             }
+            if let Some(ms) = page.refresh_ms
+                && refresh_ms.is_none_or(|v| ms < v)
+            {
+                refresh_ms = Some(ms);
+            }
             incomplete |= page.incomplete;
             query.after = page.next;
             if query.after.is_none() {
@@ -99,6 +106,7 @@ impl Mobile {
             })
             .collect();
         Ok(Stats {
+            refresh_ms,
             days,
             incomplete: incomplete || query.after.is_some(),
             generation,

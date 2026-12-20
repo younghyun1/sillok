@@ -22,6 +22,14 @@ pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
         if let Some(path) = &old.repository {
             meta = meta.push(small(path.as_str()));
         }
+        if old.plan.is_some()
+            || app
+                .session
+                .as_ref()
+                .is_some_and(|s| s.work == form.key.archive)
+        {
+            meta = meta.push(labelled("View trend", Ui::Trend(form.key), Kind::Outline));
+        }
         if old.children > 0 {
             meta = meta.push(labelled(
                 format!("{} children", old.children),

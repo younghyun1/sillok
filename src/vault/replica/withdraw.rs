@@ -94,9 +94,9 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        match tx.execute("DELETE FROM draft WHERE draft_archive_id=?1", [id]) {
+        match crate::vault::drafts::withdraw(&tx, id) {
             Ok(_) => {}
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         }
         match cancel(&tx, id) {
             Ok(_) => {}

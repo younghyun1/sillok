@@ -41,6 +41,14 @@ impl App {
                 self.query.category = Some(id);
                 self.query.pane = Pane::All;
             }
+            Ui::Trend(key) => {
+                self.clear_filters();
+                self.query.pane = Pane::Insights;
+                self.query.archive = Some(key.archive);
+                self.query.text.clear();
+                self.query.only = Some(key);
+                self.search = false;
+            }
             Ui::Children(key) => {
                 self.clear_filters();
                 self.query.parent = Some(key);
@@ -98,6 +106,7 @@ impl App {
                 };
             }
             Ui::Today => {
+                self.query.only = None;
                 self.query.date = self.today();
                 self.query.pane = Pane::Today;
             }

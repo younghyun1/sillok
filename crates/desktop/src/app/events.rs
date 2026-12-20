@@ -107,6 +107,7 @@ pub enum Ui {
     FinishFocused,
     Open(Ref),
     Children(Ref),
+    Trend(Ref),
     Select(Ref),
     Choose(Ref),
     Toggle(Ref),

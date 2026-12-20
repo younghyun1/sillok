@@ -130,6 +130,7 @@ impl App {
             | Ui::Today
             | Ui::Day(_)
             | Ui::Children(_)
+            | Ui::Trend(_)
             | Ui::View(_)
             | Ui::Group(..)
             | Ui::Previous

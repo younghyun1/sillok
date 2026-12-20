@@ -21,7 +21,7 @@ func readTime(_ raw: String) -> Date { timeFormat.date(from: raw) ?? Date() }
 extension Browse {
     static func initial() -> Browse {
         Browse(section: .today, date: dayString(Date()), zone: TimeZone.current.identifier, search: "",
-               archive: "", category: "", viewArchive: "", view: "", parent: "", cursor: nil)
+               archive: "", category: "", viewArchive: "", view: "", parent: "", only: "", cursor: nil)
     }
 }
 
@@ -35,7 +35,10 @@ extension Model {
     func update(debounce: Bool = false, _ apply: (inout Browse) -> Void) {
         selected.removeAll()
         query.cursor = nil
+        let prior = query
         apply(&query)
+        if query.section != .insights { query.only = "" }
+        else if query != prior { stats = nil }
         load(debounce: debounce)
     }
 
@@ -44,6 +47,7 @@ extension Model {
         var source = query
         loading = run { [self] in
             if debounce { try await Task.sleep(for: .milliseconds(160)) }
+            let boundary: Int64?
             if source.section == .insights {
                 guard let start = Calendar(identifier: .gregorian).date(byAdding: .day, value: 1 - dayCount,
                                                                          to: readDay(source.date)) else { return }
@@ -51,11 +55,25 @@ extension Model {
                 let values = try await core.insights(browse: source, days: UInt16(dayCount))
                 try Task.checkCancellation()
                 stats = values
+                boundary = values.refreshMs
             } else {
                 let result = try await core.agenda(browse: source)
                 try Task.checkCancellation()
                 page = result
+                boundary = result.refreshMs
             }
+            guard foreground else { return }
+            let calendar = Calendar.autoupdatingCurrent
+            guard let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())) else { return }
+            let deadline = min(next, boundary.map { Date(timeIntervalSince1970: Double($0) / 1000) } ?? next)
+            try await Task.sleep(for: .seconds(max(0.001, deadline.timeIntervalSinceNow)))
+            try Task.checkCancellation()
+            guard foreground else { return }
+            let day = dayString(Date())
+            if query.section == .today && query.date == yesterday { query.date = day }
+            query.zone = TimeZone.current.identifier
+            yesterday = day
+            load()
         }
     }
 
@@ -66,12 +84,13 @@ extension Model {
 
     func compose(_ row: ItemRef? = nil, archive: String? = nil, kind: String? = nil) {
         guard let library else { return }
+        let session = lifetime
         let id = row?.archive ?? archive ?? (query.archive.isEmpty ? library.personal : query.archive)
         run { [self] in
             var form = try await core.compose(archive: id, item: row?.item ?? "", date: query.date,
                                               zone: query.zone, time: timeString(Date().addingTimeInterval(600)))
             if let kind { form.kind = kind }
-            if open { editor = form }
+            if open && lifetime == session { editor = form }
         }
     }
 

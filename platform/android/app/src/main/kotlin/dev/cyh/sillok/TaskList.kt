@@ -120,6 +120,10 @@ private fun TaskLine(screen: Screen, row: TaskRow, modifier: Modifier) {
                         screen.navigate(screen.query.copy(section = PaneKind.ALL, archive = row.identity.archive,
                             parent = row.identity.item, cursor = null))
                     }
+                    action("View trend") {
+                        screen.navigate(screen.query.copy(section = PaneKind.INSIGHTS, archive = row.identity.archive,
+                            only = row.identity.item, view = "", viewArchive = "", category = "", parent = "", search = "", cursor = null))
+                    }
                     action("Activity") { screen.activity = row.identity }
                     if (row.editable) action(if (row.trashed) "Restore" else "Move to trash") { confirm = true }
                 }

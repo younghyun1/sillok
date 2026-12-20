@@ -23,7 +23,7 @@ export type Pane = typeof panes[number];
 export type Cursor = { lane: number; updated: number; key: Ref };
 export type Query = {
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;
-  view: Ref | null; only?: Ref; parent: Ref | null; after: Cursor | null; limit: number;
+  view: Ref | null; only?: Ref | null; parent: Ref | null; after: Cursor | null; limit: number;
 };
 export type Outcome = { type: "done"; amount: number } | { type: "snooze"; until: string } | { type: "skip" | "undo" };
 export type Occasion = {
@@ -43,6 +43,7 @@ export type Card = {
 export type Tick = { key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
+  refresh_ms: number | null;
   travel: { request: Relocate; title: string; previous: string; previous_ms: number | null } | null;
   generation: number; items: Card[]; next: Cursor | null; pending: number; conflicts: number;
   last_sync: number | null; destinations: number; timeline: Tick[]; condensed: boolean;
@@ -79,6 +80,7 @@ export type Detail = {
 };
 export type Entry = { id: string; author: string; at: string; label: string; conflict: boolean };
 export type Report = {
+  refresh_ms: number | null;
   generation: number; next: Cursor | null; days: { date: string; counts: Summary; work: number }[];
   hours: Summary[]; amounts: { unit: string; scale: number; amount: number }[]; incomplete: boolean;
 };

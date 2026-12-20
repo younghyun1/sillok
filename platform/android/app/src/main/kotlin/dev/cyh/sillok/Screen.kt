@@ -63,7 +63,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
 
     private fun initial() = Browse(
         PaneKind.TODAY, LocalDate.now().toString(), ZoneId.systemDefault().id,
-        "", "", "", "", "", "", null
+        "", "", "", "", "", "", "", null
     )
 
     fun execute(action: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch(session) {
@@ -111,9 +111,23 @@ class Screen(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Discard obsolete screen jobs and transient controls without dropping the background key.
+    private fun restricted(current: Library): Boolean {
+        val prior = library ?: return false
+        if (prior.account == current.account && prior.device == current.device &&
+            prior.archives.all { book -> current.archives.any { it.archive == book.archive && it.role == book.role } }) {
+            return false
+        }
+        reset()
+        issue = "Archive access changed. Showing authorized lists."
+        execute { begin() }
+        return true
+    }
+
     private suspend fun begin() {
         val first = library == null
         val catalog = core.library()
+        if (restricted(catalog)) return
         library = catalog
         if (first) {
             favorite = core.favorite(null)
@@ -139,6 +153,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
             while (isActive && app.foreground) {
                 core.changed(seen)
                 val current = core.library()
+                if (restricted(current)) return@execute
                 seen = current.generation
                 library = current
                 account = core.account()
@@ -162,7 +177,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
 
     fun navigate(next: Browse, debounce: Boolean = false) {
         selected = emptyList()
-        query = next
+        if (next.section == PaneKind.INSIGHTS && next != query) stats = null
+        query = if (next.section == PaneKind.INSIGHTS) next else next.copy(only = "")
         load(debounce)
     }
 
@@ -171,16 +187,32 @@ class Screen(application: Application) : AndroidViewModel(application) {
         val snapshot = query
         loading = execute {
             if (debounce) delay(180)
-            if (snapshot.section == PaneKind.INSIGHTS) {
+            val deadline = if (snapshot.section == PaneKind.INSIGHTS) {
                 val start = LocalDate.parse(snapshot.date).minusDays(dayCount - 1L)
-                stats = core.insights(snapshot.copy(date = start.toString()), dayCount.toUShort())
+                val result = core.insights(snapshot.copy(date = start.toString()), dayCount.toUShort())
+                if (!isActive || query != snapshot) return@execute
+                stats = result
+                result.refreshMs
             } else {
-                page = core.agenda(snapshot)
+                val result = core.agenda(snapshot)
+                if (!isActive || query != snapshot) return@execute
+                page = result
+                result.refreshMs
             }
+            if (!app.foreground) return@execute
+            val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            delay((minOf(deadline ?: midnight, midnight) - System.currentTimeMillis()).coerceAtLeast(1))
+            if (!isActive || !app.foreground || query != snapshot) return@execute
+            val day = LocalDate.now()
+            if (snapshot.section == PaneKind.TODAY && snapshot.date == lastDate.toString()) {
+                query = snapshot.copy(date = day.toString(), zone = ZoneId.systemDefault().id)
+            }
+            lastDate = day
+            load()
         }
     }
 
-    fun lock() {
+    private fun reset() {
         session.cancel()
         session = SupervisorJob(viewModelScope.coroutineContext[Job])
         library = null
@@ -198,6 +230,10 @@ class Screen(application: Application) : AndroidViewModel(application) {
         favorite = ""
         pendingCallback = null
         saving = false
+    }
+
+    fun lock() {
+        reset()
         opening = true
         execute {
             try {

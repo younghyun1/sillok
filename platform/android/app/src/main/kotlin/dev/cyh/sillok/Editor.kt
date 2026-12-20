@@ -123,7 +123,7 @@ private fun ParentChoice(screen: Screen, draft: Composer, select: (String) -> Un
         delay(150)
         try {
             val request = Browse(PaneKind.ALL, screen.query.date, screen.query.zone, search,
-                draft.identity.archive, "", "", "", "", null)
+                draft.identity.archive, "", "", "", "", "", null)
             choices = screen.core.agenda(request).rows.filter { it.objective && it.identity.item != draft.identity.item }
         } catch (cancelled: CancellationException) {
             throw cancelled

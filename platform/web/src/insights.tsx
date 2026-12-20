@@ -48,6 +48,12 @@ export default function Insights() {
       return () => { valid = false; };
     });
 
+  createEffect(() => [app.foreground(), report()?.refresh_ms] as const, ([visible, deadline]) => {
+    if (!visible || deadline == null || deadline - Date.now() > 86_400_000) return;
+    const timer = setTimeout(app.reload, Math.max(5, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  });
+
   function inspect(date: string): void {
     app.filter({ date, pane: "history" });
     void navigate("/");
@@ -66,6 +72,12 @@ export default function Insights() {
         <Icon name={Download} />CSV
       </button>
     </div>
+    <Show when={app.query().only} keyed>{key =>
+      <div class="notice"><span>{app.page()?.items.find(row => row.key.archive === key.archive &&
+        row.key.item === key.item)?.title ?? "One task"}</span>
+        <button onClick={() => app.filter({ only: null })}>Entire archive</button>
+      </div>
+    }</Show>
     <div class="fields filters">
       <label>Archive<select value={app.query().archive ?? ""} onChange={e => app.filter({ archive: e.currentTarget.value || null, category: null, view: null })}>
         <option value="">All archives</option>

@@ -19,6 +19,7 @@ const Router = createRouter({ history: hashHistory(), routes: [
 
 export type SessionProps = {
   client: Client; initial: State; readonly: boolean;
+  restrict: (state: State) => void;
   lock: (reason?: string, broadcast?: boolean) => void;
 };
 type Toast = { text: string; undo?: () => Promise<unknown>; failed?: boolean };
@@ -48,6 +49,7 @@ function createWorkspace(props: SessionProps) {
   const prefKey = key("15508459-1b2c-4511-90fb-41125051868a");
   const draftKey = key("5a5f6752-0902-478d-a44e-401ce4756772");
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastDay = today();
   let revision = 0;
   let committing = false;
   let request = 0;
@@ -64,7 +66,19 @@ function createWorkspace(props: SessionProps) {
     const number = ++revision;
     setBusy(true);
     try {
-      const [latest, view] = await Promise.all([client.request("state", undefined), client.request("page", input)]);
+      const latest = await client.request("state", undefined);
+      if (number !== revision) return;
+      const prior = state();
+      // Drop editor drafts, query history, pending invites and undo closures together, even if the old query is now denied.
+      if (prior.account !== latest.account || prior.device !== latest.device || prior.profile !== latest.profile ||
+        prior.archives.some(old => !latest.archives.some(a =>
+          a.scope.archive === old.scope.archive && a.scope.stream === old.scope.stream && a.role === old.role))) {
+        ++revision;
+        ++request;
+        props.restrict(latest);
+        return;
+      }
+      const view = await client.request("page", input);
       if (number !== revision) return;
       if (latest.generation !== view.generation) { reload(); return; }
       setState(latest);
@@ -79,6 +93,7 @@ function createWorkspace(props: SessionProps) {
   }
 
   function filter(input: Partial<Query>): void {
+    if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
     setSelected([]);
     setTrail([]);
     setQuery(old => ({ ...old, ...input, after: null }));
@@ -160,7 +175,29 @@ function createWorkspace(props: SessionProps) {
   }
 
   createEffect(() => ({ input: query(), version: refresh() }), ({ input }) => { void snapshot(input); });
+  // Recompute a visible schedule on the next slot or local midnight. Hidden tabs have no view timer.
+  const [foreground, setForeground] = createSignal(!document.hidden);
+  function clock(): void {
+    const day = today();
+    const previous = lastDay;
+    lastDay = day;
+    const current = query();
+    const nextDate = current.pane === "today" && current.date === previous ? day : current.date;
+    const name = zone();
+    if (name !== current.zone || nextDate !== current.date) filter({ zone: name, date: nextDate });
+    else reload();
+  }
+  createEffect(() => [foreground(), page()?.refresh_ms] as const, ([visible, change]) => {
+    if (!visible) return;
+    const next = new Date();
+    next.setHours(24, 0, 0, 0);
+    const timer = setTimeout(clock, Math.max(5, Math.min(next.getTime(), change ?? Infinity) - Date.now()));
+    return () => clearTimeout(timer);
+  });
+
   onSettled(() => {
+    const resume = () => { setForeground(!document.hidden); if (!document.hidden) clock(); };
+    document.addEventListener("visibilitychange", resume);
     client.update = reload;
     client.status = setSession;
     client.sealed = props.lock;
@@ -169,10 +206,15 @@ function createWorkspace(props: SessionProps) {
       if (d) setPrefs({ ...defaults, ...JSON.parse(d.content) as Preferences });
       setLoaded(true);
     }).catch(fail);
-    return () => { ++revision; ++request; clearTimeout(toastTimer); };
+    return () => {
+      ++revision;
+      ++request;
+      clearTimeout(toastTimer);
+      document.removeEventListener("visibilitychange", resume);
+    };
   });
 
-  return { client, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
+  return { client, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
     query, filter, turn, trail, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
     act, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }

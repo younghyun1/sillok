@@ -38,7 +38,7 @@ final class Model {
     var issue: String?
     var feedback: Feedback?
     var yesterday = dayString(Date())
-    private var lifetime: UInt64 = 0
+    private(set) var lifetime: UInt64 = 0
 
     private init() { core = Mobile(directory: path.path) }
 
@@ -125,11 +125,25 @@ final class Model {
         }
     }
 
+    /// Invalidate pending reads and presentation state before any view sees a changed role.
+    private func restricted(_ current: Library) -> Bool {
+        guard let prior = library else { return false }
+        if prior.account == current.account && prior.device == current.device &&
+            prior.archives.allSatisfy({ book in current.archives.contains { $0.archive == book.archive && $0.role == book.role } }) {
+            return false
+        }
+        resetViews()
+        issue = "Archive access changed. Showing authorized lists."
+        run { [self] in try await start() }
+        return true
+    }
+
     private func start() async throws {
         let first = library == nil
         let session = lifetime
         let initial = try await core.library()
         guard session == lifetime else { return }
+        if restricted(initial) { return }
         library = initial
         if first {
             favorite = try await core.favorite(value: nil)
@@ -153,6 +167,7 @@ final class Model {
             while foreground && !Task.isCancelled && session == lifetime {
                 _ = try await core.changed(generation: seen)
                 let catalog = try await core.library()
+                guard session == lifetime && !Task.isCancelled && !restricted(catalog) else { return }
                 let connection = try await core.account()
                 try Task.checkCancellation()
                 guard session == lifetime else { return }
@@ -181,15 +196,13 @@ final class Model {
         if open { coverage = current }
     }
 
-    func lock() {
+    private func resetViews() {
         lifetime &+= 1
         observation?.cancel()
         loading?.cancel()
         reminders?.cancel()
         restoring?.cancel()
         browser.cancel()
-        open = false
-        trusted = false
         editor = nil
         library = nil
         account = nil
@@ -204,6 +217,12 @@ final class Model {
         favorite = ""
         feedback = nil
         issue = nil
+    }
+
+    func lock() {
+        resetViews()
+        open = false
+        trusted = false
         busy = true
         run { [self] in
             defer { busy = false }

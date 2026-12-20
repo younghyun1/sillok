@@ -85,6 +85,14 @@ struct TaskLine: View {
         if row.objective {
             Button("Show children") { model.update { $0.archive = row.identity.archive; $0.parent = row.identity.item } }
         }
+        Button("View trend") {
+            model.update {
+                $0 = Browse.initial()
+                $0.section = .insights
+                $0.archive = row.identity.archive
+                $0.only = row.identity.item
+            }
+        }
         Button("Activity") { model.history = row.identity }
         if row.editable { Button(row.trashed ? "Restore" : "Move to trash") { confirm = true } }
     }

@@ -73,7 +73,7 @@ private fun Home(screen: Screen, library: Library) {
                         search = false
                         screen.navigate(query.copy(
                             section = panes[index], date = LocalDate.now().toString(),
-                            parent = "", search = "", cursor = null
+                            parent = "", search = "", only = "", cursor = null
                         ))
                     }, icon = { Glyph(index) }, label = { Text(title) })
                 }

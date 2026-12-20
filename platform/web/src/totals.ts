@@ -30,6 +30,7 @@ export function merge(target: Report, next: Report): void {
   }
   target.incomplete ||= next.incomplete;
   target.next = next.next;
+  if (next.refresh_ms !== null) target.refresh_ms = Math.min(target.refresh_ms ?? Infinity, next.refresh_ms);
 }
 
 export function status(value: Summary): string {

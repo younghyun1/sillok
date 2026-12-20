@@ -46,7 +46,9 @@ struct Root: View {
                         .tabItem { Label(labels[index], systemImage: symbols[index]) }.tag(index)
                     }
                 }
+                .id(model.lifetime)
                 .onChange(of: tab) { _, index in
+                    if model.query.section == panes[index] { return }
                     let day = model.query.section == .today ? model.query.date : dayString(Date())
                     model.update {
                         $0.section = panes[index]
@@ -57,6 +59,7 @@ struct Root: View {
                 }
                 .onChange(of: model.query.section) { _, scope in
                     if scope == .today { tab = 0 }
+                    if scope == .insights { tab = 3 }
                 }
                 .sheet(isPresented: $model.showAdd) { NewItem(model: model, library: library) }
                 .sheet(isPresented: $model.showSettings) { SettingsView(model: model, library: library) }

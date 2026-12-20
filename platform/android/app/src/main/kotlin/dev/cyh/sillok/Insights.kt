@@ -24,6 +24,13 @@ fun Insights(screen: Screen) {
     val report = screen.stats
     var detail by remember { mutableStateOf<Daily?>(null) }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (screen.query.only.isNotEmpty()) item {
+            Row(Modifier.fillMaxWidth()) {
+                Text(screen.page?.rows?.find { it.identity.archive == screen.query.archive && it.identity.item == screen.query.only }?.title
+                    ?: "One task", Modifier.weight(1f), maxLines = 2)
+                TextButton(onClick = { screen.navigate(screen.query.copy(only = "")) }) { Text("Entire archive") }
+            }
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (range in listOf(35 to "5 weeks", 91 to "Quarter", 365 to "Year")) {
