@@ -1,5 +1,5 @@
 //! Sillok desktop, a local view of the current authorized profile.
-#![cfg_attr(windows, windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(feature = "probe")), windows_subsystem = "windows")]
 
 #[cfg(unix)]
 #[global_allocator]

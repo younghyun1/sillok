@@ -16,6 +16,9 @@ mod path;
 mod permissions;
 mod postgres;
 mod privacy;
+mod process;
+mod process_cli;
+mod process_ui;
 mod recovery;
 mod resources;
 mod routine;
@@ -36,6 +39,8 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Compare CLI and populated window startup on an isolated, encrypted fixture.
+    Process(process::Trial),
     /// Seed a private store and emit native database timings without a service.
     Local(local::Scale),
     /// Keep a disposable synthetic profile in a fresh directory for UI verification.
@@ -73,6 +78,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let command = match Arguments::parse().command {
+        Action::Process(options) => return finish(process::run(options)),
         Action::Local(scale) => return finish(local::measure(scale)),
         Action::Demo { parent } => return finish(local::demo(&parent)),
         other => other,
@@ -162,7 +168,7 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             );
             std::future::pending().await
         }
-        Action::Client | Action::Demo { .. } | Action::Local(_) => {
+        Action::Client | Action::Process(_) | Action::Demo { .. } | Action::Local(_) => {
             Err("invalid lab command".into())
         }
     }

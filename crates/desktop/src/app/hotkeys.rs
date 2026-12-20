@@ -25,6 +25,14 @@ impl App {
             window::close_requests().map(Message::Closing),
             iced::system::theme_changes().map(Message::Theme),
         ];
+        #[cfg(feature = "probe")]
+        if self.ready_for_probe() {
+            sources.push(
+                window::frames()
+                    .with(self.revision)
+                    .map(|(revision, _)| Message::Presented(revision)),
+            );
+        }
         if self.motion.active() {
             sources.push(window::frames().map(Message::Frame));
         }

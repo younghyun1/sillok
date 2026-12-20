@@ -26,6 +26,8 @@ use uuid::Uuid;
 
 /// All counters advance independently to suppress late replies and superseded drafts.
 pub struct App {
+    #[cfg(feature = "probe")]
+    pub probe: Option<super::probe::Run>,
     pub path: Arc<Path>,
     pub startup: crate::login::startup::Startup,
     pub mark: Option<Handle>,
@@ -95,6 +97,8 @@ impl App {
         let mark = bootstrap::mark(include_bytes!("../../../../assets/brand/sillok-128.png"))
             .map(|image| Handle::from_rgba(128, 128, image.into_raw()));
         let mut app = Self {
+            #[cfg(feature = "probe")]
+            probe: super::probe::Run::load(),
             startup: Default::default(),
             path,
             mark,

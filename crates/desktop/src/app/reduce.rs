@@ -15,6 +15,10 @@ impl App {
     /// All asynchronous results carry a session epoch, generation, or originating record identity.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            #[cfg(feature = "probe")]
+            Message::Presented(revision) => return self.rendered(revision),
+            #[cfg(feature = "probe")]
+            Message::EndProbe => return iced::exit(),
             Message::Ui(input) => return self.input(input),
             Message::Closing(id) => return self.close(Some(id)),
             Message::Tab(reverse) => {

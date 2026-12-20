@@ -17,6 +17,8 @@ pub mod motion;
 pub mod navigation;
 pub mod network;
 pub mod preferences;
+#[cfg(feature = "probe")]
+pub mod probe;
 pub mod receive;
 pub mod reduce;
 pub mod refresh;

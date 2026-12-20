@@ -1,0 +1,120 @@
+//! Measure full CLI invocations including startup, reads, durable writes and process teardown.
+use crate::{
+    Result,
+    installation::PASSPHRASE,
+    metrics::Distribution,
+    process::{Programs, Running},
+};
+use serde_json::{Value, json};
+use std::{io::Write, path::Path, process::Stdio, time::Instant};
+
+const COMMANDS: &[&[&str]] = &[
+    &["status", "--all"],
+    &["day", "--date", "2026-12-19"],
+    &["query", "--tag", "rare", "--limit", "32"],
+    &["note", "Measured synthetic action"],
+];
+
+pub fn verify(programs: &Programs<'_>, binary: &Path) -> Result<()> {
+    if !binary.is_absolute() || !binary.is_file() {
+        return Err("supply an absolute 1.2.0 executable path".into());
+    }
+    let output = match programs
+        .command(binary, &programs.previous)
+        .arg("--version")
+        .output()
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != "sillok 1.2.0"
+    {
+        return Err("comparison requires Sillok 1.2.0".into());
+    }
+    Ok(())
+}
+
+fn once(
+    programs: &Programs<'_>,
+    exe: &Path,
+    store: &Path,
+    args: &[&str],
+    password: bool,
+) -> Result<u64> {
+    let mut cmd = programs.command(exe, store);
+    cmd.stdout(Stdio::null()).args(args);
+    if password {
+        cmd.args(["--password-stdin", "--standalone"])
+            .stdin(Stdio::piped());
+    }
+    let start = Instant::now();
+    let child = match cmd.spawn() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut running = Running(child);
+    if password {
+        let Some(mut pipe) = running.0.stdin.take() else {
+            return Err("missing CLI stdin".into());
+        };
+        match writeln!(pipe, "{PASSPHRASE}") {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let exit = match running.0.wait() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let elapsed = start.elapsed();
+    if !exit.success() {
+        return Err(format!("{} {args:?} exited with {exit}", exe.display()).into());
+    }
+    Ok(elapsed.as_micros() as u64)
+}
+
+/// Alternate the first executable to limit bias from concurrent load and scheduling.
+pub fn paired(programs: &Programs<'_>, previous: &Path, repeat: u16) -> Result<Vec<Value>> {
+    let current = programs.sibling("sillok");
+    let mut reports = Vec::new();
+    for args in COMMANDS {
+        let mut old = Vec::with_capacity(repeat.into());
+        let mut new = Vec::with_capacity(repeat.into());
+        for i in 0..=repeat {
+            for legacy in [i % 2 == 0, i % 2 != 0] {
+                let (exe, path, values) = if legacy {
+                    (previous, &programs.previous, &mut old)
+                } else {
+                    (current.as_path(), &programs.profile, &mut new)
+                };
+                let time = match once(programs, exe, path, args, false) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                if i != 0 {
+                    values.push(time)
+                }
+            }
+        }
+        reports.push(json!({"arguments":args,"previous":Distribution::report(old),"current":Distribution::report(new)}));
+    }
+    Ok(reports)
+}
+
+/// Locked invocations do not benefit from an already open helper.
+pub fn alone(programs: &Programs<'_>, repeat: u16) -> Result<Vec<Value>> {
+    let current = programs.sibling("sillok");
+    let mut reports = Vec::new();
+    for args in COMMANDS {
+        let mut samples = Vec::with_capacity(repeat.into());
+        for _ in 0..repeat {
+            let time = match once(programs, &current, &programs.profile, args, true) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            samples.push(time);
+        }
+        reports.push(json!({"arguments":args,"current":Distribution::report(samples)}));
+    }
+    Ok(reports)
+}

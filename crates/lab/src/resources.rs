@@ -16,7 +16,7 @@ pub(crate) fn unpark() {
 
 #[derive(Serialize)]
 pub struct Sample {
-    worker_unparks: u64,
+    worker_unparks: Option<u64>,
     private_kib: Option<u64>,
     rss_kib: Option<u64>,
     voluntary_switches: Option<u64>,
@@ -28,21 +28,33 @@ pub struct Sample {
 impl Sample {
     /// Never substitute zero for unavailable counters, charging systems or desktop hosts.
     pub fn capture() -> Self {
-        let (rss_kib, private_kib) = match memory() {
+        Self::at(
+            Path::new("/proc/self"),
+            Some(UNPARKS.load(Ordering::Relaxed)),
+        )
+    }
+
+    /// Keep external processes separate. A parent runtime cannot observe a child's unpark events.
+    pub fn child(pid: u32) -> Self {
+        Self::at(Path::new(&format!("/proc/{pid}")), None)
+    }
+
+    fn at(path: &Path, worker_unparks: Option<u64>) -> Self {
+        let (rss_kib, private_kib) = match memory(path) {
             Some((r, p)) => (Some(r), Some(p)),
             None => (None, None),
         };
-        let (voluntary_switches, involuntary_switches) = match context() {
+        let (voluntary_switches, involuntary_switches) = match context(path) {
             Some((v, i)) => (Some(v), Some(i)),
             None => (None, None),
         };
         Self {
-            worker_unparks: UNPARKS.load(Ordering::Relaxed),
+            worker_unparks,
             private_kib,
             rss_kib,
             voluntary_switches,
             involuntary_switches,
-            user_system_ticks: cpu(),
+            user_system_ticks: cpu(path),
             discharging_uwh: battery(),
         }
     }
@@ -58,8 +70,8 @@ fn value(text: &str, label: &str) -> Option<u64> {
         })
 }
 
-fn memory() -> Option<(u64, u64)> {
-    let raw = match fs::read_to_string("/proc/self/smaps_rollup") {
+fn memory(path: &Path) -> Option<(u64, u64)> {
+    let raw = match fs::read_to_string(path.join("smaps_rollup")) {
         Ok(v) => v,
         Err(_) => return None,
     };
@@ -73,8 +85,8 @@ fn memory() -> Option<(u64, u64)> {
     }
 }
 
-fn cpu() -> Option<u64> {
-    let raw = match fs::read_to_string("/proc/self/stat") {
+fn cpu(path: &Path) -> Option<u64> {
+    let raw = match fs::read_to_string(path.join("stat")) {
         Ok(v) => v,
         Err(_) => return None,
     };
@@ -98,8 +110,8 @@ fn cpu() -> Option<u64> {
 }
 
 /// Context-switch counters are thread-specific. Capture every runtime thread.
-fn context() -> Option<(u64, u64)> {
-    let list = match fs::read_dir("/proc/self/task") {
+fn context(path: &Path) -> Option<(u64, u64)> {
+    let list = match fs::read_dir(path.join("task")) {
         Ok(v) => v,
         Err(_) => return None,
     };

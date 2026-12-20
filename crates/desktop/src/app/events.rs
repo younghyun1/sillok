@@ -20,6 +20,10 @@ use sillok_forms::{
 use uuid::Uuid;
 
 pub enum Message {
+    #[cfg(feature = "probe")]
+    Presented(u64),
+    #[cfg(feature = "probe")]
+    EndProbe,
     Ui(Ui),
     Tab(bool),
     Shift(bool),
