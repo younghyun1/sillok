@@ -1,8 +1,10 @@
 //! Closed, process-local command vocabulary. Database internals, arbitrary paths and keys are excluded.
 
+#[cfg(not(target_arch = "wasm32"))]
 use super::work::Invocation;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::cli::output::outcome::Outcome as Output;
 use crate::{
-    cli::output::outcome::Outcome as Output,
     error::SillokError as Error,
     vault::{archive::Archive, delivery::Click},
 };
@@ -73,6 +75,7 @@ pub enum Request {
     },
     Resume(Ref),
     Doctor,
+    #[cfg(not(target_arch = "wasm32"))]
     Work(Box<Invocation>),
     Wait {
         generation: i64,
@@ -118,6 +121,7 @@ pub enum Reply {
     History(Vec<(i64, Entry)>),
     Archive(Uuid),
     Draft(Option<Draft>),
+    #[cfg(not(target_arch = "wasm32"))]
     Work(Output),
     Changed(i64),
     Locked,

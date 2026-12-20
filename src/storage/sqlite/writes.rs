@@ -2,7 +2,9 @@
 //! `BEGIN IMMEDIATE` transaction so concurrent agents cannot interleave a
 //! check and its write.
 
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+#[cfg(not(target_arch = "wasm32"))]
+use rusqlite::TransactionBehavior;
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::domain::event::context::WorkContext;
 use crate::domain::event::envelope::Event;
@@ -12,8 +14,11 @@ use crate::domain::record::{Record, RecordKind, RecordStatus};
 use crate::domain::reducer::rules;
 use crate::domain::time::Timestamp;
 use crate::error::SillokError;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::storage::sqlite::events;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::storage::sqlite::open::Store;
-use crate::storage::sqlite::{events, records};
+use crate::storage::sqlite::records;
 
 /// Upper bound on ancestor walks; far above any real tree depth.
 const MAX_DEPTH: usize = 10_000;
@@ -39,6 +44,7 @@ pub fn next_recorded_at(stamped: Timestamp, floor: Option<Timestamp>) -> Timesta
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn updated_at(conn: &Connection, id: RecordId) -> Result<Option<Timestamp>, SillokError> {
     match conn
         .query_row(
@@ -53,6 +59,7 @@ fn updated_at(conn: &Connection, id: RecordId) -> Result<Option<Timestamp>, Sill
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Store {
     /// Appends one event and returns the record it produced or changed.
     pub fn append(&mut self, stamp: Stamp, kind: EventKind) -> Result<Record, SillokError> {
@@ -111,6 +118,7 @@ impl Store {
 }
 
 /// Validates and stores one event inside the caller's write transaction.
+#[cfg(not(target_arch = "wasm32"))]
 fn append_in(
     conn: &Connection,
     stamp: Stamp,

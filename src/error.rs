@@ -163,6 +163,7 @@ impl From<rusqlite::Error> for SillokError {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<bitcode::Error> for SillokError {
     fn from(value: bitcode::Error) -> Self {
         Self::LegacyDecode(value.to_string())

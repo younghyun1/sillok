@@ -1,15 +1,19 @@
 //! Profile credential access and exclusive ownership.
+#[cfg(not(target_arch = "wasm32"))]
 use super::files;
-use crate::{
-    error::SillokError as Error,
-    storage::{lock::FileLock, path::with_suffix},
-};
+use crate::error::SillokError as Error;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::storage::{lock::FileLock, path::with_suffix};
 use rusqlite::{Connection, params};
-use sillok_wire::{device::Device, local::Header};
+use sillok_wire::device::Device;
+#[cfg(not(target_arch = "wasm32"))]
+use sillok_wire::local::Header;
+#[cfg(not(target_arch = "wasm32"))]
 use std::{path::Path, time::Duration};
 use uuid::Uuid;
 
 /// Only the helper or a standalone explicit session can own this profile.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn ownership(path: &Path) -> Result<FileLock, Error> {
     FileLock::acquire(
         &with_suffix(path, ".owner.lock"),
@@ -18,6 +22,7 @@ pub fn ownership(path: &Path) -> Result<FileLock, Error> {
 }
 
 /// Never attempt ordinary SQLite when a switch was interrupted.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn read_header(path: &Path) -> Result<Header, Error> {
     if with_suffix(path, ".upgrade").exists() {
         return Err(Error::operation(

@@ -1,9 +1,8 @@
 //! Single storage owner dispatch for desktop, mobile and standalone operations.
 
-use super::{
-    api::{Reply, Request, State},
-    work,
-};
+use super::api::{Reply, Request, State};
+#[cfg(not(target_arch = "wasm32"))]
+use super::work;
 use crate::{error::SillokError as Error, vault::profile::Vault};
 use jiff::Timestamp;
 
@@ -153,6 +152,7 @@ impl Vault {
                 }
                 Ok(Reply::Ok)
             }
+            #[cfg(not(target_arch = "wasm32"))]
             Request::Work(work) => {
                 let outcome = match work::run(self, *work) {
                     Ok(value) => value,

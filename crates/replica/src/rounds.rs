@@ -8,7 +8,6 @@ use jiff::Timestamp;
 use sillok::vault::replica::outbox::Route;
 use sillok_link::Error as Link;
 use sillok_wire::directory::Head;
-use std::collections::BTreeSet;
 
 impl Active {
     /// Continue processing other archives after a per-stream failure, but expose the exact failure state.
@@ -17,9 +16,9 @@ impl Active {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        match validate(&heads) {
+        match sillok_wire::directory::validate(&heads) {
             Ok(_) => {}
-            Err(error) => return Err(error),
+            Err(_) => return Err(Error::Integrity),
         }
         let archives: Vec<_> = heads.iter().map(|h| h.scope.stream).collect();
         let bindings = match self
@@ -86,28 +85,4 @@ impl Active {
             None => self.discover(head).await,
         }
     }
-}
-
-/// An incomplete or malformed list can never be used to withdraw a previously visible archive.
-fn validate(heads: &[Head]) -> Result<()> {
-    let mut ids = BTreeSet::new();
-    let mut streams = BTreeSet::new();
-    if heads.len() > 256 {
-        return Err(Error::Integrity);
-    }
-    for head in heads {
-        if !ids.insert(head.scope.archive)
-            || !streams.insert(head.scope.stream)
-            || head.scope.epoch < 1
-            || head.cursor.position < head.after
-            || head.after < 0
-            || head.cursor.generation.is_nil()
-            || head.joined > head.scope.epoch
-            || head.since < 1
-            || head.joined < head.since
-        {
-            return Err(Error::Integrity);
-        }
-    }
-    Ok(())
 }

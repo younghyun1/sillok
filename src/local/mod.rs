@@ -1,10 +1,17 @@
+#[cfg(not(target_arch = "wasm32"))]
 pub mod activation;
 pub mod api;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod auth;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod channel;
 pub mod engine;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod frame;
 pub mod network;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod socket;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod startup;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod work;

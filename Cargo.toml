@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings"]
+members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings", "crates/pack", "crates/browser"]
 exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"
@@ -16,6 +16,7 @@ repository = "https://github.com/younghyun1/sillok"
 sqlcipher-src = { path = "crates/sqlcipher-source" }
 
 [workspace.dependencies]
+wasm-bindgen = { version = "0.2.130", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 qrcode = { version = "0.15.0", default-features = false }
 sillok-forms = { path = "crates/forms", version = "2.0.0-alpha.1" }
@@ -106,30 +107,37 @@ manual_unwrap_or_default = "allow"
 manual_ok_err = "allow"
 
 [dependencies]
-interprocess.workspace = true
 sillok-core.workspace = true
 sillok-wire.workspace = true
 data-encoding.workspace = true
 zeroize.workspace = true
 blake3.workspace = true
 getrandom.workspace = true
+jiff.workspace = true
+nutype.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uuid = { workspace = true, features = ["v7", "v5", "v4"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jiff = { workspace = true, features = ["tz-system"] }
+interprocess.workspace = true
 rpassword = { version = "7.5.5", default-features = false }
 tempfile.workspace = true
 # bitcode and zstd only decode 0.9/0.10 data during import; 1.0 persists JSON.
 bitcode = { version = "0.6.9", default-features = false, features = ["std", "derive"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
 directories = "6.0.0"
-# Named zones must work on machines without a system zoneinfo directory.
-jiff = { workspace = true, features = ["tz-system"] }
-nutype.workspace = true
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher", "cache", "uuid", "limits", "backup"] }
-serde.workspace = true
-serde_json.workspace = true
-thiserror.workspace = true
-tracing.workspace = true
 tracing-subscriber.workspace = true
-uuid = { workspace = true, features = ["v7", "v5", "v4"] }
 zstd = { version = "0.14.5", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+jiff = { workspace = true, features = ["js"] }
+uuid = { workspace = true, features = ["js"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["wasm-bindgen", "cache", "uuid", "limits", "serialize", "modern_sqlite"] }
 
 [target.'cfg(any(windows,target_os = "android"))'.dependencies]
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }

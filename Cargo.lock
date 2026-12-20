@@ -3176,10 +3176,12 @@ dependencies = [
  "jiff-core",
  "jiff-static",
  "jiff-tzdb",
+ "js-sys",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -5904,6 +5906,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sillok-browser"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "blake3",
+ "data-encoding",
+ "jiff",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sillok",
+ "sillok-core",
+ "sillok-forms",
+ "sillok-wire",
+ "thiserror 2.0.21",
+ "uuid",
+ "wasm-bindgen",
+ "zeroize",
+]
+
+[[package]]
 name = "sillok-core"
 version = "2.0.0-alpha.1"
 dependencies = [
@@ -6050,6 +6072,15 @@ dependencies = [
  "uniffi",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "sillok-pack"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "clap",
+ "image",
+ "serde_json",
 ]
 
 [[package]]
@@ -6407,8 +6438,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96a699020b511fe064f00451f05c8730f19da4d06a1c979e601737569e8ab468"
 dependencies = [
  "cc",
+ "js-sys",
  "rsqlite-vfs",
  "sqlcipher-src 422.0.0+sqlcipher-4.22.0-sqlite-3.55.0-libtomcrypt-1.18.2",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -65,3 +65,28 @@ pub struct ReceiptState {
     pub devices: i64,
     pub applied: i64,
 }
+/// An incomplete or malformed list can never be used to withdraw a previously visible archive.
+pub fn validate(heads: &[Head]) -> crate::Result<()> {
+    let mut ids = std::collections::BTreeSet::new();
+    let mut streams = std::collections::BTreeSet::new();
+    if heads.len() > 256 {
+        return Err(crate::Error::Scope);
+    }
+    for head in heads {
+        if head.scope.archive.is_nil()
+            || head.scope.stream.is_nil()
+            || !ids.insert(head.scope.archive)
+            || !streams.insert(head.scope.stream)
+            || head.scope.epoch < 1
+            || head.cursor.position < head.after
+            || head.after < 0
+            || head.cursor.generation.is_nil()
+            || head.joined > head.scope.epoch
+            || head.since < 1
+            || head.joined < head.since
+        {
+            return Err(crate::Error::Scope);
+        }
+    }
+    Ok(())
+}

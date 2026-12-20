@@ -5,7 +5,9 @@ pub mod catalog;
 pub mod install;
 pub mod item;
 pub mod keys;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mirror;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mirror_page;
 pub mod outbox;
 pub mod receipt;

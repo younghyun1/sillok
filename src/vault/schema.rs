@@ -1,6 +1,8 @@
 //! Version four inherits the Work projection and adds isolated local archives.
 
-use super::{archive, files};
+use super::archive;
+#[cfg(not(target_arch = "wasm32"))]
+use super::files;
 use crate::{
     error::SillokError as Error,
     storage::sqlite::{events, meta},
@@ -13,7 +15,7 @@ use uuid::Uuid;
 pub const VAULT_VERSION: &str = "4";
 
 /// All new DDL runs inside the caller's one-shot transaction.
-pub fn initialize(conn: &Connection, path: &Path, profile: Uuid) -> Result<(), Error> {
+pub fn initialize(conn: &Connection, _path: &Path, profile: Uuid) -> Result<(), Error> {
     match conn.execute_batch(include_str!("../../migrations/vault/0004/identity.sql")) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
@@ -48,14 +50,18 @@ pub fn initialize(conn: &Connection, path: &Path, profile: Uuid) -> Result<(), E
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let config = match files::sidecar(path, ".sync.json") {
+    #[cfg(not(target_arch = "wasm32"))]
+    let config = match files::sidecar(_path, ".sync.json") {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let state = match files::sidecar(path, ".sync.state.json") {
+    #[cfg(not(target_arch = "wasm32"))]
+    let state = match files::sidecar(_path, ".sync.state.json") {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    #[cfg(target_arch = "wasm32")]
+    let (config, state) = (None::<Vec<u8>>, None::<Vec<u8>>);
     let count = match events::count(conn) {
         Ok(value) => value,
         Err(error) => return Err(error),

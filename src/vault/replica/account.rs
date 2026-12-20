@@ -2,8 +2,11 @@
 
 use crate::{error::SillokError as Error, vault::profile::Vault};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
+#[cfg(not(target_arch = "wasm32"))]
+use sillok_wire::account::Session;
+#[cfg(target_arch = "wasm32")]
+use sillok_wire::web::WebSession as Session;
 use sillok_wire::{
-    account::Session,
     authorization::{Exchange, Pending, Renew},
     device::Device,
 };
@@ -47,7 +50,11 @@ impl Vault {
         if session.device != self.device.id || session.account != self.account {
             return Err(denied());
         }
-        let result = match Renew::create(&self.device, &session.refresh) {
+        #[cfg(target_arch = "wasm32")]
+        let request = session.renew(&self.device);
+        #[cfg(not(target_arch = "wasm32"))]
+        let request = Renew::create(&self.device, &session.refresh);
+        let result = match request {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
