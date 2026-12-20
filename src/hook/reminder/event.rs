@@ -11,7 +11,7 @@ use std::path::PathBuf;
 /// PostToolUse carries tool output, so the bound is generous; larger input fails open.
 pub const MAX_PAYLOAD: usize = 8 * 1024 * 1024;
 
-/// Session ids name ledger files, so they are limited to a safe file-name alphabet.
+/// Limit session IDs to a safe unquoted environment value and bound hashing work.
 const MAX_SESSION: usize = 128;
 
 /// The events Sillok acts on; every other event is ignored.

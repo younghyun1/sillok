@@ -1,223 +1,177 @@
-//! Per-session, append-only record of one turn's changes and Sillok writes.
+//! Per-turn activity markers. One empty file per category, independent of tool count.
 //!
-//! PostToolUse hooks for parallel tool calls run concurrently, so each call appends
-//! at most two short lines in a single write. Stop reads and removes the file, which
-//! starts the next turn empty. The default location is the temporary directory, so a
-//! session that ends without a Stop leaves nothing beyond the host's temp cleanup.
+//! Concurrent hooks create markers idempotently. Stop consumes the markers with unlink,
+//! so no hook follows a symlink or opens existing content in a temporary directory.
 
 use super::{classify::Activity, error::Error};
 use std::{
-    fs::{File, OpenOptions},
-    io::{ErrorKind, Read, Write},
+    fs::{self, File},
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
 };
 
-/// Change lines stop once a turn's ledger reaches this size: the turn already owes a
-/// record, and more descriptions would not be shown.
-const CHANGE_LIMIT: u64 = 16 * 1024;
-/// Nothing is appended past this size, which bounds the file however long a turn runs.
-const LEDGER_LIMIT: u64 = 2 * CHANGE_LIMIT;
-/// Distinct change descriptions quoted back in a reminder.
-const SHOWN: usize = 3;
-/// Characters kept from one change description.
-const LABEL_CHARS: usize = 96;
+/// Names and reminder text must be constants. File paths and commands never reach disk.
+const KINDS: &[(&str, &str)] = &[
+    ("push", "git push"),
+    ("merge", "gh pr merge"),
+    ("edit", "file edit"),
+    ("change", "other change"),
+];
 
-/// Ledger directory: `SILLOK_REMINDER_DIR` when set, else `sillok-reminder` under the
-/// per-user temporary directory.
+/// Private runtime directories disappear at logout. The fallback only contains empty markers.
 pub fn directory() -> PathBuf {
     match std::env::var_os("SILLOK_REMINDER_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        Some(_) | None => std::env::temp_dir().join("sillok-reminder"),
+        Some(_) | None => {
+            let root = match directories::BaseDirs::new()
+                .and_then(|base| base.runtime_dir().map(Path::to_owned))
+            {
+                Some(path) => path,
+                None => std::env::temp_dir(),
+            };
+            #[cfg(unix)]
+            let folder = format!("sillok-turns-{}", rustix::process::geteuid().as_raw());
+            #[cfg(windows)]
+            let folder = "sillok-turns";
+            root.join(folder)
+        }
     }
 }
 
-/// Append what one tool call did; calls that did neither are not written.
+/// The filename is a lookup key. Neither the session token nor the work description is stored.
+fn key(session: &str) -> blake3::Hash {
+    blake3::hash(session.as_bytes())
+}
+
+fn marker(directory: &Path, key: &blake3::Hash, kind: &str) -> PathBuf {
+    directory.join(format!("sillok-{}.{kind}", key.to_hex()))
+}
+
+/// Atomic creation replaces the old check-then-append sequence and cannot grow a ledger.
+fn flag(path: &Path) -> Result<(), Error> {
+    match File::create_new(path) {
+        Ok(file) => {
+            drop(file);
+            Ok(())
+        }
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// A single invocation may both change a file and record the work.
 pub fn note(directory: &Path, session: &str, activity: &Activity) -> Result<(), Error> {
-    let mut lines = String::new();
-    if let Some(label) = &activity.change {
-        lines.push_str("change\t");
-        lines.extend(
-            label
-                .chars()
-                .take(LABEL_CHARS)
-                .map(|c| if c.is_control() { ' ' } else { c }),
-        );
-        lines.push('\n');
-    }
-    if activity.record {
-        lines.push_str("record\n");
-    }
-    if lines.is_empty() {
+    if !activity.record && activity.change.is_none() {
         return Ok(());
     }
-    match create(directory) {
-        Ok(()) => (),
-        Err(error) => return Err(Error::Io(error)),
-    }
-    let path = directory.join(session);
-    let size = match std::fs::metadata(&path) {
-        Ok(metadata) => metadata.len(),
-        Err(error) if error.kind() == ErrorKind::NotFound => 0,
-        Err(error) => return Err(Error::Io(error)),
-    };
-    if size >= LEDGER_LIMIT || (size >= CHANGE_LIMIT && !activity.record) {
-        return Ok(());
-    }
-    let mut file = match OpenOptions::new().create(true).append(true).open(&path) {
-        Ok(file) => file,
-        Err(error) => return Err(Error::Io(error)),
-    };
-    // One write per call keeps concurrent appends from interleaving within a line.
-    match file.write_all(lines.as_bytes()) {
-        Ok(()) => Ok(()),
-        Err(error) => Err(Error::Io(error)),
-    }
-}
-
-/// Owner-only on Unix: the ledger names files and commands from the session.
-fn create(directory: &Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
+    let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700);
     }
-    builder.create(directory)
+    match builder.create(directory) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match private(directory) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let key = key(session);
+    if activity.record {
+        match flag(&marker(directory, &key, "record")) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if let Some(change) = activity.change.as_deref() {
+        let kind = match change {
+            "git push" => "push",
+            "gh pr merge" => "merge",
+            label if label.starts_with("edit") => "edit",
+            _ => "change",
+        };
+        match flag(&marker(directory, &key, kind)) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
 
-/// What a turn did, read back at Stop.
+/// Reject redirected, shared or foreign directories before any writes or removals.
+fn private(directory: &Path) -> Result<(), Error> {
+    let meta = match fs::symlink_metadata(directory) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !meta.is_dir() {
+        return Err(io::Error::from(ErrorKind::NotADirectory).into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
+            return Err(io::Error::from(ErrorKind::PermissionDenied).into());
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Turn {
-    /// Up to three distinct change descriptions, in order.
-    pub changes: Vec<String>,
-    pub recorded: bool,
+    changes: Vec<&'static str>,
+    recorded: bool,
 }
 
 impl Turn {
-    /// Continuation text when the turn changed something and recorded nothing.
+    /// Never send arbitrary filesystem content to the hook consumer.
     pub fn reminder(&self) -> Option<String> {
         if self.recorded || self.changes.is_empty() {
             return None;
         }
         Some(format!(
-            "Sillok: this turn changed files or systems ({}) and recorded nothing. Record the completed work, anything still in flight (`--status active`), and any correction you made, each under its objective (`sillok status` lists open ones); then finish. If none of it is substantive, finish without recording.",
-            self.changes.join("; ")
+            "Sillok recorded no work for this turn ({}). Record completed work, anything still active and any corrections under the relevant objective. Run `sillok status` to find open objectives. If the changes were incidental, finish without recording.",
+            self.changes.join(", ")
         ))
     }
 }
 
-/// Read and remove the session's ledger; a missing ledger is an empty turn.
-pub fn take(directory: &Path, session: &str) -> Result<Turn, Error> {
-    let path = directory.join(session);
-    let mut bytes = Vec::new();
-    match File::open(&path) {
-        // The handle closes before removal, which Windows requires.
-        Ok(file) => match file.take(LEDGER_LIMIT + 1024).read_to_end(&mut bytes) {
-            Ok(_) => (),
-            Err(error) => return Err(Error::Io(error)),
-        },
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Turn::default()),
-        Err(error) => return Err(Error::Io(error)),
+fn consume(path: &Path) -> Result<bool, Error> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
     }
-    match std::fs::remove_file(&path) {
-        Ok(()) => (),
-        Err(error) if error.kind() == ErrorKind::NotFound => (),
-        Err(error) => return Err(Error::Io(error)),
-    }
-    Ok(parse(&String::from_utf8_lossy(&bytes)))
 }
 
-fn parse(text: &str) -> Turn {
-    let mut turn = Turn::default();
-    for line in text.lines() {
-        match line.split_once('\t') {
-            Some(("change", label)) => {
-                if turn.changes.len() < SHOWN && !turn.changes.iter().any(|seen| seen == label) {
-                    turn.changes.push(label.to_owned());
-                }
-            }
-            Some(_) => (),
-            None => turn.recorded |= line == "record",
+/// Any marker for a successful write suppresses this turn's reminder.
+pub fn take(directory: &Path, session: &str) -> Result<Turn, Error> {
+    match private(directory) {
+        Ok(()) => {}
+        Err(Error::Io(error)) if error.kind() == ErrorKind::NotFound => return Ok(Turn::default()),
+        Err(error) => return Err(error),
+    }
+    let key = key(session);
+    let recorded = match consume(&marker(directory, &key, "record")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let mut changes = Vec::new();
+    for &(kind, label) in KINDS {
+        let included = match consume(&marker(directory, &key, kind)) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if included {
+            changes.push(label);
         }
     }
-    turn
+    Ok(Turn { changes, recorded })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn change(label: &str) -> Activity {
-        Activity {
-            change: Some(label.to_owned()),
-            record: false,
-        }
-    }
-
-    #[test]
-    fn round_trips_and_empties_the_turn() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        note(dir.path(), "s1", &change("git push"))?;
-        note(dir.path(), "s1", &change("git push"))?;
-        note(dir.path(), "s1", &change("edit\ta\nb"))?;
-        note(dir.path(), "s1", &Activity::default())?;
-        let turn = take(dir.path(), "s1")?;
-        assert_eq!(
-            turn.changes,
-            vec!["git push".to_owned(), "edit a b".to_owned()]
-        );
-        assert!(!turn.recorded);
-        assert!(
-            turn.reminder()
-                .is_some_and(|text| text.contains("git push; edit a b"))
-        );
-        assert_eq!(take(dir.path(), "s1")?, Turn::default());
-        Ok(())
-    }
-
-    #[test]
-    fn a_record_anywhere_in_the_turn_satisfies_it() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        note(dir.path(), "s2", &change("gh pr merge"))?;
-        note(
-            dir.path(),
-            "s2",
-            &Activity {
-                change: None,
-                record: true,
-            },
-        )?;
-        let turn = take(dir.path(), "s2")?;
-        assert!(turn.recorded);
-        assert_eq!(turn.reminder(), None);
-        Ok(())
-    }
-
-    #[test]
-    fn ledger_size_is_bounded() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let long = "x".repeat(LABEL_CHARS * 4);
-        for _ in 0..1_000 {
-            note(dir.path(), "s3", &change(&long))?;
-        }
-        let size = std::fs::metadata(dir.path().join("s3"))?.len();
-        assert!(size < CHANGE_LIMIT + 256);
-        for _ in 0..10_000 {
-            note(
-                dir.path(),
-                "s3",
-                &Activity {
-                    change: None,
-                    record: true,
-                },
-            )?;
-        }
-        let size = std::fs::metadata(dir.path().join("s3"))?.len();
-        assert!(size < LEDGER_LIMIT + 256);
-        let turn = take(dir.path(), "s3")?;
-        assert_eq!(turn.changes, vec!["x".repeat(LABEL_CHARS)]);
-        assert!(turn.recorded);
-        Ok(())
-    }
-}
+#[path = "ledger_tests.rs"]
+mod tests;

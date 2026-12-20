@@ -84,7 +84,12 @@ impl<'a> Ctx<'a> {
             };
             return Ok(Some(store));
         }
-        match Store::open(&self.store_path, OpenMode::Existing) {
+        let mode = if crate::local::work::legacy_enabled() {
+            OpenMode::Existing
+        } else {
+            OpenMode::Preview
+        };
+        match Store::open(&self.store_path, mode) {
             Ok(Some(mut store)) => {
                 self.warnings.append(&mut store.warnings);
                 Ok(Some(store))
@@ -99,11 +104,8 @@ impl<'a> Ctx<'a> {
         if let Some(vault) = self.vault.as_deref_mut() {
             return vault.work_store();
         }
-        if !self.store_path.exists() && !crate::local::work::legacy_enabled() {
-            return Err(SillokError::operation(
-                "enrollment_required",
-                "Create an encrypted profile with sillok vault create first.",
-            ));
+        if !crate::local::work::legacy_enabled() {
+            return Err(crate::local::work::enrollment_required());
         }
         match Store::open(&self.store_path, OpenMode::Create) {
             Ok(Some(mut store)) => {

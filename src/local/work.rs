@@ -41,6 +41,14 @@ pub fn legacy_enabled() -> bool {
     matches!(std::env::var("SILLOK_LEGACY_STORE").as_deref(), Ok("1"))
 }
 
+/// A pathname alone never authorizes a new plaintext database or unencrypted synchronization.
+pub(crate) fn enrollment_required() -> Error {
+    Error::operation(
+        "enrollment_required",
+        "Run sillok vault inspect, then vault create or vault upgrade with --kit-out before writing.",
+    )
+}
+
 /// Ensure unsupported commands cannot execute on the helper, even from the same user.
 fn allowed(command: &Command) -> Result<(), Error> {
     match command {

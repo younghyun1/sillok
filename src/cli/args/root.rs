@@ -65,7 +65,7 @@ pub enum Command {
     /// Inspect, create, upgrade, unlock, back up or lock an encrypted profile.
     #[serde(skip)]
     Vault(super::vault::VaultArgs),
-    /// Create the store if missing and print its archive id.
+    /// Print the Work archive ID. Use vault create for new profiles.
     Init,
     /// Record a task (default status: completed). Prints the task id.
     Note(NoteArgs),
@@ -89,7 +89,7 @@ pub enum Command {
     Query(QueryArgs),
     /// Open objectives and recent work for the current repository.
     Status(StatusArgs),
-    /// Stream records or raw events as JSON lines.
+    /// Stream Work records or events as JSON lines with explicit --plaintext.
     #[serde(skip)]
     Export(ExportArgs),
     /// Merge events from a 0.x store or archive, a JSONL export, or a sync directory.
@@ -98,7 +98,7 @@ pub enum Command {
     /// Check integrity and that the projection matches a replay.
     #[serde(skip)]
     Doctor(DoctorArgs),
-    /// Share events through a Git remote.
+    /// Exchange plaintext 1.x events with a legacy Git remote in compatibility mode.
     #[serde(skip)]
     Sync(SyncArgs),
     /// Back up the store and start empty.

@@ -68,6 +68,9 @@ pub fn read_state(store: &Path) -> State {
 /// Starts a background sync when one is due. Returns a notice when the last
 /// one failed or a new one could not be started. Never fails the caller.
 pub fn maybe_start(store: &Path, now: Timestamp) -> Option<String> {
+    if !crate::local::work::legacy_enabled() || crate::vault::files::enrolled(store) {
+        return None;
+    }
     match std::env::var(AUTOSYNC_ENV) {
         Ok(value) if matches!(value.trim(), "0" | "false" | "off") => return None,
         Ok(_) | Err(_) => {}

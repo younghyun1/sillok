@@ -13,8 +13,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::cli::args::read::StatusArgs;
+use crate::cli::args::root::Command;
 use crate::commands::ctx::Ctx;
-use crate::commands::status;
+use crate::commands::dispatch;
 use crate::context::capture::SESSION_ENV;
 use crate::error::SillokError;
 
@@ -51,16 +52,18 @@ pub fn start(
     {
         return Err(error);
     }
-    let mut ctx = match Ctx::new(store, tz, None, false) {
+    let ctx = match Ctx::new(store, tz, None, false) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let outcome = match status::status(
-        &mut ctx,
-        StatusArgs {
+    let outcome = match dispatch::profile(
+        ctx,
+        Command::Status(StatusArgs {
             all: false,
             limit: RECENT,
-        },
+        }),
+        false,
+        false,
     ) {
         Ok(value) => value,
         Err(error) => return Err(error),

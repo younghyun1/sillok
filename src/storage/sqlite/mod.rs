@@ -11,6 +11,8 @@ pub mod migrate;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod open;
 #[cfg(not(target_arch = "wasm32"))]
+mod preview;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod reads;
 pub mod rebuild;
 #[cfg(not(target_arch = "wasm32"))]

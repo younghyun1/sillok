@@ -124,6 +124,10 @@ pub fn alone(programs: &Programs<'_>, repeat: u16) -> Result<Vec<Value>> {
 
 /// Check diagnostics after measurement. Neither the credential nor an extra log line may enter stdout.
 pub fn diagnostics(programs: &Programs<'_>) -> Result<()> {
+    match hook(programs) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     let output = match programs
         .command(&programs.sibling("sillok"), &programs.profile)
         .env("SILLOK_LOG", "trace")
@@ -163,6 +167,45 @@ pub fn diagnostics(programs: &Programs<'_>) -> Result<()> {
     };
     if !clear.status.success() || cleared["data"]["valid"] != true {
         return Err(anyhow::anyhow!("helper diagnostics did not clear"));
+    }
+    Ok(())
+}
+
+/// A hook must reach the same unlocked owner as the interactive status command.
+fn hook(programs: &Programs<'_>) -> Result<()> {
+    let mut child = match programs
+        .command(&programs.sibling("sillok"), &programs.profile)
+        .env_remove("CLAUDE_ENV_FILE")
+        .arg("hook")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut input = match child.stdin.take() {
+        Some(pipe) => pipe,
+        None => return Err(anyhow::anyhow!("missing hook stdin")),
+    };
+    let event = json!({"hook_event_name":"SessionStart","session_id":"sillok-lab","source":"startup","cwd":programs.home});
+    match serde_json::to_writer(&mut input, &event) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    drop(input);
+    let output = match child.wait_with_output() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let reply = match serde_json::from_slice::<Value>(&output.stdout) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !output.status.success() || reply["hookSpecificOutput"]["hookEventName"] != "SessionStart" {
+        return Err(anyhow::anyhow!(
+            "missing session status for unlocked profile"
+        ));
     }
     Ok(())
 }

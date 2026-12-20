@@ -73,7 +73,7 @@ pub struct StatusArgs {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct ExportArgs {
-    /// Acknowledge that a standalone Work export from a vault will be plaintext.
+    /// Acknowledge plaintext output. An encrypted vault also requires --standalone.
     #[arg(long)]
     pub plaintext: bool,
     /// Raw events (the portable archive) instead of records.

@@ -24,14 +24,45 @@ pub fn execute(cli: Cli) -> Result<Outcome, SillokError> {
     if let Command::Vault(args) = command {
         return super::vault::dispatch(ctx, args.command, cli.password_stdin, cli.standalone);
     }
+    profile(ctx, command, cli.password_stdin, cli.standalone)
+}
+
+/// Shared by normal commands and session hooks. Choose the owner before opening any database.
+pub(crate) fn profile(
+    mut ctx: Ctx<'_>,
+    command: Command,
+    stdin: bool,
+    direct: bool,
+) -> Result<Outcome, SillokError> {
     if crate::vault::files::enrolled(&ctx.store_path) {
-        return super::vault::existing(ctx, command, cli.password_stdin, cli.standalone);
+        return super::vault::existing(ctx, command, stdin, direct);
     }
-    if cli.standalone || cli.password_stdin {
+    if direct || stdin {
         return Err(SillokError::operation(
             "enrollment_required",
             "Use sillok vault create or sillok vault upgrade first.",
         ));
+    }
+    if !crate::local::work::legacy_enabled() {
+        match &command {
+            Command::Status(_)
+            | Command::Show(_)
+            | Command::Day(_)
+            | Command::Tree(_)
+            | Command::Query(_) => {}
+            Command::Objective(args) if matches!(args.command, ObjectiveCommand::List(_)) => {}
+            Command::Doctor(args) if !args.repair && !args.prune => {}
+            Command::Export(args) if args.plaintext => ctx
+                .warnings
+                .push("Exporting the previous Work archive in plaintext.".into()),
+            Command::Export(_) => {
+                return Err(SillokError::operation(
+                    "plaintext_export",
+                    "Confirm --plaintext before exporting the previous Work archive.",
+                ));
+            }
+            _ => return Err(crate::local::work::enrollment_required()),
+        }
     }
     route(ctx, command)
 }

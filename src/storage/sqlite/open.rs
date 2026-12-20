@@ -29,6 +29,8 @@ pub const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Whether opening may create a missing store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenMode {
+    /// Read a prior v3 store without creating tables, upgrading revisions or switching journals.
+    Preview,
     /// Missing stores stay missing; reads report empty results.
     Existing,
     /// Missing stores are created.
@@ -81,12 +83,24 @@ impl<'db> Store<'db> {
         }
         let mut warnings = Vec::new();
         if !path.exists() {
-            if mode == OpenMode::Existing {
+            if mode != OpenMode::Create {
                 return Ok(None);
             }
             if let Err(error) = ensure_parent(path) {
                 return Err(error);
             }
+        }
+        if mode == OpenMode::Preview {
+            let conn = match super::preview::open(path) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            return Ok(Some(Self {
+                conn: Handle::Owned(conn),
+                path: Cow::Owned(path.to_owned()),
+                vault_work: None,
+                warnings,
+            }));
         }
         let mut conn = match connect(path, mode == OpenMode::Create) {
             Ok(value) => value,
