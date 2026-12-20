@@ -163,11 +163,11 @@ export class Sync {
   }
 
   /** Explicit controls never replay automatically after a lost response. */
-  async command(kind: Trigger, body: Control | Callback | undefined): Promise<Result> {
+  async command(kind: Trigger, body: Control | Callback | string | null | undefined): Promise<Result> {
     if (!this.#allowed()) throw new Error("offline_only");
     return this.#jobs.run(async () => {
       if (kind === "control" && !await this.#prepare()) throw new Error("sign_in_required");
-      const exit = body && "action" in body && body.action === "sign_out";
+      const exit = body && typeof body === "object" && "action" in body && body.action === "sign_out";
       if (exit) this.#disconnect();
       const { value, more } = await this.#drive(kind, body);
       if (kind === "exchange" || exit) this.foreground(true);

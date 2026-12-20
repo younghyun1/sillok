@@ -130,7 +130,7 @@ private fun Connection(screen: Screen, account: AccountState, openBrowser: (Stri
             Secret("Invitation or enrollment code", token)
             SwitchRow("Require hybrid TLS 1.3", strict) { strict = it }
             if (!strict) Caption("Compatibility mode can negotiate classical TLS 1.3.")
-            Caption("Your provider handles passwords, passkeys and MFA in the system browser. Your vault password stays on this device.")
+            Caption("Use a passkey or your account password and an authenticator code. Your vault password stays on this device.")
             Button(onClick = {
                 screen.execute {
                     val url = screen.core.login(origin.trim(), strict, token.text.toString().trim())

@@ -55,7 +55,7 @@ pub(crate) fn stage() -> io::Result<()> {
         }
     }
     let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-    for action in ["check", "stage", "demo"] {
+    for action in ["check", "stage", "demo", "signin"] {
         match run(Command::new(npm)
             .current_dir("platform/web")
             .args(["run", action]))
@@ -65,4 +65,12 @@ pub(crate) fn stage() -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// A relay without the browser vault only needs the native sign-in handoff.
+pub(crate) fn sign_in() -> io::Result<()> {
+    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
+    run(Command::new(npm)
+        .current_dir("platform/web")
+        .args(["run", "signin"]))
 }

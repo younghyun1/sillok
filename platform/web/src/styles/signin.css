@@ -1,0 +1,54 @@
+#account {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% -15%, var(--tint) 0, transparent 58%), var(--canvas);
+}
+#account main {
+  width: min(100%, 27rem);
+  min-width: 0;
+  padding: clamp(1.25rem, 5vw, 2rem);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px #16322a06, 0 1rem 3rem #16322a0a;
+}
+#account header, #account footer, .factors > div { display: flex; gap: .6rem; align-items: center; }
+#account header { font-weight: 680; letter-spacing: -.04em; font-size: 1.3rem; margin-bottom: 1.4rem; }
+#account footer { border-top: 1px solid var(--line); margin-top: 1.3rem; padding-top: .8rem; color: var(--soft); font-size: .8125rem; }
+#account footer span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#account .step, #account form, .backup, .factors { display: grid; gap: .875rem; grid-template-columns: minmax(0, 1fr); }
+#account fieldset[aria-busy="true"] { cursor: progress; }
+#account p:not([role="alert"]) { color: var(--soft); font-size: .9rem; }
+#account .link { color: var(--accent); text-align: center; font-size: .875rem; text-underline-offset: .2em; }
+#account .step button { min-height: 2.75rem; }
+#account input:not([type="checkbox"]) { font-size: 1rem; min-height: 2.75rem; }
+#account input[name="otp"] { letter-spacing: .18em; }
+#account .factors { gap: .6rem; border-block: 1px solid var(--line); padding-block: 1rem; }
+#account .factors > div { justify-content: space-between; font-size: .875rem; }
+#account .factors small { display: block; }
+#account .matrix { width: min(100%, 14rem); justify-self: center; image-rendering: pixelated; forced-color-adjust: none; }
+#account .pairing, .backup ol {
+  display: block;
+  color: var(--text);
+  background: var(--nav);
+  border-radius: .625rem;
+  padding: .8rem;
+  font-family: ui-monospace, monospace;
+  font-size: .875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#account .pairing { user-select: all; margin-bottom: .5rem; }
+.backup ol { text-align: center; counter-reset: code; }
+.backup li::before { counter-increment: code; content: counter(code, decimal-leading-zero); color: var(--soft); margin-right: .875rem; font-size: .75rem; }
+@media (max-width: 365px) {
+  #account { padding-inline: .45rem; }
+  #account main { padding: 1rem; }
+  .backup ol { padding: .5rem; font-size: .75rem; }
+}
+@media print {
+  #account main { box-shadow: none; border: 0; }
+  #account form, #account button, #account .step:not(:has(.backup)) { display: none; }
+}

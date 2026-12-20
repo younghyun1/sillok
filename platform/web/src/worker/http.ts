@@ -6,9 +6,10 @@ export async function request(command: Command, cancel?: AbortSignal): Promise<s
   const url = new URL("/v2/" + path, location.origin);
   if (!url.pathname.startsWith("/v2/") || url.origin !== location.origin || url.protocol !== "https:")
     throw new Error("origin_pinned");
+  const ceremony = path === "auth/step";
   const response = await fetch(url, {
-    method, body, mode: "same-origin", credentials: "same-origin", cache: "no-store",
-    referrerPolicy: "no-referrer", redirect: "error", signal: cancel ? AbortSignal.any([cancel, AbortSignal.timeout(35_000)]) : AbortSignal.timeout(35_000),
+    method, body, mode: "same-origin", credentials: ceremony ? "omit" : "same-origin", cache: "no-store",
+    referrerPolicy: method === "GET" ? "no-referrer" : "same-origin", redirect: "error", signal: cancel ? AbortSignal.any([cancel, AbortSignal.timeout(35_000)]) : AbortSignal.timeout(35_000),
     headers: body === null ? { "X-Sillok-Web": "2" } :
       { "X-Sillok-Web": "2", "Content-Type": "application/json" },
   });
@@ -19,6 +20,7 @@ export async function request(command: Command, cancel?: AbortSignal): Promise<s
       case 401: throw new Error("sign_in_required");
       case 403: throw new Error("access_denied");
       case 409: throw new Error("stale_stream");
+      case 422: throw new Error("password_policy");
       case 429: throw new Error("busy");
       default: throw new Error("service_unavailable");
     }

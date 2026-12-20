@@ -50,6 +50,22 @@ pub fn stage(web: bool) -> io::Result<()> {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+    } else {
+        match super::web::sign_in() {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match fs::create_dir(assets.join("signin")) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match tree(
+            Path::new("platform/web/dist/signin"),
+            &assets.join("signin"),
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
     println!("Staged {triple} in {}", folder.display());
     Ok(())

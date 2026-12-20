@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { enroll, manage } from "./signin.ts";
 import { readFile } from "node:fs/promises";
 
 const demo = process.env["SILLOK_EXAMPLE"] === "1";
@@ -81,15 +82,12 @@ test("one writer holds the profile and another tab can lock it", async ({ page, 
   await expect(other.getByText(marker, { exact: true }).first()).toBeVisible();
 });
 
-test("the disposable issuer can enroll, publish and sync without an idle polling loop", async ({ page, browserName }) => {
+test("passkey enrollment, encrypted sync, MFA, revocation and recovery", async ({ page, browserName }) => {
   const token = process.env["SILLOK_ENROLL"];
   test.skip(demo || !token || browserName !== "chromium");
   await create(page);
   await action(page, "Settings").click();
-  await page.getByLabel(/One-use enrollment code/).fill(token ?? "");
-  await action(page, "Sign in to sync").click();
-  await page.getByRole("link", { name: /Continue at/ }).click();
-  await page.bringToFront();
+  const signup = await enroll(page, token ?? "");
   await action(page, "Publish encrypted archive").click();
   await action(page, "Confirm").click();
   await expect(action(page, "Rotate archive keys")).toBeVisible();
@@ -100,6 +98,7 @@ test("the disposable issuer can enroll, publish and sync without an idle polling
   page.context().on("request", event => { if (event.url().endsWith("/v2/streams")) background++; });
   await new Promise(resolve => setTimeout(resolve, 3_000));
   expect(background).toBeLessThan(5);
+  await manage(page, signup);
 });
 
 test("the isolated example supports capture, routine preview, insights and narrow layouts", async ({ page }) => {

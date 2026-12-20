@@ -38,7 +38,8 @@ export function Account(props: { info: Connections; control: ControlAction }) {
       if (!url() || pending()) return;
       const data = event.data;
       if (!data || typeof data !== "object" || !("code" in data) || !("state" in data) ||
-        typeof data.code !== "string" || typeof data.state !== "string") return;
+        typeof data.code !== "string" || typeof data.state !== "string" || new URL(url()).hash !== "#" + data.state ||
+        !/^[A-Za-z0-9_-]{43}$/.test(data.code)) return;
       setPending(true);
       void app.client.call("exchange", { code: data.code, state: data.state, invite: invite().trim() || null })
         .then(() => { setUrl(""); setInvite(""); app.say({ text: "Signed in" }); app.reload(); })
@@ -90,11 +91,11 @@ export function Account(props: { info: Connections; control: ControlAction }) {
     </Show>
     <Show when={!props.info.signed_in || app.session() === "sign_in_required" || url()}>
       <label>One-use enrollment code, if needed
-        <input type="password" autocomplete="off" value={invite()} maxlength={256} onInput={e => setInvite(e.currentTarget.value)} />
+        <input type="password" autocomplete="off" value={invite()} disabled={Boolean(url()) || pending()} maxlength={43} onInput={e => setInvite(e.currentTarget.value)} />
       </label>
       <Show when={url()} fallback={<button class="primary" disabled={pending()} onClick={() => void begin()}>Sign in to sync</button>}>
         <a href={url()} target="_blank" rel="noopener noreferrer" class="outline external">Continue at {new URL(url()).host}<Icon name={ExternalLink}/></a>
-        <small>Return to this tab when you finish. Only proceed if you recognize this provider.</small>
+        <small>Return to this tab when you finish. Check the service address before continuing.</small>
         <button onClick={() => { setUrl(""); setInvite(""); }}>Cancel</button>
       </Show>
     </Show>

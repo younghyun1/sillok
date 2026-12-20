@@ -100,7 +100,7 @@ private struct AccountPanel: View {
                 SecureField("Invitation or enrollment code", text: $token)
                 Toggle("Require hybrid TLS 1.3", isOn: $strict)
                 if !strict { Text("Compatibility mode can negotiate classical TLS 1.3.").font(.footnote) }
-                Text("The system browser handles your provider password, passkeys and MFA. Your vault password stays local.")
+                Text("Use a passkey or your account password and an authenticator code. Your vault password stays on this device.")
                     .font(.footnote)
                 Button("Sign in with browser") {
                     model.run {

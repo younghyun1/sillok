@@ -138,7 +138,7 @@ fn account<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
             .push(small("Publish each archive separately. Invitations and device access stay independent."));
     }
     if !c.signed_in || c.error.as_deref() == Some("sign_in") {
-        body=body.push(small("Use the password, passkey and second factor configured at your service. Your vault password stays on this device."))
+        body=body.push(small("Use a passkey or your account password and an authenticator code. Your vault password stays on this device."))
             .push(field("Service","https://sillok.example",&form.origin,|v|L(Origin(v))))
             .push(small("One-time code for a new account"))
             .push(input("Optional",&form.token,|v|L(Token(v))).secure(true))
