@@ -16,6 +16,7 @@ use sillok_core::client::{Pane, Ref};
 impl App {
     /// Clear structural predicates without broadening the archive scope.
     pub fn clear_filters(&mut self) {
+        self.query.only = None;
         self.query.category = None;
         self.query.view = None;
         self.query.parent = None;
@@ -74,6 +75,7 @@ impl App {
                 return Task::batch([self.fetch(), operation::focus("search")]);
             }
             Ui::Search(text) => {
+                self.park();
                 self.query.text = text;
                 self.query.after = None;
                 self.cursors.clear();
@@ -126,7 +128,7 @@ impl App {
         }
         self.panel = Panel::Main;
         self.bulk.clear();
-        self.page = None;
+        self.park();
         self.rail = 0;
         self.offset = 0.;
         Task::batch([

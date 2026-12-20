@@ -34,6 +34,7 @@ pub enum Message {
     Frame(Instant),
     Clock(u64),
     Focused,
+    Background,
     Search(u64),
     Draft(u64),
     Clear(u64),

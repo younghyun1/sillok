@@ -28,6 +28,7 @@ impl Vault {
             Err(error) => return Err(error),
         };
         let visible::Slice {
+            mut refresh_ms,
             items,
             timeline,
             next,
@@ -45,7 +46,18 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        if let Some(value) = &travel {
+            for at in [Some(value.request.next_ms), value.previous_ms]
+                .into_iter()
+                .flatten()
+            {
+                if at > now.as_millisecond() && refresh_ms.is_none_or(|v| at < v) {
+                    refresh_ms = Some(at);
+                }
+            }
+        }
         Ok(Page {
+            refresh_ms,
             travel,
             generation,
             items,

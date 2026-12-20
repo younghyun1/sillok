@@ -113,6 +113,7 @@ impl Vault {
             now,
             budget: 131072,
             preview: false,
+            refresh_ms: None,
         };
         for revision in revisions {
             let card = match cards.get(revision.index) {
@@ -158,6 +159,7 @@ impl Vault {
             Err(error) => return Err(error),
         };
         Ok(Report {
+            refresh_ms: visit.refresh_ms,
             generation,
             next,
             days,

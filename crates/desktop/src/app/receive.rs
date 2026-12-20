@@ -14,7 +14,7 @@ use sillok::{
 impl App {
     /// A result is accepted exactly once and only in its original session.
     pub fn receive(&mut self, job: Job, result: Result<Payload, Error>) -> Task<Message> {
-        if matches!(job,Job::Page(r)|Job::Report(r) if r!=self.revision) {
+        if matches!(job,Job::Stamp(r)|Job::Page(r)|Job::Report(r) if r!=self.revision) {
             return Task::none();
         }
         if matches!(job, Job::Network) {
@@ -72,6 +72,22 @@ impl App {
             (Job::Settings, Reply::Draft(value)) => self.apply_settings(value),
             (Job::RestoreDraft, Reply::Draft(value)) => self.restore_draft(value),
             (Job::Watch, Reply::Changed(_)) => self.call(Job::Metadata, Request::State),
+            (
+                Job::Stamp(_),
+                Reply::Stamp {
+                    profile,
+                    account,
+                    device,
+                    generation,
+                },
+            ) => {
+                if self.session.as_ref().is_none_or(|s| {
+                    s.profile != profile || s.account != account || s.device != device
+                }) {
+                    return self.locked();
+                }
+                self.reuse(generation)
+            }
             (Job::Page(_), Reply::Page(value)) => self.received_page(value),
             (Job::Report(_), Reply::Report(value)) => self.combine(value),
             (Job::InspectItem(key), Reply::Detail(detail)) => {
@@ -204,7 +220,7 @@ impl App {
                 self.closing = None;
                 self.lock_after_save = false;
             }
-            Job::Page(_) | Job::Report(_) => self.loading = false,
+            Job::Stamp(_) | Job::Page(_) | Job::Report(_) => self.loading = false,
             Job::Unlock => {
                 self.error = Some(error.to_string());
                 return self.run(Job::Inspect, Work::Inspect);

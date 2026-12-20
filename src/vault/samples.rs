@@ -32,9 +32,21 @@ pub(crate) struct Visit<'a> {
     pub account: Uuid,
     pub budget: usize,
     pub preview: bool,
+    pub refresh_ms: Option<i64>,
 }
 
 impl Visit<'_> {
+    /// A wall-clock boundary can change a summary without a single database write.
+    fn boundary(&mut self, at: Timestamp) {
+        if at > self.now {
+            let ms = at.as_millisecond();
+            self.refresh_ms = Some(match self.refresh_ms {
+                Some(prior) => prior.min(ms),
+                None => ms,
+            });
+        }
+    }
+
     /// Return whether the visible range was complete.
     pub fn run(
         &mut self,
@@ -81,6 +93,7 @@ impl Visit<'_> {
             }
             let at = occasion(key, revision, member, op.slot, Some(*op));
             let mut counts = Summary::default();
+            self.boundary(at.slot.when);
             counts.record(at.slot, Some(*op), self.now);
             emit(Sample {
                 at,
@@ -118,6 +131,7 @@ impl Visit<'_> {
                 if slot.when < from || slot.when >= until {
                     continue;
                 }
+                self.boundary(slot.when);
                 let at = occasion(key, revision, member, slot, op);
                 let mut counts = Summary::default();
                 let mut goal_open = false;
@@ -137,6 +151,7 @@ impl Visit<'_> {
                             Ok(value) => value,
                             Err(error) => return Err(error.into()),
                         };
+                        self.boundary(end);
                         counts.goal(total, target, end <= self.now);
                     }
                     goal_open =

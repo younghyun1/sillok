@@ -6,6 +6,7 @@ use sillok_core::client::{Card, Cursor, Pane, Query, Tick};
 
 #[derive(Default)]
 pub(super) struct Slice {
+    pub refresh_ms: Option<i64>,
     pub items: Vec<Card>,
     pub next: Option<Cursor>,
     pub timeline: Vec<Tick>,
@@ -58,11 +59,19 @@ pub(super) fn collect(
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let (mut ticks, overflow) =
-            match agenda::build(&mut batch, schedules, query.pane, span, now, vault.account) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
+        let agenda::Planned {
+            mut ticks,
+            overflow,
+            refresh_ms,
+        } = match agenda::build(&mut batch, schedules, query.pane, span, now, vault.account) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if let Some(ms) = refresh_ms
+            && result.refresh_ms.is_none_or(|v| ms < v)
+        {
+            result.refresh_ms = Some(ms);
+        }
         result.condensed |= overflow;
         let remaining = target - result.items.len();
         let mut count = 0;

@@ -25,6 +25,7 @@ use uuid::Uuid;
 )]
 pub enum Request {
     State,
+    Stamp,
     Diagnostics,
     Connections,
     Members(Uuid),
@@ -111,6 +112,12 @@ pub struct State {
 )]
 pub enum Reply {
     State(Box<State>),
+    Stamp {
+        profile: Uuid,
+        account: Uuid,
+        device: Uuid,
+        generation: i64,
+    },
     Connections(Box<super::network::Connections>),
     Network(super::network::Response),
     Members(Vec<super::network::Peer>),

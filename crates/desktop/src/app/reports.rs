@@ -1,6 +1,7 @@
 //! Additive report paging. No mixing snapshots or averaging precomputed percentages.
 
 use super::{
+    cache,
     events::{Message, Panel},
     jobs::Job,
     model::App,
@@ -42,6 +43,11 @@ impl App {
                     return self.fetch();
                 }
                 report.next = next;
+                if let Some(ms) = part.refresh_ms
+                    && report.refresh_ms.is_none_or(|v| ms < v)
+                {
+                    report.refresh_ms = Some(ms);
+                }
                 report.incomplete |= part.incomplete;
                 for (day, value) in report.days.iter_mut().zip(part.days) {
                     day.counts += value.counts;
@@ -68,6 +74,16 @@ impl App {
         if next.is_some() {
             return self.report_page(next);
         }
+        if self
+            .report
+            .as_ref()
+            .and_then(|r| r.refresh_ms)
+            .is_some_and(|ms| ms <= jiff::Timestamp::now().as_millisecond())
+        {
+            return self.fetch();
+        }
+        self.cache
+            .loaded(&self.query, cache::span(&self.query, self.days), self.now);
         self.loading = false;
         Task::none()
     }

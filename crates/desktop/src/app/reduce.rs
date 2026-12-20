@@ -34,6 +34,7 @@ impl App {
                 }
             }
             Message::Clock(epoch) if epoch == self.epoch => return self.update_clock(true),
+            Message::Background => self.cache.clear(),
             Message::Focused if self.session.is_some() => return self.update_clock(false),
             Message::Draft(revision) if revision == self.draft_revision => return self.flush(),
             Message::Search(revision) if revision == self.search_revision => return self.fetch(),
@@ -56,7 +57,10 @@ impl App {
         let today = self.today();
         let changed = self.zone != zone || today != zone.to_datetime(now).date();
         if !changed && !tick {
-            return Task::none();
+            return self.call(Job::Metadata, Request::State);
+        }
+        if changed {
+            self.cache.clear();
         }
         if let Some(name) = zone.iana_name() {
             self.query.zone = name.to_owned();

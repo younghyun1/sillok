@@ -1,6 +1,9 @@
 pub mod actions;
 pub mod backend;
 pub mod bootstrap;
+pub mod cache;
+#[cfg(test)]
+mod cache_tests;
 pub mod catalog;
 pub mod drafts;
 pub mod events;

@@ -36,12 +36,16 @@ impl App {
                 },
                 Err(_) => i64::MAX,
             };
-            if let Some(when) = self
-                .page
-                .as_ref()
-                .and_then(|page| page.timeline.iter().find(|t| t.when > self.now))
+            for deadline in [
+                self.page.as_ref().and_then(|p| p.refresh_ms),
+                self.report.as_ref().and_then(|r| r.refresh_ms),
+            ]
+            .into_iter()
+            .flatten()
             {
-                wake = wake.min(when.when.as_millisecond());
+                if deadline > self.now.as_millisecond() {
+                    wake = wake.min(deadline);
+                }
             }
             if wake != i64::MAX {
                 sources.push(Subscription::run_with((self.epoch, wake), timer));
@@ -65,6 +69,9 @@ fn timer(input: &(u64, i64)) -> impl Stream<Item = Message> + use<> {
 fn keypress(event: Event, status: Status, _id: window::Id) -> Option<Message> {
     if matches!(event, Event::Window(window::Event::Focused)) {
         return Some(Message::Focused);
+    }
+    if matches!(event, Event::Window(window::Event::Unfocused)) {
+        return Some(Message::Background);
     }
     if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = &event {
         return Some(Message::Shift(modifiers.shift()));

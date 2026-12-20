@@ -119,8 +119,11 @@ impl App {
             }
         };
         let key = editor.key;
-        if self.archive(key.archive).is_none() {
-            return self.fail("A saved draft belongs to an unavailable archive.");
+        if self
+            .archive(key.archive)
+            .is_none_or(|a| !a.role.allows(sillok_core::policy::Class::Edit))
+        {
+            return self.fail("The saved draft requires edit access to its archive.");
         }
         editor.dirty = true;
         let reload = editor.base.is_some();

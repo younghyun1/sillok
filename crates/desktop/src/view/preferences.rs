@@ -63,6 +63,7 @@ pub fn settings(app: &App) -> View<'_> {
             time::history(app, at)
         )));
     }
+    body = body.push(small(app.cache.summary()));
     for issue in &app.issues {
         body = body.push(small(issue.as_str()).color(app.ink().warning));
     }

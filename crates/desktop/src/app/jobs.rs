@@ -19,6 +19,7 @@ pub enum Job {
     Unlock,
     Watch,
     Metadata,
+    Stamp(u64),
     Page(u64),
     Report(u64),
     Settings,

@@ -17,15 +17,22 @@ use sillok_core::{
 };
 use uuid::Uuid;
 
+/// Pending clock changes include opportunities beyond a condensed timeline.
+pub(super) struct Planned {
+    pub ticks: Vec<Tick>,
+    pub overflow: bool,
+    pub refresh_ms: Option<i64>,
+}
+
 /// Keep the latest missed opportunity or nearest future opportunity in the row.
-pub(crate) fn build(
+pub(super) fn build(
     cards: &mut [Card],
     revisions: Vec<Revision>,
     pane: Pane,
     span: &Span,
     now: Timestamp,
     account: Uuid,
-) -> Result<(Vec<Tick>, bool), Error> {
+) -> Result<Planned, Error> {
     let mut timeline = Vec::new();
     let mut condensed = false;
     let mut visit = Visit {
@@ -33,6 +40,7 @@ pub(crate) fn build(
         now,
         account,
         budget: 65536,
+        refresh_ms: None,
         preview: pane == Pane::Upcoming,
     };
     for version in revisions {
@@ -85,7 +93,11 @@ pub(crate) fn build(
         };
         condensed |= !complete;
     }
-    Ok((timeline, condensed))
+    Ok(Planned {
+        ticks: timeline,
+        overflow: condensed,
+        refresh_ms: visit.refresh_ms,
+    })
 }
 
 /// Project legacy Work and new activity from the same day. Suppress the separate raw input for equal retries.

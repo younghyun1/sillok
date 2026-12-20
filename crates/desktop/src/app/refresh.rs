@@ -1,6 +1,7 @@
 //! Refresh visible data on demand, after a helper commit or at a relevant wall-clock boundary.
 
 use super::{
+    cache::{self, Content},
     events::{Message, Panel},
     jobs::{Job, later},
     model::App,
@@ -21,6 +22,25 @@ impl App {
             .is_some_and(|old| old.generation > state.generation)
         {
             return self.watch();
+        }
+        if let Some(old) = &self.session {
+            if (old.profile, old.account, old.device)
+                != (state.profile, state.account, state.device)
+            {
+                return self.locked();
+            }
+            if old.generation != state.generation {
+                self.cache.clear();
+            }
+            if old.archives.iter().any(|prior| {
+                !state.archives.iter().any(|a| {
+                    prior.scope.archive == a.scope.archive
+                        && prior.scope.stream == a.scope.stream
+                        && prior.role <= a.role
+                })
+            }) {
+                return self.restrict(state);
+            }
         }
         let first = self.session.is_none();
         self.session = Some(state);
@@ -58,6 +78,31 @@ impl App {
             self.share.choose(self.target());
         }
         Task::batch([task, self.watch(), self.connections()])
+    }
+
+    /// Access reductions invalidate async jobs, accessible labels, cached rows and pairing proofs together.
+    fn restrict(&mut self, state: Box<State>) -> Task<Message> {
+        let (mut fresh, inspect) = Self::new(std::sync::Arc::clone(&self.path));
+        drop(inspect);
+        fresh.size = self.size;
+        fresh.mode = self.mode;
+        fresh.startup = self.startup;
+        fresh.epoch = self.epoch + 1;
+        if self.editor.as_ref().is_some_and(|e| {
+            e.dirty
+                && state.archives.iter().any(|a| {
+                    a.scope.archive == e.key.archive
+                        && a.role.allows(sillok_core::policy::Class::Edit)
+                })
+        }) {
+            fresh.editor = self.editor.take();
+            fresh.unsaved = true;
+            fresh.draft_available = true;
+        }
+        *self = fresh;
+        let load = self.metadata(state);
+        self.error = Some("Archive access changed. Reloaded authorized lists.".into());
+        Task::batch([load, self.flush()])
     }
 
     /// A lock clears all rendered data and invalidates outstanding asynchronous completions.
@@ -118,6 +163,56 @@ impl App {
         self.revision += 1;
         self.loading = true;
         self.now = Timestamp::now();
+        let days = cache::span(&self.query, self.days);
+        if self.cache.leaving(&self.query, days) {
+            self.park();
+        }
+        if let Some(state) = &self.session
+            && self
+                .cache
+                .candidate(&self.query, days, state.generation, self.now)
+        {
+            return self.call(Job::Stamp(self.revision), Request::Stamp);
+        }
+        self.read_page()
+    }
+
+    /// Transfer the outgoing page without cloning rows, including during the search debounce.
+    pub(super) fn park(&mut self) {
+        if let Some(page) = self.page.take() {
+            self.cache.store(Content::Page(page));
+        }
+        if let Some(report) = self.report.take()
+            && report.next.is_none()
+        {
+            self.cache.store(Content::Report(report));
+        }
+    }
+
+    /// Revalidate on demand, including after the helper delivered a change concurrent with navigation.
+    pub(super) fn reuse(&mut self, generation: i64) -> Task<Message> {
+        if self
+            .session
+            .as_ref()
+            .is_none_or(|s| s.generation != generation)
+        {
+            self.cache.clear();
+            return self.call(Job::Metadata, Request::State);
+        }
+        self.now = Timestamp::now();
+        let days = cache::span(&self.query, self.days);
+        match self.cache.take(&self.query, days, generation, self.now) {
+            Some(Content::Page(value)) => self.received_page(value),
+            Some(Content::Report(value)) => {
+                self.report = None;
+                self.combine(value)
+            }
+            None => self.read_page(),
+        }
+    }
+
+    /// Load one bounded slice from the active local profile.
+    fn read_page(&mut self) -> Task<Message> {
         if self.query.pane == Pane::Insights {
             self.report = None;
             self.page = None;
@@ -144,6 +239,7 @@ impl App {
         }
         self.bulk
             .retain(|key| page.items.iter().any(|v| v.key == *key));
+        self.cache.loaded(&self.query, 0, self.now);
         self.page = Some(page);
         Task::none()
     }

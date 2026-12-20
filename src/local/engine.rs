@@ -41,6 +41,18 @@ impl Vault {
     /// Wait and Lock need an owning runtime so that references and watchers are drained in order.
     pub fn handle(&mut self, request: Request, now: Timestamp) -> Result<Reply, Error> {
         match request {
+            Request::Stamp => {
+                let generation = match self.generation() {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Stamp {
+                    profile: self.profile(),
+                    account: self.account(),
+                    device: self.device(),
+                    generation,
+                })
+            }
             Request::State => {
                 let state = match self.state() {
                     Ok(value) => value,

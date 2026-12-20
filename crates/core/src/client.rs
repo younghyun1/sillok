@@ -51,7 +51,7 @@ pub struct Cursor {
     pub key: Ref,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Query {
     pub pane: Pane,
     pub date: Date,
@@ -116,6 +116,8 @@ pub struct Card {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
+    /// Earliest wall-clock change, including rows outside the displayed timeline.
+    pub refresh_ms: Option<i64>,
     pub travel: Option<Travel>,
     pub generation: i64,
     pub items: Vec<Card>,
@@ -198,6 +200,8 @@ pub struct Day {
 /// Report slices are additive. Consumers discard a stale generation and start a new snapshot.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Report {
+    /// Earliest wall-clock change, including rows outside the displayed timeline.
+    pub refresh_ms: Option<i64>,
     pub generation: i64,
     pub next: Option<Cursor>,
     pub days: Vec<Day>,
