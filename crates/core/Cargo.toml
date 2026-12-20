@@ -1,0 +1,22 @@
+[package]
+name = "sillok-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Portable Sillok scheduling, task events and projections"
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+jiff-tzdb = "1.0.0"
+nutype.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }

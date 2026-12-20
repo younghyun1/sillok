@@ -1,6 +1,28 @@
+[workspace]
+members = ["crates/core"]
+default-members = ["."]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+version = "2.0.0-alpha.1"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/younghyun1/sillok"
+
+[workspace.dependencies]
+sillok-core = { path = "crates/core", version = "2.0.0-alpha.1" }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tzdb-bundle-always", "serde"] }
+nutype = { version = "0.8.1", default-features = false, features = ["std", "serde"] }
+serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std", "preserve_order"] }
+thiserror = "2.0.21"
+uuid = { version = "1.29.3", default-features = false, features = ["std", "serde"] }
+tracing = { version = "0.1.45", default-features = false, features = ["std", "release_max_level_info"] }
+tikv-jemallocator = { version = "0.8.0", default-features = false, features = ["background_threads", "unprefixed_malloc_on_supported_platforms"] }
+
 [package]
 name = "sillok"
-version = "1.2.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.97.1"
 description = "A structured chronicle of agent work: objectives, tasks, and derived days, safe for many concurrent agents."
@@ -28,9 +50,12 @@ debug = false
 incremental = false
 strip = true
 lto = true
-panic = "abort"
+panic = "unwind"
 
-[lints.clippy]
+[lints]
+workspace = true
+
+[workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
 # House style handles every Result/Option with an explicit match instead of `?`
@@ -42,20 +67,21 @@ manual_unwrap_or_default = "allow"
 manual_ok_err = "allow"
 
 [dependencies]
+sillok-core.workspace = true
 # bitcode and zstd only decode 0.9/0.10 data during import; 1.0 persists JSON.
 bitcode = { version = "0.6.9", default-features = false, features = ["std", "derive"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
 directories = "6.0.0"
 # Named zones must work on machines without a system zoneinfo directory.
-jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tz-system", "tzdb-bundle-always"] }
-nutype = { version = "0.8.1", default-features = false, features = ["std"] }
+jiff = { workspace = true, features = ["tz-system"] }
+nutype.workspace = true
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
-serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
-serde_json = { version = "1.0.157", default-features = false, features = ["std", "preserve_order"] }
-thiserror = "2.0.21"
-tracing = { version = "0.1.45", default-features = false, features = ["std", "release_max_level_info"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["std", "fmt", "json", "env-filter", "smallvec"] }
-uuid = { version = "1.29.3", default-features = false, features = ["std", "v7", "v5"] }
+uuid = { workspace = true, features = ["v7", "v5"] }
 zstd = { version = "0.14.5", default-features = false }
 
 [dev-dependencies]
