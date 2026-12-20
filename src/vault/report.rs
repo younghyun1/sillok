@@ -3,15 +3,11 @@
 use super::{profile::Vault, range, samples::Visit};
 use crate::error::SillokError as Error;
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
-use rusqlite::{Connection, params_from_iter};
 use sillok_core::{
     Error as Domain,
     analytics::Summary,
-    client::{Card, Day, Pane, Quantity, Query, Report},
-    schedule::{
-        calendar,
-        clock::{millis, resolve},
-    },
+    client::{Day, Pane, Quantity, Query, Report},
+    schedule::{calendar, clock::resolve},
 };
 
 /// Local midnights, including days that are shorter than 24 hours.
@@ -81,7 +77,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let (cards, next) = match self.cards(query, query.after, query.limit) {
+        let (cards, next) = match self.report_candidates(query) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -154,10 +150,10 @@ impl Vault {
                 }
             }
         }
-        incomplete |= match work(&self.conn, &cards, self.work, &span, &mut days) {
-            Ok(v) => v,
+        match self.activity_counts(query, &span, &mut days) {
+            Ok(_) => {}
             Err(error) => return Err(error),
-        };
+        }
         Ok(Report {
             refresh_ms: visit.refresh_ms,
             generation,
@@ -168,57 +164,4 @@ impl Vault {
             incomplete,
         })
     }
-}
-
-/// Activity is an event count. It never contributes to the adherence denominator or hours worked.
-fn work(
-    conn: &Connection,
-    cards: &[Card],
-    archive: uuid::Uuid,
-    span: &Span,
-    days: &mut [Day],
-) -> Result<bool, Error> {
-    if !cards.iter().any(|card| card.key.archive == archive) {
-        return Ok(false);
-    }
-    let (mut sql, mut args) = range::selected(cards);
-    sql.push_str(
-        "SELECT event_occurred_at_ms FROM selected JOIN event ON event_record_id=i WHERE a=?
-        AND event_occurred_at_ms>=? AND event_occurred_at_ms<? LIMIT 65537",
-    );
-    args.extend([
-        super::selection::id(archive),
-        millis(span.from).into(),
-        millis(span.until).into(),
-    ]);
-    let mut stmt = match conn.prepare_cached(&sql) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut rows = match stmt.query(params_from_iter(&args)) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    for _ in 0..=65536 {
-        let next = match rows.next() {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let row = match next {
-            Some(row) => row,
-            None => return Ok(false),
-        };
-        let ms = match row.get(0) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let time = match Timestamp::from_millisecond(ms) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if let Some(day) = days.get_mut(span.index(time)) {
-            day.work += 1;
-        }
-    }
-    Ok(true)
 }

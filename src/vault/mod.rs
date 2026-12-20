@@ -52,6 +52,7 @@ pub mod responsibility;
 pub mod samples;
 pub mod schema;
 pub mod selection;
+pub mod statistics;
 #[cfg(feature = "synthetic")]
 pub mod synthetic;
 pub mod travel;

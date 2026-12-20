@@ -83,6 +83,15 @@ impl Vault {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
+        self.load_cards(select, limit)
+    }
+
+    /// The renderer and reports use independent cursor orders but decode one projection.
+    pub(super) fn load_cards(
+        &self,
+        select: Selection,
+        limit: u16,
+    ) -> Result<(Vec<Card>, Option<Cursor>), Error> {
         let sql = format!("{COLUMNS}{}", select.sql);
         let mut stmt = match self.conn.prepare_cached(&sql) {
             Ok(value) => value,

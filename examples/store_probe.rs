@@ -1,6 +1,6 @@
 //! Store latency probe at 50k records.
 //!
-//! `cargo run --example store_probe [-- <dir>]` builds a store of 50k task
+//! `cargo run --example store_probe [-- <parent>]` creates a private temporary directory for 50k task
 //! events, then times one append, a day view, a filtered query, and a full
 //! doctor replay. Numbers from a dev build are only comparable to other dev
 //! builds.
@@ -34,16 +34,18 @@ fn main() {
 }
 
 fn run() -> Result<(), SillokError> {
-    let dir = match std::env::args().nth(1) {
+    let parent = match std::env::args_os().nth(1) {
         Some(value) => PathBuf::from(value),
-        None => std::env::temp_dir().join("sillok-store-probe"),
+        None => std::env::temp_dir(),
     };
-    if dir.exists()
-        && let Err(error) = std::fs::remove_dir_all(&dir)
+    let dir = match tempfile::Builder::new()
+        .prefix("sillok-store-probe-")
+        .tempdir_in(parent)
     {
-        return Err(error.into());
-    }
-    let path = dir.join("sillok.db");
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let path = dir.path().join("sillok.db");
     let mut store = match Store::open(&path, OpenMode::Create) {
         Ok(Some(value)) => value,
         Ok(None) => {
