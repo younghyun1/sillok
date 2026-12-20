@@ -11,4 +11,10 @@ mod tray;
 #[cfg(windows)]
 pub mod win_clock;
 #[cfg(windows)]
+pub(crate) mod win_privacy;
+#[cfg(windows)]
+pub(crate) mod win_pump;
+#[cfg(windows)]
 pub mod win_session;
+#[cfg(all(windows, test))]
+mod win_tests;

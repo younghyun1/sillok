@@ -71,7 +71,12 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    let (screens, pump) = match runtime.block_on(platform::win_privacy::observe(&inbox, &path)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    #[cfg(not(any(target_os = "linux", windows)))]
     let screens = crate::privacy::Screens::default();
     let replies = match ipc::start(server, inbox.clone()) {
         Ok(value) => value,
@@ -149,6 +154,8 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Err(error) => return Err(error),
     }
     drop(owner);
+    #[cfg(windows)]
+    drop(pump);
     if done.recv_timeout(Duration::from_secs(12)).is_err() {
         return Err(Error::operation(
             "lock_pending",

@@ -9,20 +9,10 @@ use std::sync::{
 };
 use windows::{
     Win32::{
-        Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM},
-        System::{
-            LibraryLoader::GetModuleHandleW,
-            RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification},
-        },
-        UI::{
-            Shell::{
-                NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
-                Shell_NotifyIconW,
-            },
-            WindowsAndMessaging::*,
-        },
+        Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+        UI::WindowsAndMessaging::*,
     },
-    core::{HSTRING, PCWSTR, w},
+    core::{HSTRING, w},
 };
 
 static OWNER: OnceLock<Inbox> = OnceLock::new();
@@ -30,7 +20,7 @@ static STORE: OnceLock<PathBuf> = OnceLock::new();
 static CONNECTION: std::sync::RwLock<Service> = std::sync::RwLock::new(Service::Local);
 static MUTED: AtomicBool = AtomicBool::new(false);
 static NEXT: AtomicI64 = AtomicI64::new(0);
-const TRAY: u32 = WM_APP + 71;
+pub(super) const TRAY: u32 = WM_APP + 71;
 
 /// Publish only scheduling metadata to the window thread.
 pub fn status(wake: Option<i64>, muted: bool, service: Service) {
@@ -46,12 +36,13 @@ pub fn status(wake: Option<i64>, muted: bool, service: Service) {
 }
 
 /// Register exactly one message pump per helper process.
-pub fn start(inbox: Inbox, path: PathBuf) {
+pub(super) fn start(inbox: Inbox, path: PathBuf) -> std::io::Result<super::win_pump::Pump> {
     if OWNER.set(inbox).is_err() || STORE.set(path).is_err() {
-        return;
+        return Err(std::io::Error::other("The session window already exists"));
     }
     let run = || {
-        if let Err(error) = listen() {
+        if let Err(error) = super::win_pump::listen() {
+            super::win_privacy::initial();
             tracing::warn!(
                 code = error.code().0,
                 "Session notification registration failed"
@@ -59,17 +50,17 @@ pub fn start(inbox: Inbox, path: PathBuf) {
             send(Event::Fault("Session lock signals unavailable."));
         }
     };
-    if std::thread::Builder::new()
+    match std::thread::Builder::new()
         .name("session-events".into())
         .spawn(run)
-        .is_err()
     {
-        send(Event::Fault("Cannot start the desktop session monitor."));
+        Ok(thread) => Ok(super::win_pump::Pump(thread)),
+        Err(error) => Err(error),
     }
 }
 
 /// A native callback never waits for the vault.
-fn send(message: Event) {
+pub(super) fn send(message: Event) {
     if let Some(channel) = OWNER.get()
         && channel.try_send(message).is_err()
     {
@@ -77,89 +68,17 @@ fn send(message: Event) {
     }
 }
 
-/// A hidden top-level window receives broadcasts which message-only windows miss.
-fn listen() -> windows::core::Result<()> {
-    // SAFETY: the class uses a static name and callback, and every pointer below is live for the synchronous Win32 call.
-    unsafe {
-        let module = match GetModuleHandleW(PCWSTR::null()) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let instance = HINSTANCE(module.0);
-        let name = w!("Sillok.Session");
-        let class = WNDCLASSW {
-            hInstance: instance,
-            lpszClassName: name,
-            lpfnWndProc: Some(procedure),
-            ..Default::default()
-        };
-        if RegisterClassW(&class) == 0 {
-            return Err(windows::core::Error::from_thread());
-        }
-        let window = match CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
-            name,
-            name,
-            WS_OVERLAPPED,
-            0,
-            0,
-            0,
-            0,
-            None,
-            None,
-            Some(instance),
-            None,
-        ) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        match WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        // A low integer resource name is interpreted by LoadIconW as an ID, not a string.
-        let resource = PCWSTR(std::ptr::without_provenance(1));
-        let icon = match LoadIconW(Some(instance), resource) {
-            Ok(icon) => icon,
-            Err(_) => match LoadIconW(None, IDI_APPLICATION) {
-                Ok(icon) => icon,
-                Err(error) => return Err(error),
-            },
-        };
-        let mut tray = NOTIFYICONDATAW {
-            cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
-            hWnd: window,
-            uID: 1,
-            uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
-            uCallbackMessage: TRAY,
-            hIcon: icon,
-            ..Default::default()
-        };
-        for (place, ch) in tray.szTip.iter_mut().zip("Sillok".encode_utf16()) {
-            *place = ch;
-        }
-        if !Shell_NotifyIconW(NIM_ADD, &tray).as_bool() {
-            send(Event::Fault("Notification area unavailable."));
-        }
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            DispatchMessageW(&msg);
-        }
-        if !Shell_NotifyIconW(NIM_DELETE, &tray).as_bool() {
-            tracing::debug!("Tray already removed");
-        }
-        DestroyWindow(window)
-    }
-}
-
 /// WM_WTSSESSION_CHANGE uses numeric reason codes, never pointers supplied by other applications.
-unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+pub(super) unsafe extern "system" fn procedure(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
     match msg {
-        WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_LOCK => {
-            send(Event::Screen(crate::privacy::Source::Session, true))
-        }
+        WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_LOCK => super::win_privacy::change(true),
         WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_UNLOCK => {
-            send(Event::Screen(crate::privacy::Source::Session, false))
+            super::win_privacy::change(false)
         }
         WM_TIMECHANGE | WM_POWERBROADCAST => send(Event::Reconcile),
         TRAY if matches!(l.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => {
