@@ -160,7 +160,22 @@ impl Vault {
                 };
                 Ok(Reply::Work(outcome))
             }
-            Request::Diagnostics
+            Request::Connections => {
+                let value = match self.connections() {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Connections(Box::new(value)))
+            }
+            Request::Members(id) => {
+                let value = match self.peers(id) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Members(value))
+            }
+            Request::Network(_)
+            | Request::Diagnostics
             | Request::TestAlert
             | Request::ForgetDevice
             | Request::ToggleMute

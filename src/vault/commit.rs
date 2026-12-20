@@ -107,17 +107,27 @@ impl Vault {
 
 /// Return false for a byte-equivalent already committed request.
 pub(crate) fn apply(conn: &Connection, event: &Event, session: Session) -> Result<bool, Error> {
-    if event.id.is_nil() || event.archive.is_nil() || event.author.is_nil() {
-        return Err(Domain::Invalid("event identity").into());
-    }
     let (_, role) = match archive::access(conn, event.archive, event.author) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    authorized(conn, event, session, role)
+}
+
+/// Historical replay is authorized by the verified signer and epoch, even after the signer leaves.
+pub(crate) fn authorized(
+    conn: &Connection,
+    event: &Event,
+    session: Session,
+    role: Role,
+) -> Result<bool, Error> {
+    if event.id.is_nil() || event.archive.is_nil() || event.author.is_nil() {
+        return Err(Domain::Invalid("event identity").into());
+    }
     if !role.allows(event.change.class()) {
         return Err(Domain::Denied.into());
     }
-    if event.author != session.account {
+    if !session.local || event.author != session.account {
         match archive::access(conn, event.archive, session.account) {
             Ok(_) => {}
             Err(error) => return Err(error),

@@ -135,6 +135,10 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        match schema::replica(&conn) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         let mode =
             match conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)) {
                 Ok(value) => value,

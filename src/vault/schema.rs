@@ -30,6 +30,10 @@ pub fn initialize(conn: &Connection, path: &Path, profile: Uuid) -> Result<(), E
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
+    match replica(conn) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match conn.execute("CREATE INDEX event_version_idx ON event(event_record_id,event_recorded_at_ms DESC,event_id DESC)",[]) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
@@ -148,6 +152,15 @@ pub fn verify(conn: &Connection, profile: Uuid) -> Result<(), Error> {
             "profile_mismatch",
             "incorrect profile key file",
         ));
+    }
+    Ok(())
+}
+
+/// Install only additive encrypted replication indexes when opening an earlier v4 development profile.
+pub(super) fn replica(conn: &Connection) -> Result<(), Error> {
+    match conn.execute_batch(include_str!("../../migrations/vault/0004/replica.sql")) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
     }
     Ok(())
 }

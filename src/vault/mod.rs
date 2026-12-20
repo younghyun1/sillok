@@ -28,6 +28,7 @@ pub mod patch;
 pub mod plans;
 pub mod profile;
 pub mod range;
+pub mod replica;
 pub mod report;
 pub mod samples;
 pub mod schema;

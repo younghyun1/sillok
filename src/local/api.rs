@@ -24,6 +24,9 @@ use uuid::Uuid;
 pub enum Request {
     State,
     Diagnostics,
+    Connections,
+    Members(Uuid),
+    Network(Box<super::network::Control>),
     ToggleMute,
     TestAlert,
     ForgetDevice,
@@ -101,6 +104,9 @@ pub struct State {
 )]
 pub enum Reply {
     State(Box<State>),
+    Connections(Box<super::network::Connections>),
+    Network(super::network::Response),
+    Members(Vec<super::network::Peer>),
     Diagnostics {
         wake: Option<i64>,
         muted: bool,
