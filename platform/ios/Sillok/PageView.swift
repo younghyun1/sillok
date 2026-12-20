@@ -124,9 +124,12 @@ struct PageView: View {
                     }
                 }
             }
-            if page.rows.isEmpty {
-                ContentUnavailableView("Nothing here yet", systemImage: "checkmark.circle",
-                    description: Text("Choose another day or archive, or add a task."))
+            if let hint = page.empty {
+                ContentUnavailableView {
+                    Label(hint.title, systemImage: "checkmark.circle")
+                } description: {
+                    Text(hint.detail)
+                }
             }
             ForEach(page.rows, id: \.identity) { row in
                 if let title = row.section {

@@ -38,8 +38,16 @@ pub struct Browse {
     pub cursor: Option<String>,
 }
 
+/// Copy for a finished day, a filtered search or another bounded scan.
+#[derive(uniffi::Record)]
+pub struct EmptyList {
+    pub title: String,
+    pub detail: String,
+}
+
 #[derive(uniffi::Record)]
 pub struct Agenda {
+    pub empty: Option<EmptyList>,
     pub compact: bool,
     pub refresh_ms: Option<i64>,
     pub travel: Option<crate::travel::TravelPrompt>,

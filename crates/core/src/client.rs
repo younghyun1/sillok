@@ -128,6 +128,9 @@ impl Card {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
+    /// Present only for empty task lists. Activity and reports have their own views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<Box<crate::empty::Message>>,
     /// A saved view can override this client's normal row density.
     #[serde(default)]
     pub compact: Option<bool>,

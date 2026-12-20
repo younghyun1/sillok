@@ -48,7 +48,7 @@ pub fn view(app: &App) -> View<'_> {
     if journal {
         body = body.push(super::journal::view(app, page));
     } else if page.items.is_empty() {
-        body = body.push(empty(app));
+        body = body.push(empty(app, page));
     } else {
         body = body.push(summary(app, page)).push(list(app, page));
     }
@@ -220,37 +220,25 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
 }
 
 /// No seeded data. Present real capture and filter recovery actions.
-fn empty(app: &App) -> View<'_> {
+fn empty<'a>(app: &'a App, page: &'a Page) -> View<'a> {
     let filtered = app.query.view.is_some()
         || app.query.category.is_some()
         || app.query.parent.is_some()
         || app.search.is_some();
-    let (title, detail) = if filtered {
-        ("No matches", "Try a different search or clear the filter.")
-    } else {
-        match app.query.pane {
-            Pane::History => (
-                "No activity yet",
-                "Recorded work and past changes will appear here.",
-            ),
-            Pane::Trash => ("Trash is empty", "Removed tasks can be restored here."),
-            Pane::Upcoming => (
-                "Nothing scheduled",
-                "Add a due date or a repeating chore to plan ahead.",
-            ),
-            Pane::Inbox => (
-                "Inbox is clear",
-                "Tasks without dates or schedules appear here.",
-            ),
-            _ => ("A clear day", "Add a task or set up a repeating reminder."),
-        }
+    let (title, detail, create) = match &page.empty {
+        Some(hint) => (
+            hint.title.as_str(),
+            hint.detail.as_str(),
+            hint.offer_creation,
+        ),
+        None => ("No items", "Choose another day or archive.", false),
     };
     let mut empty = column![logo(app, 72), heading(title, 21), small(detail)]
         .align_x(Center)
         .spacing(12);
     if filtered {
         empty = empty.push(labelled("Clear filter", Ui::Clear, Kind::Outline));
-    } else if app.query.pane != Pane::Trash {
+    } else if create {
         empty = empty.push(
             row![
                 action(

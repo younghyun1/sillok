@@ -118,11 +118,14 @@ test("completed tasks remain inspectable and keyboard undo restores the exact it
   await expect(close).toHaveCount(0);
   const summary = page.locator(".finished summary");
   await expect(summary).toContainText("Done today · 1");
+  const cleared = page.getByRole("heading", { name: "No open items" });
+  await expect(cleared).toBeVisible();
   await summary.click();
   await expect(page.locator(".finished button")).toContainText("Completed · " + marker);
   await page.keyboard.press("Control+z");
   await expect(close).toBeVisible();
   await expect(summary).toHaveCount(0);
+  await expect(cleared).toHaveCount(0);
   await close.click();
   await summary.click();
   await page.locator(".finished button").click();

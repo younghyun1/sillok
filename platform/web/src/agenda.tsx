@@ -132,8 +132,9 @@ export function Agenda() {
       <Show when={app.page()} fallback={<p class="muted">{app.busy() ? "Reading local tasks…" : "Unable to load this view."}</p>}>
         <Show when={groups().length} fallback={
           <div class="empty">
-            <Icon name={CircleCheckBig} size={32} /><h2>{app.page()?.next ? "No matches on this page" : "Nothing here yet"}</h2>
-            <Show when={!app.readonly && app.query().pane !== "trash"}>
+            <Icon name={CircleCheckBig} size={32} /><h2>{app.page()?.empty?.title ?? "No items"}</h2>
+            <p class="muted">{app.page()?.empty?.detail}</p>
+            <Show when={!app.readonly && app.page()?.empty?.offer_creation}>
               <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add a routine</button>
             </Show>
           </div>}>

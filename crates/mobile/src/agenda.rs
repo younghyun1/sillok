@@ -62,6 +62,10 @@ impl Mobile {
             Err(error) => return Err(error),
         };
         Ok(Agenda {
+            empty: page.empty.map(|hint| super::browse::EmptyList {
+                title: hint.title,
+                detail: hint.detail,
+            }),
             compact: page.compact == Some(true),
             refresh_ms: page.refresh_ms,
             travel,

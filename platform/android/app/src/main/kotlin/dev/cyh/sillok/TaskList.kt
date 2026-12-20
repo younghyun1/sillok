@@ -40,10 +40,12 @@ fun TaskList(screen: Screen, page: Agenda) {
                 }
             }
         }
-        if (page.rows.isEmpty()) item {
-            Panel {
-                Heading(if (screen.query.search.isEmpty()) "Nothing here yet" else "No matches")
-                Caption("Choose another day or archive, or add a task.")
+        page.empty?.let { hint ->
+            item(key = "empty") {
+                Panel {
+                    Heading(hint.title)
+                    Caption(hint.detail)
+                }
             }
         }
         items(page.rows, key = { it.identity.archive + it.identity.item }) { row ->

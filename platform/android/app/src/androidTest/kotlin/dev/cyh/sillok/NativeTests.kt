@@ -113,6 +113,13 @@ class NativeTests {
         phone.save(review.proposal)
         assertTrue(phone.history(row.identity, null).size >= 3)
         assertTrue(phone.drafts().isEmpty())
+        val current = phone.agenda(query).rows.single()
+        val closed = phone.patch(listOf(current.identity), EditBatch.COMPLETE, "")
+        val done = phone.agenda(query)
+        assertEquals("No open items", done.empty?.title)
+        assertTrue(done.timeline.any { it.finished != null })
+        phone.patch(closed, EditBatch.REOPEN, "")
+        assertNull(phone.agenda(query).empty)
         phone.seal()
     }
 

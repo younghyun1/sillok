@@ -60,7 +60,16 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let empty = (items.is_empty() && !matches!(query.pane, Pane::Journal | Pane::Insights))
+            .then(|| {
+                Box::new(sillok_core::empty::Message::for_page(
+                    query,
+                    next.is_some(),
+                    timeline.iter().any(|tick| tick.finished.is_some()),
+                ))
+            });
         Ok(Page {
+            empty,
             compact,
             refresh_ms,
             travel,

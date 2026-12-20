@@ -54,6 +54,11 @@ impl Content {
                 cost.pages = 1;
                 cost.rows = page.items.len();
                 cost.bytes += allocation(&page.items) + allocation(&page.timeline);
+                if let Some(hint) = &page.empty {
+                    cost.bytes += size_of::<sillok_core::empty::Message>()
+                        + hint.title.capacity()
+                        + hint.detail.capacity();
+                }
                 for row in &page.items {
                     cost.bytes += row.title.capacity() + row.icon.capacity();
                     if let Some(title) = &row.section {

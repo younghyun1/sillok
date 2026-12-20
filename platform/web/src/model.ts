@@ -47,6 +47,7 @@ export type Activity = { operation: string; author: string; version: string; con
 export type Tick = { activity?: Activity; can_undo: boolean; finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
+  empty?: { title: string; detail: string; offer_creation: boolean };
   compact: boolean | null;
   refresh_ms: number | null;
   travel: { request: Relocate; title: string; previous: string; previous_ms: number | null } | null;
