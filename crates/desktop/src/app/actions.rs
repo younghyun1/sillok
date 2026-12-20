@@ -6,7 +6,7 @@ use super::{
     model::App,
 };
 use iced::Task;
-use jiff::{SignedDuration, Timestamp};
+
 use sillok::local::api::Request;
 use sillok_core::{
     action::Outcome,
@@ -112,14 +112,8 @@ impl App {
                 (Outcome::Done { amount }, "Recorded")
             }
             Action::Skip => (Outcome::Skip, "Skipped once"),
-            Action::Snooze(minutes) => {
-                let start = Timestamp::now().max(slot.slot.when);
-                let until = match start.checked_add(SignedDuration::from_mins(i64::from(minutes))) {
-                    Ok(v) => v,
-                    Err(_) => return self.fail("Choose a shorter snooze."),
-                };
-                (Outcome::Snooze { until }, "Snoozed")
-            }
+            Action::Snooze => return self.preview_delay(slot),
+            Action::Until(until) => (Outcome::Snooze { until }, "Snoozed"),
             Action::Undo => (Outcome::Undo, "Undone"),
         };
         let id = Uuid::now_v7();

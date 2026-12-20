@@ -31,6 +31,7 @@ fun Root(screen: Screen, openBrowser: (String) -> Unit) {
             screen.settings -> Settings(screen, library, openBrowser)
             else -> Home(screen, library)
         }
+        screen.delayChoice?.let { Snooze(screen, it) }
         screen.issue?.let { issue ->
             AlertDialog(onDismissRequest = { screen.issue = null },
                 title = { Text("Sillok") }, text = { Text(issue) },

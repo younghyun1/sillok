@@ -1,11 +1,15 @@
 //! The public API used by desktop, CLI and the notification helper.
 
+#[path = "routines/delivery.rs"]
+mod delivery;
 #[path = "routines/mobile.rs"]
 mod mobile;
 #[path = "routines/paging.rs"]
 mod paging;
 #[path = "routines/reports.rs"]
 mod reports;
+#[path = "routines/snooze.rs"]
+mod snooze;
 
 use jiff::{SignedDuration, Timestamp};
 use sillok::{
@@ -209,96 +213,5 @@ fn forged_time(slot: &mut Occasion) -> Result<(), jiff::Error> {
         Err(error) => return Err(error),
     };
     slot.slot.when = time;
-    Ok(())
-}
-#[test]
-fn only_the_latest_due_alert_is_claimed_and_a_click_cannot_repeat() -> Result<(), Error> {
-    use sillok::vault::delivery::Click;
-    let tmp = match tempfile::tempdir() {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let now = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let path = tmp.path().join("clock.db");
-    let (mut vault, key, slot) = match setup(&path, now) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let next = match vault.wake_at() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    assert_eq!(next, Some(slot.slot.when.as_millisecond()));
-    let first = match vault.claim(now) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    assert!(first.is_none());
-    drop(vault);
-    let mut vault = match Vault::unlock(&path, PASSWORD) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let noon = match "2026-03-04T12:00:00Z".parse::<Timestamp>() {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let value = match vault.claim(noon) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let alarm = match value {
-        Some(v) => v,
-        None => return Err(Error::operation("missing", "expected coalesced alert")),
-    };
-    assert_eq!(alarm.fire, noon.as_millisecond());
-    match vault.submitted(alarm.handle, Some("first"), noon) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    let repeat = match vault.claim(noon) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    assert!(repeat.is_none());
-    match vault.click(alarm.handle, Click::Snooze, noon) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    assert!(vault.click(alarm.handle, Click::Skip, noon).is_err());
-    let later = match noon.checked_add(SignedDuration::from_mins(10)) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let value = match vault.claim(later) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let again = match value {
-        Some(v) => v,
-        None => return Err(Error::operation("missing", "expected snoozed alert")),
-    };
-    match vault.submitted(again.handle, Some("second"), later) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    match vault.mute(key, true, later) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    assert!(vault.click(again.handle, Click::Done, later).is_err());
-    let cancellations = match vault.cancellations() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    assert!(cancellations.iter().any(|c| c.handle == again.handle));
-    let none = match vault.wake_at() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    assert_eq!(none, None);
     Ok(())
 }

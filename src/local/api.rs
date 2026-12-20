@@ -58,6 +58,7 @@ pub enum Request {
         archive: Uuid,
         mutations: Vec<Mutation>,
     },
+    Snooze(Box<Occasion>),
     Act {
         id: Uuid,
         occasion: Box<Occasion>,
@@ -132,6 +133,7 @@ pub enum Reply {
     Page(Page),
     Report(Report),
     Detail(Box<Detail>),
+    Snooze(crate::vault::snooze::Bounds),
     History(Vec<(i64, Entry)>),
     Archive(Uuid),
     Draft(Option<Draft>),

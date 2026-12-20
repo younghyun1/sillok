@@ -34,6 +34,7 @@ function createWorkspace(props: SessionProps) {
   const [state, setState] = createSignal(props.initial);
   const [query, setQuery] = createSignal(initial());
   const [page, setPage] = createSignal<Page>();
+  const [snooze, setSnooze] = createSignal<Occasion>();
   const [busy, setBusy] = createSignal(false);
   const [toast, setToast] = createSignal<Toast>();
   const [session, setSession] = createSignal(demo ? "example" : props.readonly ? "read_only" : "local");
@@ -245,7 +246,7 @@ function createWorkspace(props: SessionProps) {
 
   return { client, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
     query, filter, turn, trail, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
-    act, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
+    act, snooze, setSnooze, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
 
 export function Workspace(props: SessionProps) {

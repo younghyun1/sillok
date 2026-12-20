@@ -107,7 +107,7 @@ extension Model {
             let id = try await core.record(token: slot.token, change: action, amount: amount, undo: nil)
             guard open else { return }
             if action == .undo { feedback = Feedback(title: "Undone"); return }
-            let title = action == .snooze ? "Snoozed for 10 minutes" : action == .skip ? "Skipped once" : "Recorded"
+            let title = action == .snooze ? "Snoozed" : action == .skip ? "Skipped once" : "Recorded"
             feedback = Feedback(title: title) { [weak self] in
                 guard let self else { return }
                 self.run { _ = try await self.core.record(token: slot.token, change: .undo, amount: amount, undo: id) }

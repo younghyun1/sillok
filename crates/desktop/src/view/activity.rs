@@ -79,8 +79,8 @@ pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
                                 Kind::Primary
                             ),
                             labelled(
-                                "Snooze 10m",
-                                Ui::Slot(Box::new(slot), Action::Snooze(10)),
+                                "Snooze…",
+                                Ui::Slot(Box::new(slot), Action::Snooze),
                                 Kind::Outline
                             ),
                             labelled("Skip", Ui::Slot(Box::new(slot), Action::Skip), Kind::Muted)

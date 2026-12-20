@@ -14,5 +14,6 @@ pub mod rows;
 pub mod rules;
 pub mod share;
 pub mod shell;
+pub mod snooze;
 pub mod timeline;
 pub mod tools;

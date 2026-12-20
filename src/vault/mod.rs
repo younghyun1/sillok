@@ -57,6 +57,7 @@ pub mod schema;
 mod search;
 pub mod security;
 pub mod selection;
+pub mod snooze;
 pub mod statistics;
 #[cfg(feature = "synthetic")]
 pub mod synthetic;

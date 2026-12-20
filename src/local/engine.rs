@@ -113,6 +113,13 @@ impl Vault {
                 };
                 Ok(Reply::Changed(value))
             }
+            Request::Snooze(at) => {
+                let bounds = match self.snooze_bounds(&at, now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Snooze(bounds))
+            }
             Request::Act {
                 id,
                 occasion,

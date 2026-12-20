@@ -29,6 +29,7 @@ pub enum Job {
     Reconcile(Ref),
     Diagnostics,
     Security,
+    Snooze(uuid::Uuid),
     Write(Box<Write>),
     Persist(u64),
     Preferences,

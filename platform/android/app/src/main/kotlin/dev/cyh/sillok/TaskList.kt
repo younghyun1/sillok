@@ -106,7 +106,7 @@ private fun TaskLine(screen: Screen, row: TaskRow, modifier: Modifier) {
                     }
                     if (slot?.available == true && !row.trashed) {
                         action("Done") { screen.check(slot, CheckIn.DONE, row.amount) }
-                        action("Snooze 10 min") { screen.check(slot, CheckIn.SNOOZE, row.amount) }
+                        action("Snooze…") { screen.chooseSnooze(slot) }
                         action("Skip once") { screen.check(slot, CheckIn.SKIP, row.amount) }
                     }
                     if (row.alert && !row.trashed) action(if (row.muted) "Unmute on device" else "Mute on device") {

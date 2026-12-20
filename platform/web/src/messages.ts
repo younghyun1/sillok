@@ -21,6 +21,7 @@ export interface Local {
   archive: [{ name: string; shared: boolean }, string];
   patch: [{ archive: string; targets: Target[]; action: Patch }, number];
   click: [{ handle: string; click: "done" | "skip" | "snooze" | "dismiss" }, number];
+  snooze: [Occasion, { after: string; through: string; constrained: boolean }];
   act: [{ id: string; occasion: Occasion; outcome: Outcome; supersedes: string | null }, number];
   save: [{ archive: string; mutations: { id: string; change: Change }[] }, number];
   travel: [{ request: Relocate; apply: boolean }, number];

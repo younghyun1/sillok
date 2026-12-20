@@ -51,7 +51,8 @@ pub enum Message {
 pub enum Action {
     Done,
     Skip,
-    Snooze(u16),
+    Snooze,
+    Until(jiff::Timestamp),
     Undo,
 }
 
@@ -65,6 +66,7 @@ pub enum Panel {
     Editor,
     Settings,
     Organize,
+    Snooze,
     ConfirmDelete,
     ConfirmLock,
     Bulk,
@@ -121,6 +123,8 @@ pub enum Ui {
     Choose(Ref),
     Toggle(Ref),
     Slot(Box<sillok_core::client::Occasion>, Action),
+    DelayText(String),
+    DelayUntil(Option<u16>),
     New(Creation),
     Kind(Creation),
     Field(Field, String),

@@ -50,7 +50,7 @@ fun Timeline(screen: Screen, page: Agenda) {
                     Row {
                         if (slot.available) {
                             TextButton(onClick = { screen.check(slot, CheckIn.DONE, amount) }) { Text("Done") }
-                            TextButton(onClick = { screen.check(slot, CheckIn.SNOOZE, amount) }) { Text("Snooze") }
+                            TextButton(onClick = { screen.chooseSnooze(slot) }) { Text("Snooze") }
                             TextButton(onClick = { screen.check(slot, CheckIn.SKIP, amount) }) { Text("Skip") }
                         }
                         if (slot.recorded) TextButton(onClick = {

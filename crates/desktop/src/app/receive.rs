@@ -129,6 +129,10 @@ impl App {
                 self.panel = Panel::Editor;
                 self.fail("This item changed elsewhere. Review the two versions.")
             }
+            (Job::Snooze(id), Reply::Snooze(bounds)) => {
+                self.have_delay(id, bounds);
+                Task::none()
+            }
             (Job::Security, Reply::Security(layers)) => {
                 if self.panel == Panel::Settings {
                     self.security = layers.iter().map(|layer| layer.line()).collect();
@@ -219,6 +223,12 @@ impl App {
                 }
                 self.error = Some("This row changed. Review its current value.".into());
                 return self.fetch();
+            }
+            Job::Snooze(id)
+                if self.delay.as_ref().is_some_and(|d| d.id == id)
+                    && self.panel == Panel::Snooze =>
+            {
+                self.return_from_delay()
             }
             Job::Persist(_) => return self.persistence_error(error.to_string()),
             Job::Preferences => {

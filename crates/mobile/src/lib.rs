@@ -14,6 +14,7 @@ pub mod notification;
 pub mod report;
 pub mod search;
 pub mod sharing;
+pub mod snooze;
 #[cfg(test)]
 mod tests;
 pub mod travel;

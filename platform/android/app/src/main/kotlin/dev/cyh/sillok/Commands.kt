@@ -35,7 +35,7 @@ fun Screen.check(slot: Occurrence, action: CheckIn, amount: UInt) {
         val label = when (action) {
             CheckIn.DONE -> "Recorded"
             CheckIn.SKIP -> "Skipped once"
-            CheckIn.SNOOZE -> "Snoozed for 10 minutes"
+            CheckIn.SNOOZE -> "Snoozed"
             CheckIn.UNDO -> "Undone"
         }
         notice = if (action == CheckIn.UNDO) Notice(label) else Notice(label) {

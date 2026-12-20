@@ -194,6 +194,7 @@ impl App {
                     self.panel = Panel::Main;
                 }
             }
+            Panel::Snooze => self.return_from_delay(),
             Panel::ConfirmDelete => self.panel = Panel::Editor,
             Panel::Main if self.search.is_some() => return self.navigate(Ui::Clear),
             Panel::Main => self.bulk.clear(),

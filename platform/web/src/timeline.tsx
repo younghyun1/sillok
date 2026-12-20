@@ -58,6 +58,7 @@ export function Timeline(props: { close: () => void }) {
             <Show when={!app.readonly && slot.eligible && !slot.slot.skipped && !slot.slot.paused}>
               <Show when={slot.outcome?.type === "done" || slot.outcome?.type === "skip"} fallback={<>
                 <button onClick={() => void app.act(slot, { type: "done", amount: amount(tick) })}><Icon name={Check} size={14} />Done</button>
+                <button onClick={() => app.setSnooze(slot)}>Snooze…</button>
                 <button onClick={() => void app.act(slot, { type: "skip" })}><Icon name={Forward} size={14} />Skip</button>
               </>}>
                 <Show when={slot.actor === app.state().account}>

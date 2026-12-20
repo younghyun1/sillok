@@ -5,6 +5,7 @@ import type { Card, Pane } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { Icon } from "./ui.tsx";
 import { Timeline } from "./timeline.tsx";
+import { Snooze } from "./snooze.tsx";
 import { Bulk } from "./bulk.tsx";
 
 const titles: Record<Pane, string> = {
@@ -174,6 +175,7 @@ export function Agenda() {
       </div>
     </section>
     <Timeline close={() => setTimeline(false)} />
+    <Show when={app.snooze()} keyed>{at => <Snooze at={at} close={() => app.setSnooze(undefined)} />}</Show>
   </div>;
 }
 
@@ -234,8 +236,8 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
       </span>
     </button>
     <Show when={canAct() && !props.selecting && row().next}>{slot =>
-      <button title="Snooze 10 minutes" aria-label={"Snooze " + row().title + " 10 minutes"} class="square snooze"
-        onClick={() => void app.act(slot(), { type: "snooze", until: new Date(Math.max(Date.now(), Date.parse(slot().slot.when)) + 600_000).toISOString() })}>
+      <button title="Snooze…" aria-label={"Snooze " + row().title} class="square snooze"
+        onClick={() => app.setSnooze(slot())}>
         <Icon name={CalendarClock} size={16} />
       </button>
     }</Show>

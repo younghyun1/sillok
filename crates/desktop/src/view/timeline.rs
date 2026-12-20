@@ -158,8 +158,8 @@ fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
                     glyph(icon::check(), "Done", Ui::Slot(Box::new(v), Action::Done)),
                     glyph(
                         icon::timer(),
-                        "Snooze 10 minutes",
-                        Ui::Slot(Box::new(v), Action::Snooze(10))
+                        "Snooze…",
+                        Ui::Slot(Box::new(v), Action::Snooze)
                     ),
                     labelled("Skip", Ui::Slot(Box::new(v), Action::Skip), Kind::Muted)
                 ]

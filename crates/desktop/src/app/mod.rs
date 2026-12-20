@@ -25,5 +25,6 @@ pub mod refresh;
 pub mod reports;
 pub mod search;
 pub mod sharing;
+pub mod snooze;
 #[cfg(test)]
 mod tests;

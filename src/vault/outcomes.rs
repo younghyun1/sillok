@@ -116,6 +116,21 @@ pub(crate) fn apply(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    // A stale button must never undo a terminal result. Concurrent remote commits still converge
+    // via replay, and quantity goals deliberately accept more than one contribution.
+    if session.local && entry.supersedes.is_none() && !entries.is_empty() {
+        let current = match action::replay(&entries, session.account) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if current.winner.is_some_and(|winner| match winner.outcome {
+            Outcome::Skip => true,
+            Outcome::Done { .. } => !matches!(plan.rule.cadence, Cadence::Goal { .. }),
+            _ => false,
+        }) {
+            return Err(Domain::Conflict.into());
+        }
+    }
     let previous = entry
         .supersedes
         .and_then(|target| entries.iter().find(|a| a.id == target));
@@ -124,7 +139,17 @@ pub(crate) fn apply(
         Err(error) => return Err(error.into()),
     }
     if let Outcome::Snooze { until } = entry.outcome {
-        if entry.at.duration_until(until).as_hours() > 168 {
+        if session.local {
+            let bounds =
+                match super::snooze::bounds(conn, &plan.rule, item, entry.slot.when, entry.at) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+            if !bounds.accepts(until) {
+                return Err(Domain::Conflict.into());
+            }
+        }
+        if entry.at.duration_until(until) > jiff::SignedDuration::from_hours(168) {
             return Err(Domain::Invalid("snooze exceeds one week").into());
         }
     }

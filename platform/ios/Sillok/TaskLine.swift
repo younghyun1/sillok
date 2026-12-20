@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TaskLine: View {
     let model: Model
+    @State private var snooze: SnoozeTarget?
     let row: TaskRow
     @State private var confirm = false
 
@@ -37,6 +38,7 @@ struct TaskLine: View {
             }.accessibilityLabel("Actions for \(row.title)")
         }
         .buttonStyle(.borderless)
+        .sheet(item: $snooze) { SnoozePicker(model: model, slot: $0.slot) }
         .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
         .overlay(alignment: .leading) {
             if let color = row.accent {
@@ -70,7 +72,7 @@ struct TaskLine: View {
     @ViewBuilder private var options: some View {
         if let slot = row.slot, slot.available, !row.trashed {
             Button("Done") { model.check(slot, .done, amount: row.amount) }
-            Button("Snooze 10 minutes") { model.check(slot, .snooze, amount: row.amount) }
+            Button("Snooze…") { snooze = SnoozeTarget(slot: slot) }
             Button("Skip once") { model.check(slot, .skip, amount: row.amount) }
         }
         if row.alert && !row.trashed {

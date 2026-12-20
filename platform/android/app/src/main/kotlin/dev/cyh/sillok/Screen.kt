@@ -57,6 +57,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
     var timeline by mutableStateOf(false)
     var favorite by mutableStateOf("")
     var selected by mutableStateOf(emptyList<ItemRef>())
+    var delayChoice by mutableStateOf<SnoozeChoice?>(null)
     var notice by mutableStateOf<Notice?>(null)
     var issue by mutableStateOf<String?>(null)
     var saving by mutableStateOf(false)
@@ -160,6 +161,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
                 if (query.archive.isNotEmpty() && current.archives.none { it.archive == query.archive }) {
                     query = initial()
                     editor = null
+                    delayChoice = null
                 }
                 load()
                 reconcile()
@@ -221,6 +223,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
         stats = null
         query = initial()
         editor = null
+        delayChoice = null
         activity = null
         timeline = false
         settings = false

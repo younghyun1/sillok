@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Timeline: View {
     let model: Model
+    @State private var snooze: SnoozeTarget?
     var body: some View {
         List {
             if let page = model.page {
@@ -19,7 +20,7 @@ struct Timeline: View {
                             Menu {
                                 if slot.available {
                                     Button("Done") { model.check(slot, .done, amount: amount) }
-                                    Button("Snooze") { model.check(slot, .snooze, amount: amount) }
+                                    Button("Snooze…") { snooze = SnoozeTarget(slot: slot) }
                                     Button("Skip") { model.check(slot, .skip, amount: amount) }
                                 }
                                 if slot.recorded { Button("Undo") { model.check(slot, .undo, amount: amount) } }
@@ -32,6 +33,7 @@ struct Timeline: View {
             }
         }
         .listStyle(.insetGrouped)
+        .sheet(item: $snooze) { SnoozePicker(model: model, slot: $0.slot) }
         .simultaneousGesture(DragGesture(minimumDistance: 50).onEnded { value in
             let delta = value.translation
             if abs(delta.width) > 2 * abs(delta.height) { model.shift(delta.width < 0 ? 1 : -1) }

@@ -4,11 +4,10 @@ use crate::{
     gate::Mobile,
     library::ItemRef,
 };
-use jiff::{SignedDuration, Timestamp};
 use sillok::local::api::Request;
 use sillok_core::{
     action::Outcome,
-    client::{Occasion, Patch, Target},
+    client::{Patch, Target},
     task::Status,
 };
 use uuid::Uuid;
@@ -43,12 +42,9 @@ impl Mobile {
         amount: u32,
         undo: Option<String>,
     ) -> Result<String> {
-        if token.len() > 4096 {
-            return Err(Fault::Failed);
-        }
-        let slot: Occasion = match serde_json::from_str(&token) {
+        let slot = match super::snooze::parse(&token) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         if !matches!(change, CheckIn::Undo) && !slot.open() {
             return Err(Fault::Conflict);
@@ -57,12 +53,13 @@ impl Mobile {
             CheckIn::Done => (Outcome::Done { amount }, None),
             CheckIn::Skip => (Outcome::Skip, None),
             CheckIn::Snooze => {
-                let until = match Timestamp::now()
-                    .max(slot.slot.when)
-                    .checked_add(SignedDuration::from_mins(10))
-                {
+                let bounds = match self.bounds(slot).await {
                     Ok(value) => value,
-                    Err(_) => return Err(Fault::Failed),
+                    Err(error) => return Err(error),
+                };
+                let until = match bounds.preset(10) {
+                    Ok(value) => value,
+                    Err(_) => return Err(Fault::Conflict),
                 };
                 (Outcome::Snooze { until }, None)
             }

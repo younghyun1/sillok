@@ -93,7 +93,15 @@ impl Vault {
                         }
                         None => None,
                     };
-                    let until = match action::snooze(now, 10, next) {
+                    let bounds = match super::snooze::bounds(&tx, &plan.rule, key, slot.when, now) {
+                        Ok(value) => value,
+                        Err(error) => return Err(error),
+                    };
+                    let limit = match next {
+                        Some(next) => next.min(bounds.through),
+                        None => bounds.through,
+                    };
+                    let until = match action::snooze(now, 10, Some(limit)) {
                         Ok(value) => value,
                         Err(error) => return Err(error.into()),
                     };

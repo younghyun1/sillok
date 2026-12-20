@@ -190,6 +190,12 @@ impl App {
             Ui::SelectRange(key) => self.select(key, true),
             Ui::Choose(key) => return self.choose_parent(key.archive, key.item),
             Ui::Toggle(key) => return self.toggle(key, Action::Done),
+            Ui::DelayText(text) => {
+                if let Some(d) = &mut self.delay {
+                    d.custom = text;
+                }
+            }
+            Ui::DelayUntil(minutes) => return self.delay_until(minutes),
             Ui::Slot(slot, action) => return self.slot(*slot, action),
 
             Ui::New(kind) => return self.create(kind),
