@@ -19,7 +19,7 @@ use uuid::Uuid;
 pub(crate) use deadlines::refresh;
 
 /// Normalize frequency for indexed views. A one-off alarm remains a task.
-fn label(cadence: &Cadence) -> &'static str {
+pub(super) fn label(cadence: &Cadence) -> &'static str {
     match cadence {
         Cadence::Once => "once",
         Cadence::After { .. } => "after",

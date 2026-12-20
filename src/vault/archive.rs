@@ -46,11 +46,10 @@ pub fn create(
         Err(error) => return Err(error.into()),
     };
     let identity = device.identity();
-    let checkpoint = match serde_json::to_vec(&("sillok-v2-genesis", scope, account, &identity)) {
+    let hash = match super::root_key::checkpoint(scope, account, &identity) {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
-    let hash = blake3::hash(&checkpoint);
     match conn.execute("INSERT INTO archive(archive_id,archive_name,archive_kind,archive_stream_id,archive_epoch,archive_checkpoint) VALUES(?1,?2,?3,?4,1,?5)",params![id,name,kind,scope.stream,hash.as_bytes()]) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),

@@ -144,6 +144,10 @@ impl Vault {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }
+            match crate::vault::root_key::bind_unpublished(&tx, session.account, &self.device) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
             match tx.execute(
                 "UPDATE profile SET profile_account_id=?1",
                 [session.account],

@@ -104,7 +104,7 @@ pub(super) fn review(conn: &mut Connection) -> Result<(), Error> {
 }
 
 /// One namespace for each independently editable property of an item.
-fn link(change: &Change) -> Option<(&'static str, Uuid, Option<Uuid>, bool)> {
+pub(super) fn link(change: &Change) -> Option<(&'static str, Uuid, Option<Uuid>, bool)> {
     match change {
         Change::Save { item, base } => Some(("item", item.id, *base, true)),
         Change::Trash { item, base, .. } => Some(("item", *item, Some(*base), false)),

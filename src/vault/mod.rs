@@ -5,6 +5,8 @@ pub mod agenda;
 pub mod archive;
 #[cfg(not(target_arch = "wasm32"))]
 mod attestation;
+mod audit_members;
+mod audit_outcomes;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod branch_tests;
 mod briefing;
@@ -37,6 +39,9 @@ pub mod horizon;
 pub mod import;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod inspection;
+mod integrity;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod integrity_tests;
 pub mod items;
 pub mod ledger;
 mod lineage;
@@ -67,11 +72,13 @@ pub mod review;
 mod review_tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod rollback;
+mod root_key;
 pub mod samples;
 pub mod schema;
 mod search;
 pub mod security;
 pub mod selection;
+mod signed_history;
 pub mod snooze;
 #[cfg(not(target_arch = "wasm32"))]
 mod staging;

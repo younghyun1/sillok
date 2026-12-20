@@ -248,26 +248,12 @@ impl Vault {
         files::write(&with_suffix(target, ".keys"), &self.header, false)
     }
 
-    /// Database structure, page authentication and replay equality for the original Work log.
+    /// Authenticate each page before checking logical projections and signed history.
     pub fn doctor(&self) -> Result<(), Error> {
         match cipher::verify(&self.conn) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        match super::accelerators::verify(&self.conn) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        let report = match crate::storage::sqlite::doctor::compare(&self.conn) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        if !report.valid() {
-            return Err(Error::datashape(
-                "work_mismatch",
-                "Work differs from its event history",
-            ));
-        }
-        Ok(())
+        super::integrity::verify(self)
     }
 }

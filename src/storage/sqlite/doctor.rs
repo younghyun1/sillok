@@ -1,7 +1,9 @@
 //! Store validation: SQLite integrity plus a full replay compared field by
 //! field against the projection.
 
-use super::{audit::replay, open::Store, records};
+#[cfg(not(target_arch = "wasm32"))]
+use super::open::Store;
+use super::{audit::replay, records};
 use crate::{
     domain::{id::RecordId, record::Record},
     error::SillokError as Error,
@@ -30,6 +32,7 @@ impl DoctorReport {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Store {
     /// Keep both sides of the comparison on the same SQLite snapshot.
     pub fn doctor(&self) -> Result<DoctorReport, Error> {

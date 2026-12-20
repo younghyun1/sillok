@@ -148,10 +148,6 @@ impl Vault {
         if result != "ok" {
             return Err(Error::datashape("integrity", "Browser storage is damaged."));
         }
-        match super::accelerators::verify(&self.conn) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        schema::verify(&self.conn, self.profile)
+        super::integrity::verify(self)
     }
 }
