@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 const paired = Boolean(process.env["SILLOK_TRANSPORT"]);
 const url = paired ? "https://127.0.0.1:9" : process.env["SILLOK_PREVIEW"] ?? "";
-if (!/^https:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(url))
+const container = /^https:\/\/app\.sillok\.test:\d+$/.test(url);
+if (!container && !/^https:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(url))
   throw new Error("Set SILLOK_PREVIEW to a disposable sillok-lab preview URL.");
 
 // Chromium fetches service workers in a separate process. Trust exactly the
@@ -11,6 +12,10 @@ const labKey = process.env["SILLOK_PREVIEW_SPKI"];
 if (labKey && !/^[a-zA-Z0-9+/]{43}=$/.test(labKey))
   throw new Error("Expected a base64 SHA-256 public key fingerprint.");
 const chromeArgs = ["--disable-gpu"];
+if (container) {
+  if (!labKey) throw new Error("A local Compose test needs the disposable certificate fingerprint.");
+  chromeArgs.push("--host-resolver-rules=MAP app.sillok.test 127.0.0.1", "--no-proxy-server");
+}
 if (labKey && !paired) chromeArgs.push("--ignore-certificate-errors-spki-list=" + labKey);
 
 export default defineConfig({
@@ -19,12 +24,12 @@ export default defineConfig({
   reporter: [["list"]], preserveOutput: "failures-only",
   use: {
     actionTimeout: 20_000, navigationTimeout: 30_000,
-    baseURL: url, ignoreHTTPSErrors: true, screenshot: "only-on-failure",
+    baseURL: url, ignoreHTTPSErrors: !container, screenshot: "only-on-failure",
     viewport: { width: 1360, height: 900 }, reducedMotion: "reduce",
   },
   projects: [
-    { name: "chromium", use: { browserName: "chromium", launchOptions: { args: chromeArgs } } },
-    { name: "firefox", use: { browserName: "firefox" } },
-    { name: "webkit", use: { browserName: "webkit" } },
-  ],
+    { name: "chromium", use: { browserName: "chromium" as const, launchOptions: { args: chromeArgs } } },
+    { name: "firefox", use: { browserName: "firefox" as const } },
+    { name: "webkit", use: { browserName: "webkit" as const } },
+  ].filter(project => !container || project.name === "chromium"),
 });

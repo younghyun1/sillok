@@ -108,7 +108,9 @@ async fn sample(
         match &peer {
             None => peer = Some(connection.clone()),
             Some(old) if old != connection => {
-                return Err(format!("unexpected {protocol} reconnection on request {index}").into());
+                return Err(
+                    format!("unexpected {protocol} reconnection on request {index}").into(),
+                );
             }
             Some(_) => {}
         }

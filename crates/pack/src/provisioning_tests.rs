@@ -1,4 +1,4 @@
-//! The generated realm and DB credentials are scoped to a brand-new private directory.
+//! Account and database credentials belong only in a new private directory.
 
 use super::deploy;
 use std::{fs, io, os::unix::fs::PermissionsExt};
@@ -14,7 +14,7 @@ fn deployment_is_exclusive_and_separates_secrets() -> io::Result<()> {
     for invalid in [
         "https://127.0.0.1",
         "http://other.test",
-        "https://other.test/realms/x",
+        "https://other.test/signin/",
         "https://user@other.test",
     ] {
         assert!(deploy::create(&output, invalid).is_err());
@@ -55,5 +55,6 @@ fn deployment_is_exclusive_and_separates_secrets() -> io::Result<()> {
         Err(error) => return Err(error),
     };
     assert!(runtime != migration);
+    assert!(secret.as_bytes() != runtime && secret.as_bytes() != migration);
     Ok(())
 }
