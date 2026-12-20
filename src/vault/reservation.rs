@@ -72,6 +72,7 @@ pub(super) fn stage(
             }
         };
         alerts.push(Alert {
+            review: false,
             handle,
             fire,
             strong: request.strong,

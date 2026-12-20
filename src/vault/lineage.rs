@@ -79,7 +79,7 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    Ok(())
+    super::briefing::install(conn)
 }
 
 /// A local-only queue can be added without any rewriting of signed edits.
@@ -91,6 +91,10 @@ pub(super) fn review(conn: &mut Connection) -> Result<(), Error> {
     match tx.execute_batch(include_str!("../../migrations/vault/0004/review.sql")) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
+    }
+    match super::briefing::install(&tx) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
     }
     match tx.commit() {
         Ok(_) => {}

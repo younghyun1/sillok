@@ -125,5 +125,6 @@ fn lookup(conn: &Connection, handle: Uuid, account: Uuid, now: i64) -> Result<Al
         fire,
         strong: settings.strong,
         sensitive: settings.sensitive,
+        review: false,
     })
 }

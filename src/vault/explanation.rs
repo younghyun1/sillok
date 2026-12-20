@@ -161,19 +161,20 @@ fn next(conn: &Connection, key: Ref, zone: &TimeZone, now: Timestamp) -> Result<
 
 /// Retain the previous slot's own zone even after travel or a revision change.
 fn previous(conn: &Connection, key: Ref, now: Timestamp) -> Result<Option<String>, Error> {
-    let row=match conn.query_row("SELECT delivery_state,delivery_due_ms,delivery_fire_ms,delivery_attempts,delivery_revision,delivery_platform_id IS NOT NULL
+    let row=match conn.query_row("SELECT delivery_state,delivery_due_ms,delivery_fire_ms,delivery_attempts,delivery_revision,delivery_platform_id IS NOT NULL,delivery_platform_id IS 'review'
         FROM delivery WHERE delivery_archive_id=?1 AND delivery_item_id=?2 AND delivery_fire_ms<=?3
-        ORDER BY delivery_fire_ms DESC LIMIT 1",params![key.archive,key.item,now.as_millisecond()],|r|<(String,i64,i64,u8,Uuid,bool)>::try_from(r)).optional() {
+        ORDER BY delivery_fire_ms DESC LIMIT 1",params![key.archive,key.item,now.as_millisecond()],|r|<(String,i64,i64,u8,Uuid,bool,bool)>::try_from(r)).optional() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let Some((state, due, fire, attempts, revision, submitted)) = row else {
+    let Some((state, due, fire, attempts, revision, submitted, review)) = row else {
         return Ok(None);
     };
     let state = match state.as_str() {
         "reserved" if submitted => "registered with the OS",
         "reserved" => "awaiting registration",
         "claimed" => "submission in progress",
+        "submitted" if review => "grouped for review in Reminders",
         "submitted" => "accepted by the OS, display unconfirmed",
         "failed" if attempts >= 10 => "submission failed, retries exhausted",
         "failed" => "submission failed, retry pending",

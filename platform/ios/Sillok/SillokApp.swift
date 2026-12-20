@@ -41,7 +41,7 @@ final class Receivers: NSObject, UIApplicationDelegate, UNUserNotificationCenter
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.list, .banner, .sound]
+        notification.request.content.interruptionLevel == .passive ? [.list] : [.list, .banner, .sound]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

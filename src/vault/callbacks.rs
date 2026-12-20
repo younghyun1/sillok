@@ -41,6 +41,17 @@ impl Vault {
 
     /// A second click, expired alert or cancelled slot cannot produce another action.
     pub fn click(&mut self, handle: Uuid, click: Click, now: Timestamp) -> Result<i64, Error> {
+        self.resolve(handle, click, now, false)
+    }
+
+    /// A button in an unlocked window must withdraw the original system notification too.
+    pub(crate) fn resolve(
+        &mut self,
+        handle: Uuid,
+        click: Click,
+        now: Timestamp,
+        in_app: bool,
+    ) -> Result<i64, Error> {
         let tx = match self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -56,7 +67,13 @@ impl Vault {
         let revision = activation.revision;
         let slot = activation.slot;
         let dismissed = matches!(click, Click::Dismiss);
-        let state = if dismissed { "dismissed" } else { "acted" };
+        let state = if in_app {
+            "cancel"
+        } else if dismissed {
+            "dismissed"
+        } else {
+            "acted"
+        };
         match tx.execute(
             "UPDATE delivery SET delivery_state=?2,delivery_lease_ms=NULL WHERE delivery_handle=?1",
             params![handle, state],
@@ -165,6 +182,9 @@ fn load(conn: &Connection, handle: Uuid, now: Timestamp) -> Result<Activation, E
         JOIN preference ON preference_archive_id=delivery_archive_id AND preference_item_id=delivery_item_id AND preference_enabled=1
         LEFT JOIN deadline ON deadline_archive_id=delivery_archive_id AND deadline_item_id=delivery_item_id
         WHERE delivery_handle=?1 AND delivery_state IN ('reserved','claimed','submitted') AND delivery_expires_ms>?2 AND delivery_fire_ms<=?2
+        AND NOT EXISTS(SELECT 1 FROM delivery newer WHERE newer.delivery_archive_id=delivery.delivery_archive_id
+            AND newer.delivery_item_id=delivery.delivery_item_id AND newer.delivery_fire_ms>delivery.delivery_fire_ms
+            AND newer.delivery_fire_ms<=?2 AND newer.delivery_state IN ('reserved','claimed','submitted','acted','dismissed'))
         AND NOT EXISTS(SELECT 1 FROM muted WHERE muted_archive_id=delivery_archive_id AND muted_item_id=delivery_item_id)") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),

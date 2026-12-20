@@ -77,7 +77,9 @@ impl App {
         {
             self.share.choose(self.target());
         }
-        let reviews = if self.panel == Panel::Review {
+        let reviews = if self.panel == Panel::Reminders {
+            self.reminders()
+        } else if self.panel == Panel::Review {
             self.reviews(self.review_before)
         } else {
             Task::none()

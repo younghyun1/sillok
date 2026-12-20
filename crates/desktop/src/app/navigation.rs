@@ -178,6 +178,10 @@ impl App {
         self.panel = panel;
         self.error = None;
         match panel {
+            Panel::Reminders => {
+                self.reminders = None;
+                return self.reminders();
+            }
             Panel::Review => {
                 self.reviews.clear();
                 return self.reviews(None);
@@ -205,6 +209,10 @@ impl App {
             return Task::none();
         }
         match self.panel {
+            Panel::Reminders => {
+                self.reminders = None;
+                self.panel = Panel::Main;
+            }
             Panel::Review => {
                 self.reviews.clear();
                 self.panel = Panel::Main;

@@ -27,6 +27,7 @@ pub enum Job {
     InspectItem(Ref),
     History(Ref, bool),
     Reconcile(Ref),
+    Reminders(u64),
     Reviews(u64),
     Diagnostics,
     Security,

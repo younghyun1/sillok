@@ -146,6 +146,20 @@ impl Vault {
                 };
                 Ok(Reply::Changed(value))
             }
+            Request::Reminders => {
+                let values = match self.reminders(now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Reminders(values))
+            }
+            Request::Resolve { handle, click } => {
+                let value = match self.resolve(handle, click, now, true) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Changed(value))
+            }
             Request::Click { handle, click } => {
                 let value = match self.click(handle, click, now) {
                     Ok(value) => value,

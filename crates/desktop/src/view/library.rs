@@ -94,6 +94,17 @@ pub fn sidebar(app: &App) -> View<'_> {
     }
     let mut links = column![
         entry(app, Pane::Today, icon::calendar_days()),
+        action(
+            icon::bell(),
+            "Reminders",
+            Ui::Panel(Panel::Reminders),
+            if app.panel == Panel::Reminders {
+                Kind::Active
+            } else {
+                Kind::Quiet
+            }
+        )
+        .width(Fill),
         entry(app, Pane::Inbox, icon::inbox()),
         entry(app, Pane::Upcoming, icon::calendar_clock()),
         entry(app, Pane::All, icon::list_checks()),

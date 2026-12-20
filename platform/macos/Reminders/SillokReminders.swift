@@ -22,6 +22,7 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
     private var live = Set<String>()
     private var service = "Local only"
     private var muted = false
+    private var lastCatchUp = ContinuousClock.now - .seconds(30)
     private var wake: Int64?
 
     static func main() {
@@ -141,8 +142,12 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
                 content.title = "Sillok"
                 content.body = id == nil ? "Test notification received." : "A reminder is due."
                 content.categoryIdentifier = id == nil ? "TEST" : (request.sensitive == true ? "PRIVATE" : "REMINDER")
-                content.interruptionLevel = request.strong == true ? .timeSensitive : .active
-                content.sound = .default
+                content.threadIdentifier = "sillok"
+                let late = request.fire.map { Date(timeIntervalSince1970: Double($0) / 1000).timeIntervalSinceNow < -60 } ?? false
+                let quiet = late && lastCatchUp.duration(to: .now) < .seconds(30)
+                content.interruptionLevel = quiet ? .passive : (request.strong == true ? .timeSensitive : .active)
+                if !quiet { content.sound = .default }
+                if late && !quiet { lastCatchUp = .now }
                 let trigger = request.fire.flatMap { fire -> UNNotificationTrigger? in
                     let date = Date(timeIntervalSince1970: Double(fire) / 1000)
                     guard date > Date() else { return nil }
@@ -176,7 +181,7 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
         willPresent notification: UNNotification,
         withCompletionHandler done: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
     ) {
-        done([.banner, .sound])
+        done(notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .sound])
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

@@ -11,7 +11,7 @@ impl Owner {
             Event::Bridge => self.reset_requests(),
             #[cfg(not(target_os = "macos"))]
             Event::Wake if !self.muted => {
-                let due = match self.vault.claim(now) {
+                let due = match self.vault.claim_desktop(now) {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
@@ -35,6 +35,9 @@ impl Owner {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
+                if valid && platform.is_some() {
+                    self.notify();
+                }
                 if platform.is_none() {
                     self.issue(
                         "The notification service declined a request. A retry is scheduled.",
@@ -61,7 +64,7 @@ impl Owner {
             }
             #[cfg(unix)]
             Event::Action(handle, click) => match self.vault.click(handle, click, now) {
-                Ok(_) => {}
+                Ok(_) => self.notify(),
                 Err(error) => return Err(error),
             },
             Event::Screen(locked) => {

@@ -1,6 +1,6 @@
 //! Durable notification leases. No platform calls inside SQLite transactions.
 
-use super::{claims, deadlines, profile::Vault};
+use super::{briefing, claims, deadlines, profile::Vault};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
 use rusqlite::{TransactionBehavior, params};
@@ -15,6 +15,9 @@ pub struct Alert {
     pub fire: i64,
     pub strong: bool,
     pub sensitive: bool,
+    /// Presentation-only catch-up notice. Never expose action buttons for this handle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review: bool,
 }
 
 /// The platform ID is a local replacement handle. It is never sent to the sync service.
@@ -38,6 +41,7 @@ impl Vault {
     pub fn wake_at(&self) -> Result<Option<i64>, Error> {
         let next=match self.conn.query_row("SELECT min(t) FROM (
            SELECT min(deadline_fire_ms) t FROM deadline UNION ALL
+           SELECT min(briefing_lease_ms) FROM briefing WHERE briefing_cancel=0 AND briefing_attempts<10 UNION ALL
            SELECT min(delivery_lease_ms) FROM delivery WHERE delivery_state IN ('claimed','failed') AND delivery_attempts<10 UNION ALL
            SELECT min(delivery_expires_ms) FROM delivery WHERE delivery_state IN ('submitted','claimed','failed'))",[],|r|r.get(0)) {
             Ok(value) => value,
@@ -48,6 +52,16 @@ impl Vault {
 
     /// Claim at most one alert before returning control to the event loop.
     pub fn claim(&mut self, now: Timestamp) -> Result<Option<Alert>, Error> {
+        self.next_alert(now, false)
+    }
+
+    /// Desktop adapters can collapse a backlog while keeping the individual actions in the app.
+    pub fn claim_desktop(&mut self, now: Timestamp) -> Result<Option<Alert>, Error> {
+        self.next_alert(now, true)
+    }
+
+    /// Advance one deadline at a time to yield to IPC and revocation messages.
+    fn next_alert(&mut self, now: Timestamp, desktop: bool) -> Result<Option<Alert>, Error> {
         let tx = match self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -79,6 +93,23 @@ impl Vault {
                 retry
             }
         };
+        let alert = match alert {
+            Some(value) if desktop => {
+                let visible = match briefing::group(&tx, value, ms) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                visible
+            }
+            None if desktop => {
+                let pending = match briefing::retry(&tx, ms) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                pending
+            }
+            value => value,
+        };
         match tx.commit() {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
@@ -106,7 +137,10 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        Ok(count == 1)
+        if count == 1 {
+            return Ok(true);
+        }
+        briefing::submitted(&self.conn, handle, platform, millis(now))
     }
 
     /// Persist the withdrawal intent before dropping any keys or stopping the process.
@@ -120,7 +154,8 @@ impl Vault {
 
     /// Limit the platform queue even after a long offline period.
     pub fn cancellations(&self) -> Result<Vec<Cancellation>, Error> {
-        let mut stmt=match self.conn.prepare_cached("SELECT delivery_handle,delivery_platform_id FROM delivery WHERE delivery_state='cancel' LIMIT 64") {
+        let mut stmt=match self.conn.prepare_cached("SELECT briefing_id,briefing_platform_id FROM briefing WHERE briefing_cancel=1
+        UNION ALL SELECT delivery_handle,delivery_platform_id FROM delivery WHERE delivery_state='cancel' LIMIT 64") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -153,6 +188,12 @@ impl Vault {
     /// A crashed platform bridge can repeat this acknowledgement safely.
     pub fn withdrawn(&mut self, handle: Uuid) -> Result<(), Error> {
         match self.conn.execute("UPDATE delivery SET delivery_state='withdrawn',delivery_platform_id=NULL WHERE delivery_handle=?1 AND delivery_state='cancel'",[handle]) {
+            Ok(0) => {
+                match self.conn.execute("DELETE FROM briefing WHERE briefing_id=?1 AND briefing_cancel=1",[handle]) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }

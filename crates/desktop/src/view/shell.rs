@@ -37,6 +37,7 @@ pub fn view(app: &App) -> View<'_> {
     main = main.push(match app.panel {
         Panel::Menu => library::sidebar(app),
         Panel::Timeline => timeline::view(app),
+        Panel::Reminders => sheet(app, super::reviews::reminders(app), 640),
         Panel::Review => sheet(app, super::reviews::view(app), 640),
         Panel::Snooze => sheet(app, super::snooze::view(app), 500),
         Panel::Settings => sheet(app, preferences::settings(app), 620),

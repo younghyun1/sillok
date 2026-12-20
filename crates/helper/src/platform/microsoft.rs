@@ -81,7 +81,9 @@ fn show(alert: Option<&Alert>, path: &std::path::Path) -> windows::core::Result<
     let mut scenario = "";
     let mut actions = String::new();
     let mut audio = "";
-    if let Some(value) = alert {
+    if let Some(value) = alert
+        && !value.review
+    {
         if sillok::local::activation::register(value.handle, path).is_err() {
             return Err(windows::core::Error::from_thread());
         }
@@ -96,7 +98,9 @@ fn show(alert: Option<&Alert>, path: &std::path::Path) -> windows::core::Result<
         }
         actions.push_str("</actions>");
     }
-    let body = if alert.is_some() {
+    let body = if alert.is_some_and(|value| value.review) {
+        "Open Reminders in Sillok to review overdue items."
+    } else if alert.is_some() {
         "A reminder is due."
     } else {
         "Test notification received."

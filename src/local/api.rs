@@ -34,6 +34,11 @@ pub enum Request {
     Network(Box<super::network::Control>),
     ToggleMute,
     TestAlert,
+    Reminders,
+    Resolve {
+        handle: Uuid,
+        click: Click,
+    },
     ForgetDevice,
     Page(Query),
     Travel {
@@ -138,6 +143,7 @@ pub enum Reply {
         muted: bool,
         issues: Vec<String>,
     },
+    Reminders(Vec<crate::vault::foreground::Prompt>),
     Page(Page),
     Report(Report),
     Detail(Box<Detail>),

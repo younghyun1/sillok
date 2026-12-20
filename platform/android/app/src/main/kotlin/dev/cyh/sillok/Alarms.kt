@@ -25,6 +25,7 @@ class Alarms(private val app: Sillok) {
     private val guard = Mutex()
     private val normal = "reminders"
     private val strong = "strong"
+    private var lastSound: Long? = null
     val exact get() = Build.VERSION.SDK_INT < 31 || clock.canScheduleExactAlarms()
     val allowed get() = center.areNotificationsEnabled() && (
         Build.VERSION.SDK_INT < 33 || app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
@@ -41,11 +42,12 @@ class Alarms(private val app: Sillok) {
         center.createNotificationChannels(listOf(quiet, alarm))
     }
 
-    private fun intent(handle: String, action: String, exists: Boolean = false): PendingIntent? {
+    private fun intent(handle: String, action: String, exists: Boolean = false, sensitive: Boolean = false): PendingIntent? {
         val flags = if (exists) PendingIntent.FLAG_NO_CREATE else PendingIntent.FLAG_UPDATE_CURRENT
         val event = Intent(app, AlarmReceiver::class.java).apply {
             data = Uri.Builder().scheme("sillok-local").authority("alarm").appendPath(handle).build()
             this.action = action
+            putExtra("sensitive", sensitive)
         }
         return PendingIntent.getBroadcast(app, 0, event, flags or PendingIntent.FLAG_IMMUTABLE)
     }
@@ -69,7 +71,7 @@ class Alarms(private val app: Sillok) {
 
     private fun arm(entry: Alarm) {
         val handle = entry.handle
-        val operation = intent(handle, if (entry.strong) "loud" else "ring") ?: return
+        val operation = intent(handle, if (entry.strong) "loud" else "ring", sensitive = entry.sensitive) ?: return
         if (entry.strong && exact) {
             try {
                 clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.fireMs, operation)
@@ -110,14 +112,19 @@ class Alarms(private val app: Sillok) {
         Coverage(last, horizon.limited, allowedNow, exact, incomplete)
     }
 
-    suspend fun ring(handle: String, loud: Boolean) = guard.withLock {
+    suspend fun ring(handle: String, loud: Boolean, sensitive: Boolean) = guard.withLock {
         if (!app.open || !allowed || !app.core.mayPresent(handle)) return@withLock
         channels()
         val activity = PendingIntent.getActivity(
             app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+        // Doze can deliver several broadcasts at once. Keep the actions on each child, but
+        // permit a single sound while draining this burst. The OS groups the visible children.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val quiet = lastSound?.let { now - it in 0L..15_000L } == true
         val alert = NotificationCompat.Builder(app, if (loud) strong else normal)
             .setSmallIcon(R.drawable.check)
+            .setSilent(quiet)
             .setContentTitle("Sillok")
             .setContentText("A reminder is due")
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
@@ -126,11 +133,15 @@ class Alarms(private val app: Sillok) {
             .setDeleteIntent(intent(handle, "dismiss"))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
-        for ((name, action) in listOf("Done" to "done", "Snooze 10 min" to "snooze", "Skip" to "skip")) {
-            alert.addAction(0, name, intent(handle, action))
+        if (!sensitive || Build.VERSION.SDK_INT >= 31) {
+            for ((name, action) in listOf("Done" to "done", "Snooze 10 min" to "snooze", "Skip" to "skip")) {
+                alert.addAction(NotificationCompat.Action.Builder(0, name, intent(handle, action))
+                    .setAuthenticationRequired(sensitive).build())
+            }
         }
         try {
             center.notify(handle, 1, alert.build())
+            if (!quiet) lastSound = now
         } catch (_: SecurityException) {
             // Android can revoke permission at any point. Foreground settings report it.
         }

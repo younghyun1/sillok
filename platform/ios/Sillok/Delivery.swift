@@ -12,6 +12,8 @@ struct Coverage {
 /// Serialize a full diff across actor suspension points, including a concurrent Lock Vault.
 actor Delivery {
     static let category = "SILLOK_REMINDER"
+    static let restricted = "SILLOK_PRIVATE"
+    private var lastCatchUp = ContinuousClock.now - .seconds(30)
     private let center = UNUserNotificationCenter.current()
     private var running: Task<Coverage, Error>?
     private var sequence: UInt64 = 0
@@ -20,7 +22,11 @@ actor Delivery {
         let choices = [("done", "Done"), ("snooze", "Snooze 10 min"), ("skip", "Skip")].map {
             UNNotificationAction(identifier: $0.0, title: $0.1, options: [])
         }
+        let privateChoices = choices.map {
+            UNNotificationAction(identifier: $0.identifier, title: $0.title, options: [.authenticationRequired])
+        }
         UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: restricted, actions: privateChoices, intentIdentifiers: [], options: [.customDismissAction]),
             UNNotificationCategory(identifier: category, actions: choices, intentIdentifiers: [], options: [.customDismissAction])
         ])
     }
@@ -90,7 +96,7 @@ actor Delivery {
                         center.removePendingNotificationRequests(withIdentifiers: [entry.handle])
                     }
                 } else if report.allowed {
-                    if !pending.contains(entry.handle) { try await notify(entry.handle, date: date) }
+                    if !pending.contains(entry.handle) { try await notify(entry.handle, date: date, sensitive: entry.sensitive) }
                     if entry.strong { report.failures += 1 }
                 } else {
                     report.failures += 1
@@ -103,7 +109,7 @@ actor Delivery {
                 // A system alarm limit or denial should still permit a generic notification.
                 if report.allowed {
                     do {
-                        if !pending.contains(entry.handle) { try await notify(entry.handle, date: date) }
+                        if !pending.contains(entry.handle) { try await notify(entry.handle, date: date, sensitive: entry.sensitive) }
                         confirmed.append(entry.handle)
                         report.through = date
                     } catch { report.failures += 1 }
@@ -115,12 +121,17 @@ actor Delivery {
         return report
     }
 
-    private func notify(_ handle: String, date: Date) async throws {
+    private func notify(_ handle: String, date: Date, sensitive: Bool) async throws {
         let content = UNMutableNotificationContent()
         content.title = "Sillok"
         content.body = "A reminder is due"
-        content.sound = .default
-        content.categoryIdentifier = Self.category
+        content.threadIdentifier = "sillok"
+        content.categoryIdentifier = sensitive ? Self.restricted : Self.category
+        let late = date.timeIntervalSinceNow < -60
+        let quiet = late && lastCatchUp.duration(to: .now) < .seconds(30)
+        content.interruptionLevel = quiet ? .passive : .active
+        if !quiet { content.sound = .default }
+        if late && !quiet { lastCatchUp = .now }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)

@@ -14,7 +14,7 @@ pub struct Menu {
 
 impl Menu {
     /// Launch a known sibling without passing private content to a shell.
-    fn open(&self) {
+    pub(super) fn open(&self) {
         let current = match std::env::current_exe() {
             Ok(value) => value,
             Err(_) => return,

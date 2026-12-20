@@ -12,6 +12,7 @@ pub struct Alarm {
     pub handle: String,
     pub fire_ms: i64,
     pub strong: bool,
+    pub sensitive: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -74,6 +75,7 @@ impl Mobile {
                     handle: entry.handle.to_string(),
                     fire_ms: entry.fire,
                     strong: entry.strong,
+                    sensitive: entry.sensitive,
                 })
                 .collect(),
             cancel: result

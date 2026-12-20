@@ -45,6 +45,15 @@ fn setup(path: &std::path::Path, now: Timestamp) -> Result<(Vault, Ref, Occasion
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let (key, occasion) = match create(&mut vault, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    Ok((vault, key, occasion))
+}
+
+/// Each series has a separate reminder and activity history.
+fn create(vault: &mut Vault, now: Timestamp) -> Result<(Ref, Occasion), Error> {
     let key = Ref {
         archive: vault.personal(),
         item: Uuid::now_v7(),
@@ -121,7 +130,7 @@ fn setup(path: &std::path::Path, now: Timestamp) -> Result<(Vault, Ref, Occasion
         actual: None,
         eligible: true,
     };
-    Ok((vault, key, occasion))
+    Ok((key, occasion))
 }
 
 #[test]

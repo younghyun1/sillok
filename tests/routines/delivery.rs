@@ -91,3 +91,104 @@ fn only_the_latest_due_alert_is_claimed_and_a_click_cannot_repeat() -> Result<()
     assert_eq!(none, None);
     Ok(())
 }
+/// A summary cannot be used as a bulk check-in. Even after restart, it survives until the last action.
+#[test]
+fn late_series_share_one_non_actionable_banner() -> Result<(), Error> {
+    use sillok::{local::api::Request, vault::delivery::Click};
+    let tmp = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let path = tmp.path().join("late.db");
+    let start = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let later = match "2026-03-04T12:07:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (mut vault, _, _) = match setup(&path, start) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match super::create(&mut vault, start) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match super::create(&mut vault, start) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let first = match vault.claim_desktop(later) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let Some(group) = first else {
+        return Err(Error::operation("missing", "expected summary"));
+    };
+    assert!(group.review && group.sensitive && !group.strong);
+    assert!(vault.click(group.handle, Click::Done, later).is_err());
+    let ack = match vault.submitted(group.handle, Some("opaque"), later) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(ack);
+    drop(vault);
+    let mut vault = match Vault::unlock(&path, PASSWORD) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    for _ in 0..3 {
+        let next = match vault.claim_desktop(later) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert!(next.is_none());
+    }
+    let prompts = match vault.reminders(later) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(prompts.len(), 3);
+    for (i, entry) in prompts.iter().enumerate() {
+        let handle = entry.handle;
+        match vault.handle(
+            Request::Resolve {
+                handle,
+                click: Click::Skip,
+            },
+            later,
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        assert!(vault.click(handle, Click::Done, later).is_err());
+        let remaining = match vault.reminders(later) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(remaining.len(), 2 - i);
+        let cancel = match vault.cancellations() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(cancel.iter().any(|c| c.handle == group.handle), i == 2);
+        for entry in cancel {
+            match vault.withdrawn(entry.handle) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    let on_time = match "2026-03-04T13:00:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let next = match vault.claim_desktop(on_time) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(next.is_some_and(|alert| !alert.review));
+    Ok(())
+}

@@ -1,10 +1,9 @@
 //! Route widget intents to pure form edits or explicit helper commands.
 
 use super::{
-    events::{Action, Message, Panel, Setting, Ui},
+    events::{Action, Message, Panel, Ui},
     jobs::{Job, Work, Write},
     model::App,
-    motion::Motion,
 };
 use iced::{Task, widget::operation};
 use jiff::Timestamp;
@@ -212,6 +211,12 @@ impl App {
                     return self.write(*request, Write::simple("Undone"));
                 }
             }
+            Ui::Resolve(handle, click) if self.panel == Panel::Reminders => {
+                return self.write(
+                    Request::Resolve { handle, click },
+                    Write::simple("Reminder updated"),
+                );
+            }
             Ui::Reviews(before) => return self.reviews(before),
             Ui::Reviewed(archive, operation) => {
                 return self.write(
@@ -252,47 +257,5 @@ impl App {
             _ => {}
         }
         Task::none()
-    }
-
-    /// Profile preferences never change an occurrence or another device's notification policy.
-    fn setting(&mut self, setting: Setting) -> Task<Message> {
-        let prefs = &mut self.preferences;
-        match setting {
-            Setting::Compact => prefs.compact = !prefs.compact,
-            Setting::Motion => {
-                prefs.reduce_motion = !prefs.reduce_motion;
-                self.motion = Motion::idle();
-            }
-            Setting::Scale => prefs.large = (prefs.large + 1) % 4,
-            Setting::Clock => prefs.clock12 = !prefs.clock12,
-            Setting::Sunday => prefs.sunday = !prefs.sunday,
-            Setting::Rtl => prefs.rtl = !prefs.rtl,
-            Setting::Pin => {
-                prefs.launch = self.query.pane;
-                prefs.archive = self.query.archive;
-                prefs.pinned = self.query.view;
-            }
-            Setting::ClearDiagnostics => {
-                return self.write(
-                    Request::ClearDiagnostics,
-                    Write::simple("Diagnostics cleared"),
-                );
-            }
-            Setting::Test => {
-                return self.write(Request::TestAlert, Write::simple("Test requested"));
-            }
-            Setting::Mute => {
-                return self.write(
-                    Request::ToggleMute,
-                    Write::simple("Device reminders updated"),
-                );
-            }
-            Setting::Forget => {
-                return self.write(Request::ForgetDevice, Write::simple("Device key removed"));
-            }
-            Setting::Startup => return self.startup(true),
-            Setting::Login => return self.panel(Panel::Share),
-        }
-        self.persist_preferences()
     }
 }

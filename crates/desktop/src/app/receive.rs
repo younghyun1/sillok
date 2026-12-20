@@ -99,6 +99,12 @@ impl App {
                 }
                 Task::none()
             }
+            (Job::Reminders(revision), Reply::Reminders(values)) => {
+                if self.panel == Panel::Reminders && revision == self.review_revision {
+                    self.reminders = Some(values);
+                }
+                Task::none()
+            }
             (Job::Reviews(revision), Reply::Conflicts(values)) => {
                 if self.panel == Panel::Review && revision == self.review_revision {
                     self.reviews = values;

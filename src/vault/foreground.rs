@@ -1,4 +1,4 @@
-//! Foreground-only reminders for a visible unlocked tab. No browser timers survive locking.
+//! Bounded reminders for a visible unlocked tab or a desktop notification review.
 use super::{ledger, profile::Vault};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
@@ -7,7 +7,7 @@ use sillok_core::{Error as Domain, schedule::clock::millis, task::Change};
 use uuid::Uuid;
 
 /// Expiring action handle. Sensitive titles stay inside the worker.
-#[derive(Serialize)]
+#[derive(Serialize, serde::Deserialize)]
 pub struct Prompt {
     pub handle: Uuid,
     pub title: Option<String>,
@@ -54,6 +54,21 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+        let alerts = match self.prompts(ms, false) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Active { wake, alerts })
+    }
+
+    /// Desktop review uses the same handles and permission checks. The unlocked owner can
+    /// read the task title, including for a private notification, to avoid ambiguous actions.
+    pub fn reminders(&self, now: Timestamp) -> Result<Vec<Prompt>, Error> {
+        self.prompts(millis(now), true)
+    }
+
+    /// Never mutate a delivery lease or register a second notification during review.
+    fn prompts(&self, ms: i64, desktop: bool) -> Result<Vec<Prompt>, Error> {
         let mut stmt = match self.conn.prepare_cached("SELECT delivery_handle,delivery_fire_ms,item_title,ledger_body FROM delivery
             JOIN archive ON archive_id=delivery_archive_id
             JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?1
@@ -61,16 +76,18 @@ impl Vault {
             JOIN preference ON preference_archive_id=archive_id AND preference_item_id=item_id AND preference_enabled=1
             JOIN ledger ON ledger_archive_id=archive_id AND ledger_id=preference_version
             JOIN schedule ON schedule_archive_id=archive_id AND schedule_revision=delivery_revision AND schedule_active=1
-            WHERE delivery_state='submitted' AND delivery_platform_id='tab' AND delivery_fire_ms<=?2 AND delivery_expires_ms>?2
+            WHERE (delivery_state='submitted' OR (?3 AND delivery_state='reserved'))
+            AND (?3 OR delivery_platform_id='tab') AND delivery_fire_ms<=?2 AND delivery_expires_ms>?2
             AND member_role<>'viewer' AND item_reason IS NULL AND item_status<>'completed' AND (schedule_assignee IS NULL OR schedule_assignee=?1)
             AND NOT EXISTS(SELECT 1 FROM muted WHERE muted_archive_id=archive_id AND muted_item_id=item_id)
-            ORDER BY delivery_fire_ms,delivery_handle LIMIT 4") {
+            ORDER BY delivery_fire_ms,delivery_handle LIMIT ?4") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let rows = match stmt.query_map(rusqlite::params![self.account, ms], |row| {
-            <(Uuid, i64, String, Vec<u8>)>::try_from(row)
-        }) {
+        let rows = match stmt.query_map(
+            rusqlite::params![self.account, ms, desktop, if desktop { 32 } else { 4 }],
+            |row| <(Uuid, i64, String, Vec<u8>)>::try_from(row),
+        ) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -90,10 +107,10 @@ impl Vault {
             };
             alerts.push(Prompt {
                 handle,
-                title: (!sensitive).then_some(title),
+                title: (desktop || !sensitive).then_some(title),
                 fire,
             });
         }
-        Ok(Active { wake, alerts })
+        Ok(alerts)
     }
 }

@@ -61,3 +61,49 @@ pub fn view(app: &App) -> View<'_> {
     }
     panel.into()
 }
+/// Each button targets just one active delivery, never every item behind a catch-up notice.
+pub fn reminders(app: &App) -> View<'_> {
+    use crate::app::events::Panel;
+    use sillok::vault::delivery::Click;
+    let mut panel=column![
+        panel_title("Reminders"),
+        small("Review reminders from this device. Dismiss keeps the task due without recording a check-in."),
+        row![labelled("Refresh",Ui::Panel(Panel::Reminders),Kind::Muted),
+            labelled("Settings",Ui::Panel(Panel::Settings),Kind::Outline)].spacing(6)
+    ].spacing(12);
+    let entries = match &app.reminders {
+        Some(rows) if rows.is_empty() => {
+            return panel.push(heading("No reminders waiting", 16)).into();
+        }
+        Some(rows) => rows,
+        None => return panel.push(small("Checking this device…")).into(),
+    };
+    for entry in entries {
+        let Some(title) = &entry.title else {
+            continue;
+        };
+        let at = match jiff::Timestamp::from_millisecond(entry.fire) {
+            Ok(at) => time::history(app, at),
+            Err(_) => continue,
+        };
+        let handle = entry.handle;
+        panel = panel
+            .push(rule::horizontal(1))
+            .push(small(at))
+            .push(heading(title.as_str(), 16))
+            .push(
+                row![
+                    labelled("Done", Ui::Resolve(handle, Click::Done), Kind::Primary),
+                    labelled("Snooze", Ui::Resolve(handle, Click::Snooze), Kind::Muted),
+                    labelled("Skip", Ui::Resolve(handle, Click::Skip), Kind::Outline),
+                    labelled("Dismiss", Ui::Resolve(handle, Click::Dismiss), Kind::Quiet)
+                ]
+                .spacing(6)
+                .wrap(),
+            );
+    }
+    if entries.len() == 32 {
+        panel = panel.push(small("Showing the first 32. The list updates as you act."));
+    }
+    panel.into()
+}

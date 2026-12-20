@@ -24,6 +24,7 @@ pub mod reduce;
 pub mod refresh;
 pub mod reports;
 pub mod search;
+pub mod settings;
 pub mod sharing;
 pub mod snooze;
 #[cfg(test)]

@@ -7,6 +7,7 @@ pub mod archive;
 mod attestation;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod branch_tests;
+mod briefing;
 pub mod callbacks;
 pub mod candidates;
 pub mod catalog;

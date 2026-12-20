@@ -167,3 +167,48 @@ fn visible_tab_keeps_one_handle_until_an_action_or_expiry() -> Result<(), Error>
     assert!(vault.click(alert.handle, Click::Done, due).is_err());
     Ok(())
 }
+/// Multiple one-shot Android broadcasts may arrive together after doze, before the next reconciliation.
+#[test]
+fn a_later_registered_deadline_invalidates_the_earlier_broadcast() -> Result<(), Error> {
+    let tmp = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let start = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let after_sleep = match "2026-03-04T09:06:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (mut vault, _, _) = match setup(&tmp.path().join("sleep.db"), start) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let upcoming = match vault.horizon(start, 3) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let handles: Vec<_> = upcoming.upcoming.iter().map(|value| value.handle).collect();
+    match vault.scheduled(&handles, &[]) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let [first, second, future] = handles[..] else {
+        return Err(sillok_core::Error::Limit.into());
+    };
+    for (id, expected) in [(first, false), (second, true), (future, false)] {
+        let valid = match vault.may_present(id, after_sleep) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(valid, expected);
+    }
+    assert!(vault.click(first, Click::Done, after_sleep).is_err());
+    match vault.click(second, Click::Done, after_sleep) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    Ok(())
+}

@@ -82,7 +82,7 @@ async fn connected(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let mut live = HashMap::<u32, Uuid>::new();
+    let mut live = HashMap::<u32, (Uuid, bool)>::new();
     loop {
         tokio::select! {
             command=commands.recv()=>match command{
@@ -99,7 +99,7 @@ async fn connected(
                 Some(Platform::Send(alert))=>{
                     let mut platform=None;
                     if live.len()<128 && let Ok(Ok((id,supported)))=timeout(Duration::from_secs(4),notify(&proxy,Some(&alert))).await{
-                        live.insert(id,alert.handle);
+                        live.insert(id,(alert.handle,alert.review));
                         platform=Some(id.to_string());
                         if !supported{send(inbox,Event::Fault("This desktop has no notification buttons. Use Today to act.")).await;}
                     }
@@ -107,7 +107,7 @@ async fn connected(
                 }
                 Some(Platform::Cancel(entry))=>{
                     if let Some(id)=entry.platform.as_deref().and_then(|v|v.parse::<u32>().ok())
-                        && live.get(&id)==Some(&entry.handle){
+                        && live.get(&id).is_some_and(|(handle,_)|*handle==entry.handle){
                         live.remove(&id);
                         close(&proxy,id).await;
                     }
@@ -121,7 +121,11 @@ async fn connected(
             },
             message=actions.next()=>{
                 let message=match message{Some(value)=>value,None=>return Err(zbus::Error::Failure("notification stream closed".into()))};
-                if let Ok((id,choice))=message.body().deserialize::<(u32,String)>()&&let Some(handle)=live.get(&id).copied(){
+                if let Ok((id,choice))=message.body().deserialize::<(u32,String)>()&&let Some((handle,review))=live.get(&id).copied(){
+                    if review {
+                        if choice=="default"&&let Some(tray)=tray {let _opened=tray.update(|menu|menu.open()).await;}
+                        continue;
+                    }
                     let click=match choice.as_str(){"done"=>Click::Done,"snooze"=>Click::Snooze,"skip"=>Click::Skip,"stop"=>Click::Dismiss,_=>continue};
                     live.remove(&id);
                     close(&proxy,id).await;
@@ -130,7 +134,7 @@ async fn connected(
             },
             message=closed.next()=>{
                 let message=match message{Some(value)=>value,None=>return Err(zbus::Error::Failure("notification stream closed".into()))};
-                if let Ok((id,reason))=message.body().deserialize::<(u32,u32)>()&&let Some(handle)=live.remove(&id)&&reason==2{
+                if let Ok((id,reason))=message.body().deserialize::<(u32,u32)>()&&let Some((handle,false))=live.remove(&id)&&reason==2{
                     send(inbox,Event::Action(handle,Click::Dismiss)).await;
                 }
             }
@@ -153,13 +157,18 @@ async fn notify(proxy: &Proxy<'_>, alert: Option<&Alert>) -> zbus::Result<(u32, 
         hints.insert("sound-name", Variant::from("alarm-clock-elapsed"));
     }
     let mut actions = Vec::<&str>::new();
-    if supported && alert.is_some() {
+    let review = alert.is_some_and(|value| value.review);
+    if supported && review {
+        actions.extend(["default", "Open Sillok"]);
+    } else if supported && alert.is_some() {
         actions.extend(["done", "Done", "snooze", "Snooze", "skip", "Skip"]);
         if strong {
             actions.extend(["stop", "Stop"]);
         }
     }
-    let body = if alert.is_some() {
+    let body = if review {
+        "Open Reminders in Sillok to review overdue items."
+    } else if alert.is_some() {
         "A reminder is due."
     } else {
         "Test notification received."
