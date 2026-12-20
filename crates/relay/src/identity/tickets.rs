@@ -100,3 +100,88 @@ impl Tickets {
         self.inner.lock().await.retain(|_, v| v.expires > now);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identity::gate::Gate;
+
+    /// Generate a settings ticket without providing any login grant.
+    fn pending() -> Result<Ticket> {
+        let name = match Gate::name("synthetic".to_owned()) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Ticket::Manage(Editor {
+            name,
+            user: Identity {
+                handle: uuid::Uuid::now_v7(),
+                subject: [1; 32],
+                version: 1,
+            },
+            strong: Timestamp::now(),
+            purpose: Purpose::Settings,
+        }))
+    }
+
+    #[tokio::test]
+    async fn simultaneous_claims_cannot_both_succeed() -> Result<()> {
+        let tickets = Tickets::default();
+        let value = match pending() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let handle = match tickets.issue(value).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let (a, b) = tokio::join!(tickets.take(&handle.0), tickets.take(&handle.0));
+        assert_ne!(a.is_ok(), b.is_ok());
+        assert!(matches!(
+            tickets.take(&handle.0).await,
+            Err(Error::Unauthorized)
+        ));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn expiry_is_enforced_without_a_maintenance_tick() -> Result<()> {
+        let tickets = Tickets::default();
+        let value = match pending() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let handle = match tickets.issue(value).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        for item in tickets.inner.lock().await.values_mut() {
+            item.expires = Instant::now();
+        }
+        assert!(matches!(
+            tickets.take(&handle.0).await,
+            Err(Error::Unauthorized)
+        ));
+        for _ in 0..512 {
+            let next = match pending() {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            match tickets.issue(next).await {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let value = match pending() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert!(matches!(tickets.issue(value).await, Err(Error::Busy)));
+        for item in tickets.inner.lock().await.values_mut() {
+            item.expires = Instant::now();
+        }
+        tickets.prune().await;
+        assert!(tickets.inner.lock().await.is_empty());
+        Ok(())
+    }
+}

@@ -292,7 +292,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     }
     let report = serde_json::json!({"group":group,"retired_devices":2,"protocols":["sse","webtransport"],"verified_position":4,
-        "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"roles_checked":true,"classical_refused":true,"weak_acr_refused":true});
+        "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"roles_checked":true,"classical_refused":true,"missing_account_proof_refused":true});
     println!("{report}");
     Ok(())
 }

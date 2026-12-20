@@ -101,7 +101,7 @@ impl Key {
         };
         let key = match derive_material(password, salt, params) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         Ok(Self(key))
     }

@@ -9,4 +9,6 @@ pub mod passkeys;
 pub mod password;
 pub mod protocol;
 pub mod secrets;
+#[cfg(test)]
+mod tests;
 pub mod tickets;

@@ -204,7 +204,7 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         let user = relay.user(&session);
         let mut live = match attempts.subscribe(&user, transport, index).await {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         setup_us.push(t.elapsed().as_micros() as u64);
         let heads = match user.heads().await {

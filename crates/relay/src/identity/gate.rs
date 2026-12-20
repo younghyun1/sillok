@@ -35,7 +35,10 @@ impl Gate {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let url = origin.api("");
+        let url = match Url::parse(origin.as_str()) {
+            Ok(url) => url,
+            Err(_) => return Err(Error::Config),
+        };
         let webauthn = match url.domain() {
             Some(domain) => {
                 let builder = match WebauthnBuilder::new(domain, &url) {

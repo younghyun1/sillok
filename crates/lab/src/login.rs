@@ -117,6 +117,11 @@ pub async fn enroll(
         Ok(totp) => totp,
         Err(_) => return Err("invalid OTP provisioning".into()),
     };
+    // The previous step must still be in range when the relay receives the proof.
+    let remaining = 30 - jiff::Timestamp::now().as_second().rem_euclid(30);
+    if remaining <= 2 {
+        tokio::time::sleep(std::time::Duration::from_secs(remaining as u64)).await;
+    }
     let otp = match token(&totp, -1) {
         Ok(value) => value,
         Err(error) => return Err(error),

@@ -90,6 +90,9 @@ async fn sample(
     let mut first = Vec::new();
     let mut complete = Vec::new();
     for index in 0..count + 3 {
+        // Draining an HTTP/1.1 chunked body can finish before Hyper returns the socket
+        // to the pool. Give the connection driver a turn outside the timed interval.
+        tokio::time::sleep(Duration::from_millis(1)).await;
         let start = Instant::now();
         let mut answer = match client.get(&url).send().await {
             Ok(value) => value,
@@ -104,7 +107,9 @@ async fn sample(
         };
         match &peer {
             None => peer = Some(connection.clone()),
-            Some(old) if old != connection => return Err("unexpected reconnection".into()),
+            Some(old) if old != connection => {
+                return Err(format!("unexpected {protocol} reconnection on request {index}").into());
+            }
             Some(_) => {}
         }
         let mut body = Vec::with_capacity(48);
