@@ -1,0 +1,14 @@
+# Optional provider. Multiple providers share one dedicated endpoint key, never the account key.
+services:
+  relay:
+    environment:
+      SILLOK_PUSH_KEY_FILE: /run/secrets/push
+      SILLOK_PUSH_TLS: ${SILLOK_PUSH_TLS:-strict}
+      SILLOK_VAPID_KEY_FILE: /run/secrets/vapid
+      SILLOK_VAPID_CONTACT: ${SILLOK_VAPID_CONTACT:?Set a mailto or HTTPS contact URI}
+    secrets: [push, vapid]
+secrets:
+  push:
+    file: ${SILLOK_SECRETS:?Set an absolute private directory}/push.secret
+  vapid:
+    file: ${SILLOK_SECRETS}/vapid.pem

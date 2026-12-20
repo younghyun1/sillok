@@ -51,6 +51,7 @@ fn host_setup_separates_peer_roles_and_does_not_replace_secrets() -> io::Result<
     };
     assert!(serving.contains("runtime.dsn'"));
     assert!(!serving.contains("migrator"));
+    assert!(!output.join("push.secret").exists());
     for role in ["runtime", "migrator"] {
         let dsn = match fs::read_to_string(output.join(format!("{role}.dsn"))) {
             Ok(value) => value,
@@ -74,6 +75,40 @@ fn host_setup_separates_peer_roles_and_does_not_replace_secrets() -> io::Result<
     assert_eq!(account, after);
     assert!(!output.join("compose.env").exists());
     assert!(!output.join("valkey.secret").exists());
+    Ok(())
+}
+
+#[test]
+fn preparing_push_never_enables_a_provider_or_reuses_the_account_secret() -> io::Result<()> {
+    let root = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let output = root.path().join("host");
+    match generate(&output, &["--prepare-push"]) {
+        Ok(()) => {}
+        Err(error) => return Err(error),
+    }
+    let path = output.join("push.secret");
+    let push = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(push.len(), 43);
+    match path.metadata() {
+        Ok(meta) => assert_eq!(meta.permissions().mode() & 0o777, 0o400),
+        Err(error) => return Err(error),
+    }
+    match fs::read(output.join("account.key")) {
+        Ok(account) => assert!(account != push),
+        Err(error) => return Err(error),
+    }
+    for name in ["foreground.env", "relay.conf"] {
+        match fs::read_to_string(output.join(name)) {
+            Ok(env) => assert!(!env.contains("SILLOK_PUSH_KEY_FILE")),
+            Err(error) => return Err(error),
+        }
+    }
     Ok(())
 }
 

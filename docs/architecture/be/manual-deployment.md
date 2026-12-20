@@ -106,6 +106,22 @@ sudo rc-service sillok-relay status
 
 Confirm readiness and enrollment before adding `sudo rc-update add sillok-relay default`. For a socket-only deployment, run the local health check under the service identity. A proxy needs explicit directory traversal and socket access under a dedicated group. Keep the socket directory writable only by the relay. For tiered caching add a protected `SILLOK_VALKEY_PASSWORD_FILE` export to the root-owned configuration. Keep migration credentials and Git access out of this service.
 
+## Optional mobile and browser push
+
+The base service has no push worker. Configure only the providers in use. For a new installation, `sillok-setup --prepare-push` with the existing setup arguments also creates a private `push.secret` for endpoint encryption. For an existing installation, provision a new independent 32-byte CSPRNG secret encoded as unpadded base64url if one does not already exist. Preserve that key across upgrades. Reusing `account.key` is rejected. Never place provider credentials in the web assets, source tree or logs.
+
+| Provider | Private file | Additional settings |
+| --- | --- | --- |
+| Apple | `apns.p8`, the APNs signing key | `SILLOK_APNS_TEAM`, `SILLOK_APNS_KEY_ID`, `SILLOK_APNS_TOPIC` matching the signed bundle ID, and `SILLOK_APNS_ENVIRONMENT` set to `sandbox` or `production` |
+| Android FCM | `firebase.json`, the messaging service account for the app's Firebase project | Use the FCM build with matching public app settings and installation ID registration. Standalone has no Firebase SDK. |
+| Browser | `vapid.pem`, a P-256 PKCS#8 private key | `SILLOK_VAPID_CONTACT` with a `mailto:` or HTTPS contact URI |
+
+**OpenRC.** Install `push.secret` and the selected provider files under `/etc/sillok` as root with group `sillok-relay` and mode 0440. In the root-owned `/etc/conf.d/sillok-relay` export `SILLOK_PUSH_KEY_FILE=/etc/sillok/push.secret` and only the selected paths from `SILLOK_APNS_KEY_FILE=/etc/sillok/apns.p8`, `SILLOK_FCM_ACCOUNT_FILE=/etc/sillok/firebase.json` and `SILLOK_VAPID_KEY_FILE=/etc/sillok/vapid.pem`. Export their additional settings from the table. For foreground deployment set the same variables with paths readable by that account.
+
+**Systemd.** Install the same secret files as root with mode 0400. Put the non-secret settings in `/etc/sillok/relay.conf`. Install `sillok-relay-push.conf` and the selected `sillok-relay-apns.conf`, `sillok-relay-fcm.conf` or `sillok-relay-webpush.conf` files under `/etc/systemd/system/sillok-relay.service.d/`. Reload the unit before restarting.
+
+Keep `SILLOK_PUSH_TLS=strict` unless the operator explicitly accepts classical TLS 1.3 for outbound provider requests with `compatible`. The provider and OAuth endpoints must support the selected policy. Check the startup log for the intended providers. Enroll a test device with explicit consent. Foreground synchronization and native reminders continue without a successful wake. The backup job can escrow `push.secret` separately. Reprovision external provider credentials during recovery.
+
 ## Scheduled Git backups
 
 Use the separate `bin/sillok-backup` tool and [backup and recovery guide](git-backup.md) for either supervisor. The archive includes a 15-minute Cronie entry, systemd timer, service unit and `postgresql/backup.sql`. Verify a complete restore before enabling one scheduler. Retain separate physical database backups and the original account secret.

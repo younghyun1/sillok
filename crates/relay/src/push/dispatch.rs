@@ -14,6 +14,7 @@ use futures_util::{StreamExt, stream};
 use reqwest::{Client, RequestBuilder};
 use sillok_link::tls;
 use sillok_wire::{
+    account::Lookup,
     box_key::Key,
     push::{Capabilities, Registration, Service},
 };
@@ -59,9 +60,26 @@ impl Bridge {
     }
 }
 
+/// Check the endpoint key against the relay's existing account binding after canonical decoding.
+fn endpoint_key(raw: &str, account_binding: &[u8; 32]) -> Result<Key> {
+    let mut bytes = Zeroizing::new([0; 32]);
+    if raw.len() != 43
+        || BASE64URL_NOPAD
+            .decode_mut(raw.as_bytes(), bytes.as_mut())
+            .is_err()
+        || Lookup::new(&bytes).binding() == *account_binding
+    {
+        return Err(Error::Config);
+    }
+    match Key::read(bytes.as_ref()) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(error.into()),
+    }
+}
+
 impl Providers {
     /// Fail closed on partial deployments. A server key never doubles as a content key.
-    pub fn load() -> Result<Option<Self>> {
+    pub fn load(account_binding: &[u8; 32]) -> Result<Option<Self>> {
         let apple = match Apple::load() {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -87,14 +105,11 @@ impl Providers {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let bytes = match BASE64URL_NOPAD.decode(raw.as_bytes()) {
-            Ok(v) => Zeroizing::new(v),
-            Err(_) => return Err(Error::Config),
-        };
-        let key = match Key::read(&bytes) {
+        let key = match endpoint_key(&raw, account_binding) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
+        drop(raw);
         let policy = match mode("SILLOK_PUSH_TLS") {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -191,5 +206,18 @@ async fn deliver(request: RequestBuilder) {
         Ok(response) if response.status().is_success() => {}
         Ok(response) => tracing::warn!(status = response.status().as_u16(), "Wake signal declined"),
         Err(_) => tracing::warn!("Wake provider unreachable"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn endpoint_secrets_are_distinct_from_account_keys() {
+        let binding = Lookup::new(&[1; 32]).binding();
+        assert!(endpoint_key(&BASE64URL_NOPAD.encode(&[1; 32]), &binding).is_err());
+        assert!(endpoint_key(&BASE64URL_NOPAD.encode(&[2; 32]), &binding).is_ok());
+        assert!(endpoint_key("short", &binding).is_err());
     }
 }

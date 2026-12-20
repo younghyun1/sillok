@@ -1,0 +1,17 @@
+# Optional provider. Multiple providers share one dedicated endpoint key, never the account key.
+services:
+  relay:
+    environment:
+      SILLOK_PUSH_KEY_FILE: /run/secrets/push
+      SILLOK_PUSH_TLS: ${SILLOK_PUSH_TLS:-strict}
+      SILLOK_APNS_KEY_FILE: /run/secrets/apns
+      SILLOK_APNS_TEAM: ${SILLOK_APNS_TEAM:?Set the Apple team identifier}
+      SILLOK_APNS_KEY_ID: ${SILLOK_APNS_KEY_ID:?Set the APNs signing key ID}
+      SILLOK_APNS_TOPIC: ${SILLOK_APNS_TOPIC:?Set the signed bundle identifier}
+      SILLOK_APNS_ENVIRONMENT: ${SILLOK_APNS_ENVIRONMENT:?Choose sandbox or production}
+    secrets: [push, apns]
+secrets:
+  push:
+    file: ${SILLOK_SECRETS:?Set an absolute private directory}/push.secret
+  apns:
+    file: ${SILLOK_SECRETS}/apns.p8

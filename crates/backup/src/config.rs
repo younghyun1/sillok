@@ -128,12 +128,13 @@ impl Settings {
                 Err(error) => return Err(error),
             }
         }
-        match secret(&self.source.account_key) {
-            Ok(_) => {}
+        let account = match secret(&self.source.account_key) {
+            Ok(value) => value,
             Err(error) => return Err(error),
-        }
+        };
         if let Some(path) = &self.source.push_key {
             match secret(path) {
+                Ok(value) if value == account => return Err(Error::Config),
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }

@@ -156,7 +156,7 @@ pub fn load() -> Result<Settings> {
     };
     let assets = env::var_os("SILLOK_ASSETS").map(PathBuf::from);
     tracing::info!(server=?server_mode,"TLS 1.3 policy loaded");
-    let push = match crate::push::dispatch::Providers::load() {
+    let push = match crate::push::dispatch::Providers::load(&gate.keys.binding()) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

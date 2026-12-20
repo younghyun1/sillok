@@ -91,6 +91,26 @@ For a manual host see [PostgreSQL and systemd setup](manual-deployment.md#postgr
 3. Run `sillok-relay migrate` with `SILLOK_MIGRATION_URL_FILE`. Apply [grants.sql](../../../deployment/postgresql/grants.sql) as `sillok_migrator`. Configure `SILLOK_DATABASE_URL_FILE` for `bootstrap` and `serve` only. The service rejects an administrator, an unprotected stream table, a pending recovery or a pre-18 database.
 4. For an external relay build, include `--features quic,valkey` if required. Keep the application assets and image on the same revision. Check the unit with `systemd-analyze verify` on its destination before activation.
 
+## Optional push providers
+
+[Standalone deployment](manual-deployment.md#optional-mobile-and-browser-push) covers OpenRC and systemd. For Compose append only the desired overlays to the same `relay` array used for deployment. `configure` generates a separate `push.secret`. Store the selected provider files in the same protected credential directory and grant read access to the relay container UID. The overlays mount the files only into the serving container. Administrators can combine all three. A deployment without overlays sends no background signals.
+
+| Overlay | Files alongside `push.secret` | Operator settings |
+| --- | --- | --- |
+| [APNs](../../../deployment/compose.apns.yaml) | `apns.p8` | Export `SILLOK_APNS_TEAM`, `SILLOK_APNS_KEY_ID`, `SILLOK_APNS_TOPIC` and `SILLOK_APNS_ENVIRONMENT` matching the signed app. |
+| [FCM](../../../deployment/compose.fcm.yaml) | `firebase.json` | Use a restricted service account from the same project as the [Android client](../../design/fe/mobile.md#mobile-wake-signals). |
+| [Web Push](../../../deployment/compose.webpush.yaml) | `vapid.pem` | Export `SILLOK_VAPID_CONTACT` as a `mailto:` or HTTPS URI. |
+
+For example, to enable Android wake signals on an already provisioned relay, prepare the Firebase file and update the service with the same project, image and database options. Preserve the overlay on subsequent starts.
+
+```bash
+relay+=(-f deployment/compose.fcm.yaml)
+"${relay[@]}" config --quiet
+"${relay[@]}" up -d --no-deps --no-build relay
+```
+
+`SILLOK_PUSH_TLS` defaults to `strict`. Test OAuth and provider compatibility before relying on delivery. Check the startup log for the selected provider flags, then verify registration, opt-out and delivery with a consented test account on each target device. Provider acceptance alone does not establish notification delivery.
+
 ## Scheduled Git snapshots
 
 The [server backup job](git-backup.md) can use the existing private logs repository on the separate `sillok-server-v1` branch. It includes shared streams, accounts and authentication state. The relay receives no Git credentials. Run the host job every 15 minutes with Cronie or systemd. Keep the base backup and WAL procedures below for point-in-time recovery.

@@ -12,7 +12,7 @@ use std::{
 
 /// Create a new standalone Sillok deployment using PostgreSQL peer authentication.
 #[derive(clap::Parser)]
-#[command(about, version)]
+#[command(name = "sillok-setup", about, version)]
 pub struct Setup {
     /// New, absolute private directory outside source control. Never overwritten.
     #[arg(long)]
@@ -34,6 +34,9 @@ pub struct Setup {
     /// Optional dedicated Valkey socket. Generates the account ACL and enables tiered caching.
     #[arg(long)]
     valkey_socket: Option<PathBuf>,
+    /// Generate a separate push.secret for endpoint encryption. Provider access stays disabled.
+    #[arg(long)]
+    prepare_push: bool,
     /// Absolute web asset directory. Defaults to the web directory beside bin.
     #[arg(long)]
     assets: Option<PathBuf>,
@@ -163,6 +166,16 @@ impl Setup {
             Err(error) => return Err(error),
         }
         drop(account);
+        if self.prepare_push {
+            let push = match token() {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            match private(root, "push.secret", &push) {
+                Ok(()) => {}
+                Err(error) => return Err(error),
+            }
+        }
         for role in ["runtime", "migrator"] {
             let dsn = format!(
                 "host='{pg}' port={} dbname=sillok user=sillok_{role}\n",

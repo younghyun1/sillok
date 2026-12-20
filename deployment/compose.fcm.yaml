@@ -1,0 +1,13 @@
+# Optional provider. Multiple providers share one dedicated endpoint key, never the account key.
+services:
+  relay:
+    environment:
+      SILLOK_PUSH_KEY_FILE: /run/secrets/push
+      SILLOK_PUSH_TLS: ${SILLOK_PUSH_TLS:-strict}
+      SILLOK_FCM_ACCOUNT_FILE: /run/secrets/firebase
+    secrets: [push, firebase]
+secrets:
+  push:
+    file: ${SILLOK_SECRETS:?Set an absolute private directory}/push.secret
+  firebase:
+    file: ${SILLOK_SECRETS}/firebase.json

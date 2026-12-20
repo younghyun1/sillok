@@ -54,6 +54,10 @@ pub(super) fn archive(folder: &Path, binaries: &Path) -> io::Result<()> {
         "postgresql/recovery-end.sql",
         "sillok-relay.service",
         "sillok-relay-valkey.conf",
+        "sillok-relay-push.conf",
+        "sillok-relay-apns.conf",
+        "sillok-relay-fcm.conf",
+        "sillok-relay-webpush.conf",
         "valkey.conf.example",
         "relay.conf.example",
     ] {
