@@ -5,6 +5,7 @@ use crate::{
     app::{
         events::{Action, Panel, Ui},
         model::App,
+        viewport::Rail,
     },
     controls::{
         parts::*,
@@ -45,32 +46,23 @@ pub fn view(app: &App) -> View<'_> {
     if let Some(page) = &app.page {
         // Keep open reminders visible even when a large import lands earlier today.
         let today = app.query.date == app.today() && app.query.pane != Pane::Upcoming;
-        let history = if today && app.query.pane == Pane::Today {
-            page.timeline
-                .iter()
-                .take_while(|tick| {
-                    tick.when <= app.now && !tick.planned.is_some_and(|slot| slot.open())
-                })
-                .count()
-        } else {
-            0
-        };
-        let mut visible = page.timeline.as_slice();
-        if history >= 3 && history < visible.len() {
-            let label = if app.earlier {
-                format!("Hide earlier activity ({history})")
-            } else {
-                visible = &visible[history..];
-                format!("Show earlier activity ({history})")
-            };
+        let visible = Rail::new(
+            &page.timeline,
+            app.now,
+            today && app.query.pane == Pane::Today,
+            app.earlier,
+        );
+        if visible.foldable != 0 {
+            let verb = if app.earlier { "Hide" } else { "Show" };
+            let label = format!("{verb} earlier activity ({})", visible.foldable);
             rail = rail.push(labelled(label, Ui::Earlier, Kind::Muted));
         }
         let base = app.rail.min(visible.len().saturating_sub(1) / 32);
         let start = base * 32;
         let mut ticks = Column::new().spacing(7).width(Fill);
-        let boundary = visible.partition_point(|tick| tick.when <= app.now);
+        let boundary = visible.boundary;
         let mut previous = None;
-        for (index, tick) in visible.iter().enumerate().skip(start).take(32) {
+        for (index, tick) in visible.visible().enumerate().skip(start).take(32) {
             let date = app.zone.to_datetime(tick.when).date();
             if app.query.pane == Pane::Upcoming && previous != Some(date) {
                 ticks = ticks.push(heading(date.strftime("%a, %-d %b").to_string(), 14));

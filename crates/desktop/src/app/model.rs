@@ -237,7 +237,13 @@ impl App {
             Some(v) => v,
             None => self.preferences.compact,
         };
-        if compact { 32. } else { 40. }
+        if self.preferences.scale() >= 1.5 || (self.size.width < 430. && !compact) {
+            54.
+        } else if compact {
+            32.
+        } else {
+            40.
+        }
     }
 
     /// Keep actionable feedback until the user retries or dismisses it.

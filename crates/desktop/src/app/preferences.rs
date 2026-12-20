@@ -31,6 +31,17 @@ pub struct Preferences {
 }
 
 impl Preferences {
+    /// Retain legibility on the lock screen without retaining archive or selection identifiers.
+    pub(super) fn display_only(&self) -> Self {
+        Self {
+            appearance: self.appearance,
+            large: self.large,
+            reduce_motion: self.reduce_motion,
+            rtl: self.rtl,
+            ..Self::default()
+        }
+    }
+
     /// Bound zoom to avoid rendering controls smaller than their hit targets.
     pub fn scale(&self) -> f32 {
         match self.large {

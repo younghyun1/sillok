@@ -1,11 +1,11 @@
 //! On-device preferences and one-tap reminder actions.
 use super::{
-    events::{Message, Panel, Setting},
+    events::{Message, Panel, Setting, Zoom},
     jobs::{Job, Write},
     model::App,
     motion::Motion,
 };
-use iced::Task;
+use iced::{Size, Task, window};
 use sillok::local::api::Request;
 
 impl App {
@@ -13,6 +13,36 @@ impl App {
     pub(super) fn reminders(&mut self) -> Task<Message> {
         self.review_revision = self.review_revision.wrapping_add(1);
         self.call(Job::Reminders(self.review_revision), Request::Reminders)
+    }
+
+    /// A program zoom changes Iced's logical viewport without a window resize event.
+    /// Window actions take application points. Iced applies both application and display scaling.
+    pub(super) fn rescale(&mut self, before: f32, task: Task<Message>) -> Task<Message> {
+        let scale = self.preferences.scale();
+        if before == scale {
+            return task;
+        }
+        self.size = Size::new(
+            self.size.width * before / scale,
+            self.size.height * before / scale,
+        );
+        let minimum = Size::new(356., (440. / scale).max(280.));
+        let needed = Size::new(
+            self.size.width.max(minimum.width),
+            self.size.height.max(minimum.height),
+        );
+        let grow = needed != self.size;
+        Task::batch([
+            task,
+            window::oldest().and_then(move |id| {
+                let limits = window::set_min_size(id, Some(minimum));
+                if grow {
+                    limits.chain(window::resize(id, needed))
+                } else {
+                    limits
+                }
+            }),
+        ])
     }
 
     /// Profile preferences never change an occurrence or another device's notification policy.
@@ -24,7 +54,18 @@ impl App {
                 prefs.reduce_motion = !prefs.reduce_motion;
                 self.motion = Motion::idle();
             }
-            Setting::Scale => prefs.large = (prefs.large + 1) % 4,
+            Setting::Scale(zoom) => {
+                let level = match zoom {
+                    Zoom::In => prefs.large.saturating_add(1),
+                    Zoom::Out => prefs.large.saturating_sub(1),
+                    Zoom::Level(level) => level,
+                }
+                .min(3);
+                if prefs.large == level {
+                    return Task::none();
+                }
+                prefs.large = level;
+            }
             Setting::Clock => prefs.clock12 = !prefs.clock12,
             Setting::Sunday => prefs.sunday = !prefs.sunday,
             Setting::Rtl => prefs.rtl = !prefs.rtl,

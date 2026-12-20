@@ -207,3 +207,28 @@ fn resumed_merge_keeps_draft_and_picks_up_an_independent_disable()
     );
     Ok(())
 }
+
+/// A locked profile permits keyboard zoom without a preference write or access to a vault.
+#[test]
+fn zoom_reflows_without_a_resize_and_retains_no_prior_selection() {
+    use super::events::{Message, Setting, Ui, Zoom};
+    use super::model::App;
+    let (mut app, initial) = App::new(std::sync::Arc::from(std::path::Path::new("unused")));
+    drop(initial);
+    let original = iced::Size::new(1060., 870.);
+    drop(app.update(Message::Resize(original)));
+    let zoom = |kind| Message::Ui(Ui::Setting(Setting::Scale(kind)));
+    for _ in 0..4 {
+        drop(app.update(zoom(Zoom::In)));
+    }
+    assert_eq!(app.size, iced::Size::new(530., 435.));
+    app.preferences.archive = Some(Uuid::from_u128(1));
+    drop(app.locked());
+    assert_eq!(app.preferences.large, 3);
+    assert!(app.preferences.archive.is_none() && !app.prefs_writing);
+    drop(app.update(zoom(Zoom::Out)));
+    drop(app.update(zoom(Zoom::Level(0))));
+    assert_eq!(app.size, original);
+    drop(app.update(zoom(Zoom::Out)));
+    assert_eq!(app.size, original);
+}

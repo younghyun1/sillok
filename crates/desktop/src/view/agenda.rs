@@ -107,10 +107,16 @@ fn week(app: &App) -> View<'_> {
     } else {
         offset
     };
-    let mut strip = row![glyph(icon::chevron_left(), "Previous week", Ui::Day(-7))]
+    let single = app.size.width < 430.;
+    let (previous, next, delta) = if single {
+        ("Previous day", "Next day", 1)
+    } else {
+        ("Previous week", "Next week", 7)
+    };
+    let mut strip = row![glyph(icon::chevron_left(), previous, Ui::Day(-delta))]
         .align_y(Center)
         .spacing(4);
-    if app.size.width < 430. {
+    if single {
         strip = strip.push(
             labelled(
                 selected.strftime("%a, %-d %b").to_string(),
@@ -141,13 +147,14 @@ fn week(app: &App) -> View<'_> {
                         .padding([8, 1])
                         .width(Fill)
                         .style(styles::button(kind))
+                        .toggle(active)
                         .on_press(Ui::Date(date)),
                 );
             }
         }
     }
     strip
-        .push(glyph(icon::chevron_right(), "Next week", Ui::Day(7)))
+        .push(glyph(icon::chevron_right(), next, Ui::Day(delta)))
         .into()
 }
 
@@ -168,10 +175,17 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
         .iter()
         .filter(|r| !r.completed && !r.trashed && (!r.scheduled || r.next.is_some()))
         .count();
-    let label = if app.query.pane == Pane::Today {
-        format!("{n} open")
+    let suffix = if app.query.after.is_some() || page.next.is_some() {
+        " on this page"
     } else {
-        format!("{} items", page.items.len())
+        ""
+    };
+    let label = if app.query.pane == Pane::Today {
+        format!("{n} open{suffix}")
+    } else {
+        let count = page.items.len();
+        let noun = if count == 1 { "item" } else { "items" };
+        format!("{count} {noun}{suffix}")
     };
     let mut controls = row![heading(label, 14), space::horizontal()]
         .align_y(Center)

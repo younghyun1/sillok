@@ -106,6 +106,19 @@ impl App {
         self.fetch()
     }
 
+    /// Keep the same top row when a change of density introduces a second line of text.
+    pub(super) fn reflow_rows(&mut self, previous: f32, task: Task<Message>) -> Task<Message> {
+        let Some(page) = self.page.as_ref() else {
+            return task;
+        };
+        let height = self.row_height();
+        if previous == height || self.offset == 0. {
+            return task;
+        }
+        self.offset = Anchor::at(Some(page), previous, self.offset).apply(page, height);
+        Task::batch([task, scroll(self.offset)])
+    }
+
     /// Restore after mounting the new scrollable. Intervening inserts move the viewport with its row.
     pub(super) fn anchor_page(&mut self, page: &Page) -> Task<Message> {
         let height = self.row_height();

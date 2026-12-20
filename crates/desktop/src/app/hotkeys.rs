@@ -1,7 +1,7 @@
 //! Shortcuts are globally available without consuming IME events inside an editor.
 
 use super::{
-    events::{Message, Panel, Ui},
+    events::{Message, Panel, Setting, Ui, Zoom},
     model::App,
 };
 use iced::{
@@ -136,6 +136,15 @@ fn keypress(event: Event, status: Status, id: window::Id) -> Option<Message> {
                 && status == Status::Ignored =>
         {
             return Some(Message::UndoShortcut);
+        }
+        Key::Character("=" | "+") if command && !modifiers.alt() => {
+            Ui::Setting(Setting::Scale(Zoom::In))
+        }
+        Key::Character("-") if command && !modifiers.alt() => {
+            Ui::Setting(Setting::Scale(Zoom::Out))
+        }
+        Key::Character("0") if command && !modifiers.alt() => {
+            Ui::Setting(Setting::Scale(Zoom::Level(0)))
         }
         Key::Character("k") if command => Ui::ToggleSearch(true),
         Key::Character("f") if command => Ui::ToggleSearch(false),

@@ -113,10 +113,20 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     } else if let Some(accent) = card.accent {
         line = line.push(icon::tag().size(13).color(decoration(accent)));
     }
+    let wrapped = app.row_height() > 40.;
     let title = text(card.title.as_str())
         .size(15)
-        .wrapping(text::Wrapping::None)
+        .wrapping(if wrapped {
+            text::Wrapping::WordOrGlyph
+        } else {
+            text::Wrapping::None
+        })
         .width(Fill);
+    let title = if wrapped {
+        title.height(38).align_y(Center)
+    } else {
+        title
+    };
     let select = if app.shift {
         Ui::SelectRange(key)
     } else if !app.bulk.is_empty() {

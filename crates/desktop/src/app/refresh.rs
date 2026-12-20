@@ -92,6 +92,7 @@ impl App {
         let (mut fresh, inspect) = Self::new(std::sync::Arc::clone(&self.path));
         drop(inspect);
         fresh.size = self.size;
+        fresh.preferences = self.preferences.display_only();
         fresh.mode = self.mode;
         fresh.startup = self.startup;
         fresh.epoch = self.epoch + 1;
@@ -118,6 +119,7 @@ impl App {
     pub fn locked(&mut self) -> Task<Message> {
         let (mut fresh, task) = Self::new(std::sync::Arc::clone(&self.path));
         fresh.size = self.size;
+        fresh.preferences = self.preferences.display_only();
         fresh.mode = self.mode;
         fresh.startup = self.startup;
         fresh.epoch = self.epoch + 1;

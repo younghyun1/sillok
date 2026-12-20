@@ -2,7 +2,7 @@
 
 use crate::{
     app::{
-        events::{Panel, Setting as S, Ui},
+        events::{Panel, Setting as S, Ui, Zoom},
         model::App,
         preferences::Appearance as A,
     },
@@ -24,6 +24,14 @@ pub fn settings(app: &App) -> View<'_> {
     ] {
         modes = modes.push(choice(label, prefs.appearance == mode, Ui::Theme(mode)));
     }
+    let mut sizes = row![].spacing(6);
+    for (level, label) in [(0, "100%"), (1, "125%"), (2, "150%"), (3, "200%")] {
+        sizes = sizes.push(choice(
+            label,
+            prefs.large == level,
+            Ui::Setting(S::Scale(Zoom::Level(level))),
+        ));
+    }
     let mut body = column![
         panel_title("Settings"),
         labelled(
@@ -42,11 +50,8 @@ pub fn settings(app: &App) -> View<'_> {
             Ui::Setting(S::Sunday)
         ),
         switch("Right-to-left panels", prefs.rtl, Ui::Setting(S::Rtl)),
-        labelled(
-            format!("Text size · {}%", (prefs.scale() * 100.) as u16),
-            Ui::Setting(S::Scale),
-            Kind::Outline
-        ),
+        small("Text size"),
+        sizes.wrap().vertical_spacing(5),
         action(
             icon::map_pin(),
             "Open this view at launch",

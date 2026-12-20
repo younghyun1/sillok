@@ -27,7 +27,19 @@ impl App {
             }
             _ => {}
         }
+        let scale = self.preferences.scale();
+        let row = self.row_height();
+        let resize = matches!(
+            message,
+            Message::Resize(_) | Message::Ui(Ui::Setting(super::events::Setting::Compact))
+        );
         let task = self.reduce(message);
+        let task = self.rescale(scale, task);
+        let task = if resize || self.preferences.scale() != scale {
+            self.reflow_rows(row, task)
+        } else {
+            task
+        };
         if self.access.active() {
             Task::batch([task, self.describe()])
         } else {
@@ -107,6 +119,9 @@ impl App {
     fn input(&mut self, intent: Ui) -> Task<Message> {
         if self.busy || self.closing.is_some() || self.lock_after_save {
             return Task::none();
+        }
+        if let Ui::Setting(setting @ super::events::Setting::Scale(_)) = intent {
+            return self.setting(setting);
         }
         if self.session.is_none() {
             match intent {

@@ -82,7 +82,7 @@ pub enum Panel {
 pub enum Setting {
     Compact,
     Motion,
-    Scale,
+    Scale(Zoom),
     Clock,
     Sunday,
     Rtl,
@@ -94,6 +94,14 @@ pub enum Setting {
     Forget,
     Startup,
     Login,
+}
+
+/// Keyboard steps and explicit text-size selections use the same bounded scale.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Zoom {
+    In,
+    Out,
+    Level(u8),
 }
 
 #[derive(Clone)]
