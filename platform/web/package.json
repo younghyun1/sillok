@@ -14,9 +14,9 @@
   },
   "dependencies": {
     "@solidjs/router": "2.0.1",
-    "@solidjs/web": "2.0.5",
+    "@solidjs/web": "2.0.6",
     "lucide": "1.94.0",
-    "solid-js": "2.0.5"
+    "solid-js": "2.0.6"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

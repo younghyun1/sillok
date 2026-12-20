@@ -41,7 +41,7 @@ url = { version = "2.5.9", default-features = false, features = ["std", "serde"]
 sha2 = { version = "0.11.3", default-features = false }
 
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-tokio = { version = "1.54.2", default-features = false, features = ["sync", "net", "macros", "parking_lot", "rt", "time"] }
+tokio = { version = "1.55.0", default-features = false, features = ["sync", "net", "macros", "parking_lot", "rt", "time"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 crossbeam-channel = { version = "0.5.17", default-features = false, features = ["std"] }
 windows = { version = "0.101.0", default-features = false, features = ["std"] }
