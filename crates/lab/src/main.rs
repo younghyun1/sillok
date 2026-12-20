@@ -11,8 +11,8 @@ mod fixtures;
 mod handoff;
 mod handshake;
 mod installation;
-mod issuer;
 mod local;
+mod login;
 mod measure;
 mod metrics;
 #[cfg(target_os = "linux")]

@@ -59,16 +59,7 @@ impl Relay {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let url = match url::Url::parse(&raw) {
-            Ok(value) => value,
-            Err(_) => return Err(Error::Origin),
-        };
-        if url.scheme() != "https"
-            || url.host().is_none()
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.fragment().is_some()
-        {
+        if raw != format!("{}/signin/#{}", self.origin.as_str(), start.state) {
             return Err(Error::Origin);
         }
         Ok(raw)

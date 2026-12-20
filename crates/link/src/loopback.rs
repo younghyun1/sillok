@@ -34,6 +34,7 @@ impl Callback {
             port,
             state: pending.state.clone(),
             challenge: s256(&pending.verifier),
+            enrollment: None,
         };
         Ok((Self { listener, port }, start))
     }

@@ -172,10 +172,14 @@ pub(crate) async fn begin(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let (callback, start) = match crate::callback::Callback::new(&pending, redirect).await {
+    let (callback, mut start) = match crate::callback::Callback::new(&pending, redirect).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    match start.enroll(invite.as_deref()) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
     let url = match relay.begin(&start).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),

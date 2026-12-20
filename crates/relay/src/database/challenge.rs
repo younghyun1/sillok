@@ -37,6 +37,7 @@ pub async fn begin(pool: &Pool, start: &Start) -> Result<()> {
             c::challenge_method.eq(method),
             c::challenge_port.eq(i32::from(start.port)),
             c::challenge_expires.eq(expires),
+            c::challenge_enrollment.eq(start.enrollment.as_ref().map(|digest| digest.as_slice())),
         ))
         .execute(&mut cx)
         .await
@@ -60,8 +61,13 @@ pub async fn lookup(pool: &Pool, state: &str, consume: bool) -> Result<Start> {
     let filter = c::table
         .filter(c::challenge_state.eq(hash.as_bytes().as_slice()))
         .filter(c::challenge_expires.gt(now));
-    let columns = (c::challenge_method, c::challenge_port, c::challenge_pkce);
-    type Row = (String, i32, String);
+    let columns = (
+        c::challenge_method,
+        c::challenge_port,
+        c::challenge_pkce,
+        c::challenge_enrollment,
+    );
+    type Row = (String, i32, String, Option<Vec<u8>>);
     let row = if consume {
         diesel::delete(filter)
             .returning(columns)
@@ -75,7 +81,7 @@ pub async fn lookup(pool: &Pool, state: &str, consume: bool) -> Result<Start> {
             .await
             .optional()
     };
-    let (method, port, challenge) = match row {
+    let (method, port, challenge, digest) = match row {
         Ok(Some(value)) => value,
         Ok(None) => return Err(Error::Unauthorized),
         Err(error) => return Err(error.into()),
@@ -90,7 +96,15 @@ pub async fn lookup(pool: &Pool, state: &str, consume: bool) -> Result<Start> {
         Ok(value) => value,
         Err(_) => return Err(Error::Invalid),
     };
+    let enrollment = match digest {
+        Some(value) => match value.try_into() {
+            Ok(digest) => Some(digest),
+            Err(_) => return Err(Error::Invalid),
+        },
+        None => None,
+    };
     Ok(Start {
+        enrollment,
         target,
         port,
         challenge,

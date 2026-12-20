@@ -184,6 +184,12 @@ impl Flow {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
+                let Some(pending) = &self.login else {
+                    return Err(Error::Login);
+                };
+                if url != format!("{origin}/signin/#{}", pending.state) {
+                    return Err(Error::Trust);
+                }
                 done(Response::Browser { url }, false)
             }
             Account::Login => {

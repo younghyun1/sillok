@@ -22,6 +22,7 @@ pub struct Installation {
     pub address: Address,
     pub fingerprint: String,
     pub access: Session,
+    pub factor: crate::login::Factor,
 }
 
 impl Installation {
@@ -64,11 +65,19 @@ impl Installation {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let access =
-            match auth::login(&lab.relay, subject, address.account, &signer, Some(code)).await {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
+        let (access, factor) = match auth::login(
+            &lab.relay,
+            &lab.pem,
+            subject,
+            address.account,
+            &signer,
+            code,
+        )
+        .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         drop(signer);
         let origin = lab.relay.origin.as_str().to_owned();
         let initialized = tokio::task::spawn_blocking(move || -> Result<_> {
@@ -98,6 +107,7 @@ impl Installation {
             client,
             address,
             fingerprint,
+            factor,
             access,
         };
         match result

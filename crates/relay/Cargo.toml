@@ -13,6 +13,16 @@ workspace = true
 quic = ["dep:wtransport", "dep:quinn", "sillok-link/quic"]
 
 [dependencies]
+argon2 = { workspace = true, features = ["password-hash"] }
+unicode-normalization.workspace = true
+totp-rs.workspace = true
+qrcode.workspace = true
+nutype.workspace = true
+webauthn-rs-proto = {version="0.6.3",default-features=false}
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui"] }
+governor = { version = "0.10.4", default-features = false, features = ["std", "quanta"] }
+passwords = {version = "3.1.19", default-features = false, features = ["common-password"]}
+constant_time_eq = { version = "0.6.2", default-features = false }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem", "aws_lc_rs"] }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
 wtransport = { workspace = true, optional = true }

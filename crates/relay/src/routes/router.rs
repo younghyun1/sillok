@@ -22,7 +22,7 @@ use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 pub fn build(app: App, assets: Option<PathBuf>) -> Router {
     let small = Router::new()
         .route("/auth/begin", post(auth::begin))
-        .route("/auth/callback", get(auth::callback))
+        .route("/auth/step", post(super::identity::step))
         .route("/auth/exchange", post(auth::complete))
         .route("/auth/refresh", post(auth::renew))
         .route("/auth/logout", post(auth::logout))
@@ -119,7 +119,9 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Result<R
 
 /// Never cache credential or archive responses. Restrict scripts and background workers to this origin.
 async fn harden(request: Request, next: Next) -> Response {
-    let private = request.uri().path().starts_with("/v2/") || request.uri().query().is_some();
+    let sign_in = request.uri().path().starts_with("/signin/");
+    let private =
+        sign_in || request.uri().path().starts_with("/v2/") || request.uri().query().is_some();
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     if private {
@@ -140,6 +142,15 @@ async fn harden(request: Request, next: Next) -> Response {
     );
     headers.insert("content-security-policy",HeaderValue::from_static(
         "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"));
+    if sign_in {
+        headers.insert(
+            "cross-origin-opener-policy",
+            HeaderValue::from_static("same-origin"),
+        );
+        headers.insert("permissions-policy",HeaderValue::from_static("publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()"));
+        headers.insert("content-security-policy",HeaderValue::from_static(
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"));
+    }
     response
 }
 

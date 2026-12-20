@@ -1,11 +1,14 @@
-//! One-use enrollment and strong provider logins. A registered device has no archive grants.
+//! One-use enrollment and local account logins. A registered device has no archive grants.
 
 use super::{
     connect::{Pool, acquire},
     schema::{account, audit, device, enrollment},
     sessions,
 };
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    identity::credential::Grant,
+};
 use diesel::{dsl::now, prelude::*};
 use diesel_async::{AsyncConnection, AsyncPgConnection as Pg, RunQueryDsl};
 use jiff::{SignedDuration, Timestamp};
@@ -14,15 +17,6 @@ use sillok_wire::{
     authorization::{Exchange, secret, valid},
 };
 use uuid::Uuid;
-
-/// Provider identity is always bound to the configured issuer as well as the stable subject.
-pub fn subject(issuer: &str, sub: &str) -> [u8; 32] {
-    let mut hash = blake3::Hasher::new_derive_key("sillok v2 issuer and subject");
-    hash.update(issuer.as_bytes())
-        .update(&[0])
-        .update(sub.as_bytes());
-    *hash.finalize().as_bytes()
-}
 
 /// The offline initialization command may create exactly one administrative enrollment.
 /// Replacing an expired unconsumed bootstrap is allowed before the first account exists.
@@ -135,17 +129,18 @@ async fn admit(conn: &mut Pg, hash: &[u8], exchange: &Exchange) -> Result<Uuid> 
 }
 
 /// An existing device cannot silently change its public keys or move between accounts.
-pub async fn sign_in(
-    pool: &Pool,
-    subject: [u8; 32],
-    exchange: &Exchange,
-    strong: Timestamp,
-) -> Result<Session> {
+pub async fn sign_in(pool: &Pool, grant: Grant, exchange: &Exchange) -> Result<Session> {
     let identity = match serde_json::to_vec(&exchange.device) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     let id = exchange.device.device;
+    let Grant {
+        user,
+        strong,
+        initial,
+    } = grant;
+    let subject = user.subject;
     let mut conn = match acquire(pool).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -162,13 +157,26 @@ pub async fn sign_in(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let actor = match existing {
-            Some((actor, true)) => actor,
-            Some((_, false)) => return Err(Error::Unauthorized),
-            None => match admit(cx, &subject, exchange).await {
-                Ok(v) => v,
-                Err(error) => return Err(error),
-            },
+        let actor = match (existing, initial) {
+            (Some((actor, true)), None) if exchange.invite.is_none() => {
+                match super::security::current(cx, user, actor).await {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
+                actor
+            }
+            (None, Some(bundle)) => {
+                let actor = match admit(cx, &subject, exchange).await {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                match super::security::create(cx, actor, user, bundle).await {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
+                actor
+            }
+            _ => return Err(Error::Unauthorized),
         };
         let found = match device::table
             .find(id)

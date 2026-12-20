@@ -1,6 +1,6 @@
 //! The same service and TLS implementation as production on a random loopback port.
 
-use crate::{Result, issuer, postgres::Cluster};
+use crate::{Result, postgres::Cluster};
 use sillok_link::{
     client::Relay,
     origin::Origin,
@@ -11,8 +11,9 @@ use sillok_relay::{
         accounts,
         connect::{Pool, acquire},
     },
+    identity::gate::Gate,
     routes::{quic, router},
-    service::{context::Service, provider::Provider},
+    service::context::Service,
 };
 use std::{
     net::{Ipv4Addr, SocketAddr, TcpListener},
@@ -59,7 +60,12 @@ impl Lab {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let origin = match Origin::parse(&format!("https://{addr}")) {
+        let base = if assets.is_some() {
+            format!("https://localhost:{}", addr.port())
+        } else {
+            format!("https://{addr}")
+        };
+        let origin = match Origin::parse(&base) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -110,28 +116,20 @@ impl Lab {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let http = match tls::http(Mode::Strict, Some(pem.as_bytes())) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let base = origin.as_str().to_owned();
         let secret = match sillok_wire::authorization::secret() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let provider = match Provider::new(
-            format!("{base}{}", issuer::REALM),
-            "sillok-lab".into(),
-            Zeroizing::new(secret),
-            "2".into(),
-            &origin,
-            http,
-        ) {
+        let gate = match Gate::new(&origin, &Zeroizing::new(secret)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let app = Service::shared(pool.clone(), origin, provider, None);
-        let routes = router::build(app.clone(), assets).nest(issuer::REALM, issuer::routes(base));
+        match sillok_relay::database::binding::confirm(&pool, &gate.keys).await {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        let app = Service::shared(pool.clone(), origin, gate, None);
+        let routes = router::build(app.clone(), assets);
         let config = axum_server::tls_rustls::RustlsConfig::from_config(tls.clone());
         let http = match axum_server::from_tcp(socket) {
             Ok(value) => value,

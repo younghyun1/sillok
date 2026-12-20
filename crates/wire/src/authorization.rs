@@ -48,9 +48,22 @@ pub struct Start {
     pub port: u16,
     pub state: String,
     pub challenge: String,
+    /// The client retains the original enrollment code until the signed exchange.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enrollment: Option<[u8; 32]>,
 }
 
 impl Start {
+    /// Bind the invitation to the current challenge without putting a bearer secret in the URL.
+    pub fn enroll(&mut self, invite: Option<&str>) -> Result<()> {
+        self.enrollment = match invite {
+            Some(value) if valid(value) => Some(*blake3::hash(value.as_bytes()).as_bytes()),
+            Some(_) => return Err(Error::Invalid),
+            None => None,
+        };
+        Ok(())
+    }
+
     /// Only explicit loopback callbacks can select a port.
     pub fn validate(&self) -> Result<()> {
         if !valid(&self.state)

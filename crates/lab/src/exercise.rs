@@ -32,7 +32,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error),
     };
     let owner = lab.relay.user(&a.access);
-    let code = match owner.invite_account(Some("b")).await {
+    let code = match owner.invite_account(Some("lab-b")).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

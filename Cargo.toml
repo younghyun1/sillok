@@ -18,6 +18,7 @@ sqlcipher-src = { path = "crates/sqlcipher-source" }
 lru = { path = "crates/glyph-cache" }
 
 [workspace.dependencies]
+unicode-normalization = { version = "0.1.26", default-features = false }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
 semver = {version="1.0.28", default-features=false, features=["std","serde"]}
 wasm-bindgen = { version = "0.2.130", default-features = false, features = ["std"] }
@@ -50,6 +51,7 @@ sillok-wire = { path = "crates/wire", version = "2.0.0-alpha.1" }
 getrandom = { version = "0.4.4", default-features = false, features = ["std"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc", "derive"] }
 data-encoding = { version = "2.11.1", default-features = false, features = ["std"] }
+totp-rs = { version = "6.0.0", default-features = false, features = ["std", "otpauth", "zeroize"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
 
@@ -116,7 +118,7 @@ manual_ok_err = "allow"
 synthetic = []
 
 [dependencies]
-unicode-normalization = { version = "0.1.26", default-features = false }
+unicode-normalization.workspace = true
 sillok-core.workspace = true
 sillok-wire.workspace = true
 data-encoding.workspace = true

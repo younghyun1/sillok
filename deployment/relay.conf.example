@@ -1,11 +1,7 @@
 SILLOK_ORIGIN=https://tasks.example.org
 SILLOK_LISTEN=127.0.0.1:8443
-SILLOK_ISSUER=https://login.example.org/realms/sillok
-SILLOK_CLIENT_ID=sillok
-SILLOK_STRONG_ACR=2
 SILLOK_TLS=strict
-SILLOK_ISSUER_TLS=strict
 SILLOK_DATABASE_TLS=strict
-# SILLOK_ASSETS=/usr/local/share/sillok/web
+SILLOK_ASSETS=/usr/local/share/sillok/web
 # SILLOK_DATABASE_CA=/etc/sillok/database-root.pem
 # SILLOK_ISSUER_CA=/etc/sillok/issuer-root.pem

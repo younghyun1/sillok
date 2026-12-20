@@ -53,7 +53,7 @@ export interface Calls {
   preview: [Draft, string[]];
   commit: [Draft, Ref];
   copy: [Draft, Ref];
-  begin: [undefined, Result];
+  begin: [string | null, Result];
   exchange: [Callback, Result];
   control: [Control, Result];
   transport: [boolean, undefined];

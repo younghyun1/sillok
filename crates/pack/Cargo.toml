@@ -10,12 +10,10 @@ publish = false
 workspace = true
 
 [dependencies]
-jiff.workspace = true
 url.workspace = true
 getrandom.workspace = true
 zeroize.workspace = true
 data-encoding.workspace = true
-rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs","pem"] }
 tempfile.workspace = true
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 image.workspace = true

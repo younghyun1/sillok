@@ -30,7 +30,12 @@ pub async fn prepare(lab: &Lab, quic: bool) -> Result<Uuid> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let code = match lab.relay.user(&a.access).invite_account(Some("b")).await {
+    let code = match lab
+        .relay
+        .user(&a.access)
+        .invite_account(Some("lab-b"))
+        .await
+    {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

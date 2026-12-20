@@ -1,6 +1,6 @@
 //! Explicit deployment configuration. Secrets are mounted files, never command-line values.
 
-use super::provider::Provider;
+use crate::identity::gate::Gate;
 use crate::{
     database::connect::{Channel, Database},
     error::{Error, Result},
@@ -12,12 +12,12 @@ use sillok_link::{
 use std::{env, net::SocketAddr, path::PathBuf, sync::Arc};
 use zeroize::{Zeroize, Zeroizing};
 
-/// TLS termination and OAuth redirect origin are configured independently.
+/// The public HTTPS origin also determines the passkey relying party.
 pub struct Settings {
     pub address: SocketAddr,
     pub origin: Origin,
     pub tls: Arc<rustls::ServerConfig>,
-    pub provider: Provider,
+    pub gate: Gate,
     pub assets: Option<PathBuf>,
     pub push: Option<crate::push::dispatch::Providers>,
 }
@@ -131,38 +131,15 @@ pub fn load() -> Result<Settings> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let issuer_mode = match mode("SILLOK_ISSUER_TLS") {
+    let account_key = match secret("SILLOK_ACCOUNT_KEY_FILE") {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let issuer_ca = match ca("SILLOK_ISSUER_CA") {
+    let gate = match Gate::new(&origin, &account_key) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let client = match tls::http(issuer_mode, issuer_ca.as_deref()) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let issuer = match value("SILLOK_ISSUER") {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let id = match value("SILLOK_CLIENT_ID") {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let client_secret = match secret("SILLOK_CLIENT_SECRET_FILE") {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let acr = match value("SILLOK_STRONG_ACR") {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let provider = match Provider::new(issuer, id, client_secret, acr, &origin, client) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
+    drop(account_key);
     let chain = match secret("SILLOK_CHAIN_FILE") {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -176,7 +153,7 @@ pub fn load() -> Result<Settings> {
         Err(error) => return Err(error.into()),
     };
     let assets = env::var_os("SILLOK_ASSETS").map(PathBuf::from);
-    tracing::info!(server=?server_mode,issuer=?issuer_mode,"TLS 1.3 policy loaded");
+    tracing::info!(server=?server_mode,"TLS 1.3 policy loaded");
     let push = match crate::push::dispatch::Providers::load() {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -185,7 +162,7 @@ pub fn load() -> Result<Settings> {
         push,
         address,
         origin,
-        provider,
+        gate,
         tls: Arc::new(tls),
         assets,
     })

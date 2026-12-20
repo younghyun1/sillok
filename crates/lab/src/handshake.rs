@@ -65,10 +65,11 @@ pub async fn blocked(lab: &Lab) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let session = match auth::login(&lab.relay, "a", Uuid::now_v7(), &device, Some(code)).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
+    let (session, _) =
+        match auth::login(&lab.relay, &lab.pem, "a", Uuid::now_v7(), &device, code).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
     let user = lab.relay.user(&session);
     let start = Instant::now();
     let stream = match user.preferred(Transport::Quic).await {

@@ -21,10 +21,10 @@ export function Account(props: { info: Connections; control: ControlAction }) {
     setPending(true);
     setError("");
     try {
-      const response = await app.client.call("begin", undefined);
+      const response = await app.client.call("begin", invite().trim() || null);
       if (response.result !== "browser") throw new Error("invalid_request");
       const target = new URL(response.url);
-      if (target.protocol !== "https:" || target.username || target.password || target.hash)
+      if (target.origin !== location.origin || target.username || target.password || target.pathname !== "/signin/" || target.search || !/^#[A-Za-z0-9_-]{43}$/.test(target.hash))
         throw new Error("invalid_request");
       setUrl(target.href);
     } catch (reason) { setError(explain(reason)); }
@@ -79,7 +79,8 @@ export function Account(props: { info: Connections; control: ControlAction }) {
 
   return <section class="panel stack">
     <div class="section-head"><h2>Account</h2><span>{location.host}</span></div>
-    <p>Use the sign-in provider for passkeys, a password and additional verification. This browser cannot verify hybrid TLS negotiation. Use a native client for strict transport.</p>
+    <p>Sign in with a passkey or an account password and authenticator code. This browser cannot verify hybrid TLS negotiation. Use a native client for strict transport.</p>
+    <a class="outline external" href="/signin/" target="_blank" rel="noopener noreferrer">Manage sign-in and recovery<Icon name={ExternalLink}/></a>
     <Show when={props.info.signed_in}><div class="actions">
       <button class="outline" onClick={() => void props.control({ action: "catch_up" })}><Icon name={RefreshCw}/>Sync now</button>
       <button onClick={() => void props.control({ action: "sign_out" }, "End this service session? Local data and queued changes stay here.")}>Sign out</button>

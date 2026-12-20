@@ -8,11 +8,11 @@ Type=exec
 ExecStart=/usr/local/libexec/sillok-relay serve
 EnvironmentFile=/etc/sillok/relay.conf
 LoadCredential=runtime:/etc/sillok/runtime.dsn
-LoadCredential=client:/etc/sillok/client.secret
+LoadCredential=account:/etc/sillok/account.key
 LoadCredential=key:/etc/sillok/relay-key.pem
 LoadCredential=chain:/etc/sillok/relay-chain.pem
 Environment=SILLOK_DATABASE_URL_FILE=%d/runtime
-Environment=SILLOK_CLIENT_SECRET_FILE=%d/client
+Environment=SILLOK_ACCOUNT_KEY_FILE=%d/account
 Environment=SILLOK_KEY_FILE=%d/key
 Environment=SILLOK_CHAIN_FILE=%d/chain
 DynamicUser=yes

@@ -8,17 +8,15 @@ use crate::{
 };
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::State,
     http::{HeaderMap, HeaderValue, header},
-    response::{IntoResponse, Redirect, Response},
+    response::{IntoResponse, Response},
 };
-use serde::Deserialize;
 use sillok_wire::{
     account::Session,
     authorization::{Exchange, Renew, Start, Target},
     web::WebSession,
 };
-use url::Url;
 
 /// A web page can start only a same-origin web session.
 pub async fn begin(
@@ -37,52 +35,14 @@ pub async fn begin(
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let url = match app.provider.authorize(&request) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    Ok(Json(url))
+    Ok(Json(format!(
+        "{}/signin/#{}",
+        app.origin.as_str(),
+        request.state
+    )))
 }
 
-#[derive(Deserialize)]
-pub struct Callback {
-    state: String,
-    code: String,
-    iss: Option<String>,
-}
-
-/// The provider callback contains no session or vault secret. The client still needs its code verifier.
-pub async fn callback(State(app): State<App>, Query(args): Query<Callback>) -> Result<Redirect> {
-    if args.code.is_empty()
-        || args.code.len() > 4096
-        || args
-            .iss
-            .as_ref()
-            .is_some_and(|value| !app.provider.matches(value))
-    {
-        return Err(Error::Invalid);
-    }
-    let pending = match challenge::lookup(&app.pool, &args.state, false).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let raw = match pending.target {
-        Target::Desktop => format!("http://127.0.0.1:{}/callback", pending.port),
-        Target::Mobile => "sillok://account/callback".into(),
-        Target::Web => format!("{}/", app.origin.as_str()),
-    };
-    let mut target = match Url::parse(&raw) {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Config),
-    };
-    target
-        .query_pairs_mut()
-        .append_pair("state", &args.state)
-        .append_pair("code", &args.code);
-    Ok(Redirect::to(target.as_str()))
-}
-
-/// Consume before external I/O. A failed exchange requires a fresh authorization.
+/// Consume the PKCE challenge before issuing any credentials.
 pub async fn complete(
     State(app): State<App>,
     headers: HeaderMap,
@@ -103,12 +63,12 @@ pub async fn complete(
     if web != (pending.target == Target::Web) {
         return Err(Error::Forbidden);
     }
-    let exchange = match tokio::task::spawn_blocking(move || {
+    let (exchange, pending) = match tokio::task::spawn_blocking(move || {
         match exchange.verify(&pending.challenge) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok::<_, Error>(exchange)
+        Ok::<_, Error>((exchange, pending))
     })
     .await
     {
@@ -116,14 +76,14 @@ pub async fn complete(
         _ => return Err(Error::Unauthorized),
     };
     drop(permit);
-    let (subject, at) = match app.provider.exchange(&exchange).await {
+    let grant = match app.gate.redeem(&pending, &exchange).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    if !app.limits.allow(3, subject, 12) {
+    if !app.limits.allow(3, grant.user.subject, 12) {
         return Err(Error::Busy);
     }
-    let session = match accounts::sign_in(&app.pool, subject, &exchange, at).await {
+    let session = match accounts::sign_in(&app.pool, grant, &exchange).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

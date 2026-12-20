@@ -43,7 +43,11 @@ pub async fn invite(
     }
     let subject = match input.subject {
         Some(value) if !value.is_empty() && value.len() <= 255 => {
-            Some(app.provider.subject(&value))
+            let name = match crate::identity::gate::Gate::name(value) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            Some(app.gate.keys.subject(&name))
         }
         Some(_) => return Err(Error::Invalid),
         None => None,

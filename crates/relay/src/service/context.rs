@@ -1,7 +1,8 @@
 //! Process resources shared by the HTTP service and event channel.
 
-use super::{limit::Limits, provider::Provider};
+use super::limit::Limits;
 use crate::database::connect::Pool;
+use crate::identity::gate::Gate;
 use sillok_link::origin::Origin;
 use sillok_wire::protocol::Hint;
 use std::sync::Arc;
@@ -24,7 +25,7 @@ pub struct Service {
     pub pool: Pool,
     pub push: Option<crate::push::dispatch::Bridge>,
     pub origin: Origin,
-    pub provider: Provider,
+    pub gate: Gate,
     pub limits: Limits,
     pub hints: broadcast::Sender<Wake>,
     pub reads: Semaphore,
@@ -42,7 +43,7 @@ impl Service {
     pub fn shared(
         pool: Pool,
         origin: Origin,
-        provider: Provider,
+        gate: Gate,
         providers: Option<crate::push::dispatch::Providers>,
     ) -> State {
         let (hints, _) = broadcast::channel(512);
@@ -51,7 +52,7 @@ impl Service {
             push,
             pool,
             origin,
-            provider,
+            gate,
             hints,
             limits: Limits::new(),
             reads: Semaphore::new(48),

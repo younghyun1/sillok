@@ -47,6 +47,7 @@ diesel::table! {
         challenge_port -> Int4,
         challenge_pkce -> Text,
         challenge_expires -> Timestamptz,
+        challenge_enrollment -> Nullable<Bytea>,
     }
 }
 
@@ -207,7 +208,46 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    account_binding (account_binding_id) {
+        account_binding_id -> Bool,
+        account_binding_digest -> Bytea,
+    }
+}
+
+diesel::table! {
+    authenticator (authenticator_id) {
+        authenticator_id -> Uuid,
+        authenticator_account_id -> Uuid,
+        authenticator_version -> Int8,
+        authenticator_password -> Nullable<Bytea>,
+        authenticator_otp -> Nullable<Bytea>,
+        authenticator_step -> Nullable<Int8>,
+    }
+}
+
+diesel::table! {
+    passkey (passkey_id) {
+        passkey_id -> Uuid,
+        passkey_authenticator_id -> Uuid,
+        passkey_digest -> Bytea,
+        passkey_credential -> Bytea,
+        passkey_created -> Timestamptz,
+    }
+}
+
+diesel::table! {
+    backup_code (backup_code_id) {
+        backup_code_id -> Uuid,
+        backup_code_authenticator_id -> Uuid,
+        backup_code_digest -> Bytea,
+    }
+}
+
 diesel::allow_tables_to_appear_in_same_query!(
+    authenticator,
+    passkey,
+    backup_code,
     retirement,
     maintenance,
     recovery,

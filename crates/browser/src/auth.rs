@@ -35,12 +35,22 @@ impl Flow {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),
                 };
-                let start = Start {
+                let mut start = Start {
                     target: Target::Web,
                     port: 0,
                     state: pending.state.clone(),
                     challenge: s256(&pending.verifier),
+                    enrollment: None,
                 };
+                let invite: Option<String> = match decode(body) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                let invite = invite.map(zeroize::Zeroizing::new);
+                match start.enroll(invite.as_ref().map(|code| code.as_str())) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error.into()),
+                }
                 self.login = Some(pending);
                 self.post("auth/begin", &start, 16384, Next::Account(Account::Browser))
             }

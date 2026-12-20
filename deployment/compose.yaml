@@ -28,16 +28,12 @@ services:
       SILLOK_DATABASE_TLS: ${SILLOK_DATABASE_TLS:-strict}
       SILLOK_LISTEN: 0.0.0.0:8443
       SILLOK_ORIGIN: ${SILLOK_ORIGIN:?Set the canonical HTTPS origin}
-      SILLOK_ISSUER: ${SILLOK_ISSUER:?Set the exact issuer URL}
-      SILLOK_CLIENT_ID: sillok
-      SILLOK_CLIENT_SECRET_FILE: /run/secrets/oidc
-      SILLOK_STRONG_ACR: "2"
+      SILLOK_ACCOUNT_KEY_FILE: /run/secrets/account
       SILLOK_KEY_FILE: /run/secrets/key
       SILLOK_CHAIN_FILE: /run/secrets/chain
       SILLOK_TLS: ${SILLOK_TLS:-strict}
-      SILLOK_ISSUER_TLS: ${SILLOK_ISSUER_TLS:-strict}
       SILLOK_ASSETS: /web
-    secrets: [runtime, oidc, key, chain]
+    secrets: [runtime, account, key, chain]
   migrate:
     <<: *service
     profiles: [admin]
@@ -61,8 +57,8 @@ secrets:
     file: ${SILLOK_SECRETS:?Set an absolute private directory}/runtime.dsn
   migration:
     file: ${SILLOK_SECRETS}/migrator.dsn
-  oidc:
-    file: ${SILLOK_SECRETS}/client.secret
+  account:
+    file: ${SILLOK_SECRETS}/account.key
   chain:
     file: ${SILLOK_SECRETS}/relay-chain.pem
   key:

@@ -12,41 +12,39 @@ use sillok_wire::{
 };
 use uuid::Uuid;
 
-/// An exchange still requires device signatures, enrollment and an exact MFA context.
+/// Create a new invitation-bound account using the real browser protocol.
 pub async fn login(
     relay: &Relay,
+    pem: &str,
     subject: &str,
     actor: Uuid,
     device: &Device,
-    invite: Option<String>,
-) -> Result<Session> {
+    invite: String,
+) -> Result<(Session, crate::login::Factor)> {
     let pending = match Pending::new() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let start = Start {
+    let mut start = Start {
         target: Target::Mobile,
         port: 0,
         state: pending.state.clone(),
         challenge: s256(&pending.verifier),
+        enrollment: None,
     };
-    let url = match relay.begin(&start).await {
-        Ok(value) => value,
+    match start.enroll(Some(&invite)) {
+        Ok(_) => {}
         Err(error) => return Err(error.into()),
-    };
-    let url = match url::Url::parse(&url) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    if url.origin().ascii_serialization() != relay.origin.as_str()
-        || !url
-            .query_pairs()
-            .any(|(name, v)| name == "code_challenge" && v == start.challenge)
-    {
-        return Err("incorrect issuer or PKCE challenge".into());
     }
-    let code = format!("{subject}.{}", start.challenge);
-    let request = match pending.finish(code, &start.state, device, actor, invite) {
+    match relay.begin(&start).await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let (code, factor) = match crate::login::enroll(relay, pem, &start.state, subject).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let request = match pending.finish(code, &start.state, device, actor, Some(invite)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -57,7 +55,7 @@ pub async fn login(
     if relay.exchange(&request).await.is_ok() {
         return Err("reused authorization code".into());
     }
-    Ok(session)
+    Ok((session, factor))
 }
 
 /// Record the actual TLS group and ensure that a classical-only connection fails.
@@ -151,23 +149,47 @@ pub(super) fn classical(pem: &[u8]) -> Result<rustls::ClientConfig> {
     };
     Ok(builder.with_root_certificates(roots).with_no_client_auth())
 }
-/// Insufficient authentication context must fail without spending the invitation.
-pub async fn reject_weak(lab: &Lab, code: &str) -> Result<()> {
-    let unknown = match Device::generate(Uuid::now_v7()) {
+/// Signed device possession alone cannot complete a password or passkey ceremony.
+pub async fn reject_weak(lab: &Lab, invite: &str) -> Result<()> {
+    let device = match Device::generate(Uuid::now_v7()) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    if login(
-        &lab.relay,
-        "weak",
-        Uuid::now_v7(),
-        &unknown,
-        Some(code.to_owned()),
-    )
-    .await
-    .is_ok()
-    {
-        return Err("issuer context below the configured MFA level was accepted".into());
+    let pending = match Pending::new() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut start = Start {
+        target: Target::Mobile,
+        port: 0,
+        state: pending.state.clone(),
+        challenge: s256(&pending.verifier),
+        enrollment: None,
+    };
+    match start.enroll(Some(invite)) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
     }
-    Ok(())
+    match lab.relay.begin(&start).await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let code = match sillok_wire::authorization::secret() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let request = match pending.finish(
+        code,
+        &start.state,
+        &device,
+        Uuid::now_v7(),
+        Some(invite.to_owned()),
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match lab.relay.exchange(&request).await {
+        Err(sillok_link::Error::Authentication) => Ok(()),
+        _ => Err("missing account proof was not rejected as an authentication failure".into()),
+    }
 }

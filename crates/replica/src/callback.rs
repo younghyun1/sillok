@@ -27,6 +27,7 @@ impl Callback {
                     port: 0,
                     state: pending.state.clone(),
                     challenge: s256(&pending.verifier),
+                    enrollment: None,
                 },
             )),
             None => {

@@ -24,6 +24,8 @@ pub enum Error {
     Migration,
     #[error("sign in again")]
     Unauthorized,
+    #[error("choose a longer, uncommon password")]
+    Password,
     #[error("permission denied")]
     Forbidden,
     #[error("revision does not match")]
@@ -57,6 +59,7 @@ impl Error {
     pub fn response(&self) -> (StatusCode, &'static str) {
         use StatusCode as S;
         match self {
+            Self::Password => (S::UNPROCESSABLE_ENTITY, "password_policy"),
             Self::Unauthorized => (S::UNAUTHORIZED, "authentication"),
             Self::Forbidden | Self::Database(Query::NotFound) => (S::FORBIDDEN, "denied"),
             Self::Stale => (S::PRECONDITION_FAILED, "stale_epoch"),

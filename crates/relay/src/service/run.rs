@@ -27,7 +27,7 @@ pub fn accept_https(config: RustlsConfig) -> RustlsAcceptor<NoDelayAcceptor> {
     RustlsAcceptor::new(config).acceptor(NoDelayAcceptor::new())
 }
 
-/// The server cannot start with a database owner credential. Migrations cannot read issuer secrets.
+/// The server cannot start with a database owner credential. Migrations cannot read account secrets.
 pub async fn command(action: &str) -> Result<()> {
     let migrate = action == "migrate";
     let db = match tokio::task::spawn_blocking(move || config::database(migrate)).await {
@@ -85,7 +85,11 @@ async fn serve(db: Database) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let app = Service::shared(pool, settings.origin, settings.provider, settings.push);
+    match crate::database::binding::confirm(&pool, &settings.gate.keys).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let app = Service::shared(pool, settings.origin, settings.gate, settings.push);
     let api = router::build(app.clone(), settings.assets);
     let handle = Handle::new();
     #[cfg(feature = "quic")]
@@ -124,6 +128,7 @@ async fn supervise(app: &State, lease: &mut AsyncPgConnection) -> Result<()> {
         tokio::select! {
             _=lost.next()=>return Err(Error::Unavailable),
             _=housekeeping.tick()=>{
+                app.gate.tickets.prune().await;
                 if let Err(error)=challenge::prune(&app.pool).await{
                     tracing::warn!(code=error.response().1,"Credential cleanup unavailable");
                 }

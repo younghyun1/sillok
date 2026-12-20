@@ -98,7 +98,7 @@ pub fn view(app: &App) -> View<'_> {
     .into()
 }
 
-/// Sign-in uses the OS browser and the configured identity provider.
+/// Sign-in uses the OS browser and the configured Sillok service.
 fn account<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
     let form = &app.share;
     let status = if c.online {

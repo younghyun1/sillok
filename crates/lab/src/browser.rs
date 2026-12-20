@@ -37,7 +37,7 @@ pub async fn run(lab: &Lab, samples: u8) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let account = Uuid::now_v7();
-    let session = match auth::login(&lab.relay, "a", account, &signer, Some(token)).await {
+    let (session, _) = match auth::login(&lab.relay, &lab.pem, "a", account, &signer, token).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

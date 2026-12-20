@@ -1,6 +1,6 @@
 //! Revoke two keys at the account service. Verify the authorization gap between
 //! disabling a device and distributing fresh keys to survivors.
-use crate::{Result, auth, installation::Installation, server::Lab};
+use crate::{Result, installation::Installation, server::Lab};
 use sillok::local::{
     api::Request,
     network::{Control, Response},
@@ -25,12 +25,12 @@ pub(super) async fn exercise(
     let unrelated = lab.relay.user(&b.access);
     let mut ids = Vec::new();
     let mut epoch = 5;
-    for _ in 0..2 {
+    for i in 0..2 {
         let device = match Device::generate(Uuid::now_v7()) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let session = match auth::login(&lab.relay, "a", a.address.account, &device, None).await {
+        let session = match a.factor.sign_in(lab, a.address.account, &device, i).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

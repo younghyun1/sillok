@@ -62,16 +62,17 @@ pub async fn run(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let admin = match auth::login(&lab.relay, "a", Uuid::now_v7(), &device, Some(code)).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
+    let (admin, _) =
+        match auth::login(&lab.relay, &lab.pem, "a", Uuid::now_v7(), &device, code).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
     let user = lab.relay.user(&admin);
-    let first = match user.invite_account(Some("b")).await {
+    let first = match user.invite_account(Some("lab-b")).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let second = match user.invite_account(Some("c")).await {
+    let second = match user.invite_account(Some("lab-c")).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -148,10 +149,11 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
     };
     let account = Uuid::now_v7();
     let subject = if setup.quic { "c" } else { "b" };
-    let session = match auth::login(&relay, subject, account, &signer, Some(setup.token)).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
+    let (session, _) =
+        match auth::login(&relay, &setup.pem, subject, account, &signer, setup.token).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
     let scope = Scope {
         archive: Uuid::now_v7(),
         stream: Uuid::now_v7(),

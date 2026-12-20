@@ -27,15 +27,12 @@ enum Action {
         #[arg(long)]
         web: bool,
     },
-    /// Provision a fresh directory of random role credentials and a restricted issuer realm.
+    /// Provision a fresh directory of random role credentials and an account encryption key.
     Configure {
         #[arg(long)]
         directory: std::path::PathBuf,
         #[arg(long)]
         origin: String,
-        /// HTTPS origin of Keycloak, excluding the /realms/sillok path.
-        #[arg(long)]
-        issuer_origin: String,
     },
     /// Bundle the host's CLI, GUI, login item, native notifications and sync helper.
     Desktop {
@@ -71,10 +68,9 @@ fn execute(command: Action) -> io::Result<()> {
     if let Action::Configure {
         ref directory,
         ref origin,
-        ref issuer_origin,
     } = command
     {
-        return deploy::create(directory, origin, issuer_origin);
+        return deploy::create(directory, origin);
     }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     match env::set_current_dir(path) {
