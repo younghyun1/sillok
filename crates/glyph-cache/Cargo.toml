@@ -1,0 +1,10 @@
+# Remove when cryoglyph accepts patched lru releases directly.
+[package]
+name = "lru"
+version = "0.16.4+forward.0.19.2"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+current = { package = "lru", version = "0.19.2", default-features = false }
