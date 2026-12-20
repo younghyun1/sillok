@@ -6190,6 +6190,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sillok-update"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "clap",
+ "directories",
+ "jiff",
+ "rpassword",
+ "semver",
+ "serde",
+ "sillok",
+ "sillok-wire",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "sillok-web-canvas"
 version = "2.0.0-alpha.1"
 dependencies = [
@@ -6216,6 +6232,7 @@ dependencies = [
  "getrandom 0.4.4",
  "jiff",
  "ml-dsa",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.11.3",

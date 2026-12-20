@@ -14,6 +14,8 @@ pub(crate) fn stage(gpu: bool, layout_only: bool) -> io::Result<()> {
         "sillok-desktop",
         "-p",
         "sillok-helper",
+        "-p",
+        "sillok-update",
         "--features",
         "sillok-helper/quic",
     ]);
@@ -43,7 +45,7 @@ pub(crate) fn stage(gpu: bool, layout_only: bool) -> io::Result<()> {
         _ => return Err(io::Error::other("Unknown desktop target")),
     };
     let output = staging.path().join(layout);
-    for binary in ["sillok", "sillok-helper", "sillok-desktop"] {
+    for binary in ["sillok", "sillok-helper", "sillok-desktop", "sillok-update"] {
         let name = format!("{binary}{}", env::consts::EXE_SUFFIX);
         match copy(
             Path::new("target/debug").join(&name),

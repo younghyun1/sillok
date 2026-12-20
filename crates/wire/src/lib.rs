@@ -62,6 +62,7 @@ pub mod directory;
 pub mod membership;
 pub mod mirror;
 pub mod pairing;
+pub mod publisher;
 pub mod push;
 mod rotation;
 pub mod transfer;

@@ -10,6 +10,7 @@ description = "Sillok encrypted exchange and device membership"
 workspace = true
 
 [dependencies]
+semver.workspace = true
 sillok-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

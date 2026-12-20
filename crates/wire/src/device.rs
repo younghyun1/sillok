@@ -103,28 +103,12 @@ impl Device {
 
     /// Sign only domain-prefixed canonical transcripts.
     pub(crate) fn sign(&self, data: &[u8]) -> Result<Vec<u8>> {
-        let result: std::result::Result<Signature, _> = self.signing.try_sign(data);
-        match result {
-            Ok(value) => Ok(value.to_bytes().to_vec()),
-            Err(_) => Err(Error::Authentication),
-        }
+        sign_ed(&self.signing, data)
     }
 
     /// Sign a checkpoint or manifest. Requiring both proofs prevents stripping either.
     pub fn attest(&self, domain: &str, body: &impl Serialize) -> Result<Proof> {
-        let message = match serde_json::to_vec(&("sillok-v2-ed25519-ml-dsa-87", domain, body)) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let ed = match self.sign(&message) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let pq = match durable::sign(&self.long_term, &message) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        Ok(Proof { ed, pq })
+        Proof::issue(&self.signing, &self.long_term, domain, body)
     }
 
     /// Open an age hybrid object only after checking the sender's proof.
@@ -163,30 +147,79 @@ impl Identity {
 
     /// Verify a signature with strict point and scalar validation.
     pub(crate) fn check(&self, data: &[u8], sig: &[u8]) -> Result<()> {
-        let key = match VerifyingKey::from_bytes(&self.verify) {
-            Ok(value) => value,
-            Err(_) => return Err(Error::Invalid),
-        };
-        let sig = match Signature::from_slice(sig) {
-            Ok(value) => value,
-            Err(_) => return Err(Error::Invalid),
-        };
-        match key.verify_strict(data, &sig) {
-            Ok(()) => Ok(()),
-            Err(_) => Err(Error::Authentication),
-        }
+        verify_ed(&self.verify, data, sig)
     }
 
     /// Verify both signatures using this independently trusted identity.
     pub fn verify_proof(&self, domain: &str, body: &impl Serialize, proof: &Proof) -> Result<()> {
+        proof.verify(&self.verify, &self.durable, domain, body)
+    }
+}
+
+/// Only used for domain-prefixed transcripts.
+fn sign_ed(signing: &SigningKey, data: &[u8]) -> Result<Vec<u8>> {
+    let result: std::result::Result<Signature, _> = signing.try_sign(data);
+    match result {
+        Ok(value) => Ok(value.to_bytes().to_vec()),
+        Err(_) => Err(Error::Authentication),
+    }
+}
+
+/// Require strict verification for both short-lived and long-lived proofs.
+fn verify_ed(public: &[u8; 32], data: &[u8], sig: &[u8]) -> Result<()> {
+    let key = match VerifyingKey::from_bytes(public) {
+        Ok(value) => value,
+        Err(_) => return Err(Error::Invalid),
+    };
+    let sig = match Signature::from_slice(sig) {
+        Ok(value) => value,
+        Err(_) => return Err(Error::Invalid),
+    };
+    match key.verify_strict(data, &sig) {
+        Ok(()) => Ok(()),
+        Err(_) => Err(Error::Authentication),
+    }
+}
+
+impl Proof {
+    /// Publisher seeds are independent of device identities. Both use exactly the same transcript format.
+    pub(crate) fn issue(
+        signer: &SigningKey,
+        long_term: &Key,
+        domain: &str,
+        body: &impl Serialize,
+    ) -> Result<Self> {
         let message = match serde_json::to_vec(&("sillok-v2-ed25519-ml-dsa-87", domain, body)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        match self.check(&message, &proof.ed) {
+        let ed = match sign_ed(signer, &message) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let pq = match durable::sign(long_term, &message) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self { ed, pq })
+    }
+
+    /// Both signatures cover the same bytes, including domain and suite.
+    pub(crate) fn verify(
+        &self,
+        public: &[u8; 32],
+        durable: &[u8],
+        domain: &str,
+        body: &impl Serialize,
+    ) -> Result<()> {
+        let message = match serde_json::to_vec(&("sillok-v2-ed25519-ml-dsa-87", domain, body)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match verify_ed(public, &message, &self.ed) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        durable::verify(&self.durable, &message, &proof.pq)
+        durable::verify(durable, &message, &self.pq)
     }
 }

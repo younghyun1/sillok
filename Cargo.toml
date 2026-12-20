@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings", "crates/pack", "crates/browser", "crates/web-canvas"]
+members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings", "crates/pack", "crates/browser", "crates/web-canvas", "crates/update"]
 exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"
@@ -16,6 +16,7 @@ repository = "https://github.com/younghyun1/sillok"
 sqlcipher-src = { path = "crates/sqlcipher-source" }
 
 [workspace.dependencies]
+semver = {version="1.0.28", default-features=false, features=["std","serde"]}
 wasm-bindgen = { version = "0.2.130", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 qrcode = { version = "0.15.0", default-features = false }
