@@ -181,3 +181,82 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
     assert!(replacement.restore(key, true).await.is_err());
     Ok(())
 }
+#[tokio::test]
+async fn interrupted_creation_uses_confirmed_kit_and_original_password() -> Result<()> {
+    use sillok::vault::migration::{Progress, enroll_watching};
+    use sillok_wire::{box_key::Cost, local::Kit};
+
+    let dir = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(_) => return Err(Fault::Failed),
+    };
+    let phone = Mobile::new(dir.path().to_string_lossy().into_owned());
+    let password = "synthetic interrupted vault setup";
+    let kit = match Kit::generate() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut verified = false;
+    let result = enroll_watching(
+        &phone.path,
+        password,
+        &kit,
+        false,
+        Cost::PORTABLE,
+        &mut |step| {
+            if step == Progress::Verified {
+                verified = true;
+                return Err(std::io::Error::from(std::io::ErrorKind::Interrupted).into());
+            }
+            Ok(())
+        },
+    );
+    assert!(verified && result.is_err());
+    let pending = match phone.enrolled().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(pending);
+    assert!(matches!(
+        phone
+            .unlock("wrong synthetic password".into(), None, None, false)
+            .await,
+        Err(Fault::Access)
+    ));
+    assert!(!phone.path.exists());
+    match phone.unlock(password.into(), None, None, false).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let state = match phone.library().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(!state.personal.is_empty());
+    match phone.seal().await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let fresh = match phone.new_kit() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match phone
+        .unlock(
+            "new synthetic password".into(),
+            Some(fresh),
+            Some(kit.reveal().to_string()),
+            false,
+        )
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let restored = match phone.library().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(state.personal, restored.personal);
+    phone.seal().await
+}

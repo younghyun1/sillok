@@ -28,6 +28,23 @@ pub enum Fault {
 }
 
 impl Fault {
+    /// Setup has no prior credentials to protect. Report finite local diagnostics,
+    /// never SQL text, filenames, passphrases or a recovery kit.
+    pub(crate) fn enrollment(value: &sillok::error::SillokError) -> Self {
+        use sillok::error::SillokError;
+        let code = match value {
+            SillokError::Io(error) => format!("storage {:?}", error.kind()),
+            SillokError::Sqlite(error) => match error.sqlite_error() {
+                Some(details) => format!("database code {}", details.extended_code),
+                None => "local database error".to_owned(),
+            },
+            error => error.code().to_owned(),
+        };
+        Self::Invalid {
+            detail: format!("Could not create the local vault ({code})."),
+        }
+    }
+
     /// Only internal codes cross the process boundary.
     pub fn code(code: &str) -> Self {
         match code {

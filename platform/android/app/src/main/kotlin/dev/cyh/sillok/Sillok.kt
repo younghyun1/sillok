@@ -14,7 +14,9 @@ import kotlinx.coroutines.withContext
 /** Activity and receivers share exactly one process-local storage owner. */
 class Sillok : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val core by lazy { Mobile(noBackupFilesDir.absolutePath) }
+    // Android can expose /data/user/0 through an app-specific symlink. Resolve
+    // the OS-provided root once, keeping SQLite's no-follow check on every file.
+    val core by lazy { Mobile(noBackupFilesDir.canonicalPath) }
     val alarms by lazy { Alarms(this) }
     private val device by lazy { DeviceKey(this) }
     private val entry = Mutex()

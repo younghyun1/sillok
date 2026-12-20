@@ -72,14 +72,26 @@ impl Mobile {
             return Err(Fault::Conflict);
         }
         let path = self.path.clone();
+        let creating = fresh.is_some() && previous.is_none();
         let result = crypto(move || {
             let vault = match (fresh, previous) {
                 (None, None) => {
-                    let opened = match Vault::unlock(&path, &secret) {
+                    // A killed setup already has a confirmed kit. Authenticate its journal
+                    // with the original password before activating the staged profile.
+                    let pending = match with_suffix(&path, ".upgrade").try_exists() {
+                        Ok(value) => value,
+                        Err(error) => return Err(error.into()),
+                    };
+                    if pending {
+                        match migration::resume(&path, &secret) {
+                            Ok(_) => {}
+                            Err(error) => return Err(error),
+                        }
+                    }
+                    match Vault::unlock(&path, &secret) {
                         Ok(value) => value,
                         Err(error) => return Err(error),
-                    };
-                    opened
+                    }
                 }
                 (Some(value), None) => {
                     let kit = match Kit::parse(&value) {
@@ -90,11 +102,10 @@ impl Mobile {
                         Ok(_) => {}
                         Err(error) => return Err(error),
                     }
-                    let opened = match Vault::unlock(&path, &secret) {
+                    match Vault::unlock(&path, &secret) {
                         Ok(value) => value,
                         Err(error) => return Err(error),
-                    };
-                    opened
+                    }
                 }
                 (Some(value), Some(old)) => {
                     let kit = match Kit::parse(&value) {
@@ -105,11 +116,10 @@ impl Mobile {
                         Ok(value) => value,
                         Err(error) => return Err(error.into()),
                     };
-                    let opened = match Vault::recover(&path, &prior, &secret, &kit) {
+                    match Vault::recover(&path, &prior, &secret, &kit) {
                         Ok(value) => value,
                         Err(error) => return Err(error),
-                    };
-                    opened
+                    }
                 }
                 (None, Some(_)) => return Err(sillok_core::Error::Denied.into()),
             };
@@ -135,6 +145,9 @@ impl Mobile {
         .await;
         let (vault, wrapping) = match result {
             Ok(value) => value,
+            Err(sillok_replica::error::Error::Store(error)) if creating => {
+                return Err(Fault::enrollment(&error));
+            }
             Err(_) => return Err(Fault::Access),
         };
         *host = Some(Host::start(vault, None, false));

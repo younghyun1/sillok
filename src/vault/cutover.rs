@@ -98,27 +98,41 @@ pub(super) fn activate(
                 Err(error) => return Err(error.into()),
             }
         } else {
-            // A crash between link and unlink leaves two names for a verified
-            // file. A different file at the destination must never be removed.
-            if path.exists() {
-                match same_inode(path, &stage) {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
+            // App sandboxes may deny hard links even inside the private directory.
+            // Both mobile kernels support a single atomic, exclusive rename.
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            {
+                use rustix::fs::{CWD, RenameFlags, renameat_with};
+                match renameat_with(CWD, &stage, CWD, path, RenameFlags::NOREPLACE) {
+                    Ok(()) => {}
+                    Err(error) => return Err(std::io::Error::from(error).into()),
                 }
-            } else {
-                match fs::hard_link(&stage, path) {
-                    Ok(_) => {}
-                    Err(error) => return Err(error.into()),
-                }
-                match files::sync_parent(path) {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
+            }
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                // A crash between link and unlink leaves two names for a verified
+                // file. A different file at the destination must never be removed.
+                if path.exists() {
+                    match same_inode(path, &stage) {
+                        Ok(_) => {}
+                        Err(error) => return Err(error),
+                    }
+                } else {
+                    match fs::hard_link(&stage, path) {
+                        Ok(_) => {}
+                        Err(error) => return Err(error.into()),
+                    }
+                    match files::sync_parent(path) {
+                        Ok(_) => {}
+                        Err(error) => return Err(error),
+                    }
                 }
             }
             match watch(Progress::Linked) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             match fs::remove_file(&stage) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),

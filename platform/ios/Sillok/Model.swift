@@ -5,7 +5,7 @@ import Observation
 @Observable
 final class Model {
     static let shared = Model()
-    let path = URL.applicationSupportDirectory.appending(path: "Sillok", directoryHint: .isDirectory)
+    let path = URL.applicationSupportDirectory.resolvingSymlinksInPath().appending(path: "Sillok", directoryHint: .isDirectory)
     let core: Mobile
     let delivery = Delivery()
     let key = DeviceKey()
