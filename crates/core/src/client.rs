@@ -95,6 +95,7 @@ pub struct Card {
     pub parent: Option<Uuid>,
     pub objective: bool,
     pub completed: bool,
+    pub status: crate::task::Status,
     pub trashed: bool,
     pub recurring: bool,
     pub scheduled: bool,
@@ -211,4 +212,22 @@ impl Query {
             limit: 48,
         }
     }
+}
+/// Keyset selections carry the versions seen on screen, including the id of the new mutation.
+#[derive(Debug, Copy, Clone, Serialize, Deserialize)]
+pub struct Target {
+    pub item: Uuid,
+    pub base: Uuid,
+    pub id: Uuid,
+}
+
+/// Bulk changes are limited to one archive and cannot carry arbitrary fields or operations.
+#[derive(Debug, Copy, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+pub enum Patch {
+    Status(crate::task::Status),
+    Due(Option<Date>),
+    Move(Option<Uuid>),
+    Attach(Uuid),
+    Detach(Uuid),
 }

@@ -77,6 +77,17 @@ impl Vault {
                 };
                 Ok(Reply::History(history))
             }
+            Request::Patch {
+                archive,
+                targets,
+                action,
+            } => {
+                let value = match self.patch(archive, &targets, action, now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Changed(value))
+            }
             Request::Save { archive, mutations } => {
                 let value = match self.commit(archive, mutations, now) {
                     Ok(value) => value,

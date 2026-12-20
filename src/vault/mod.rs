@@ -34,3 +34,4 @@ pub mod selection;
 pub mod work;
 #[cfg(test)]
 mod write_tests;
+pub mod patch;

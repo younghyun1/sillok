@@ -37,6 +37,11 @@ pub enum Request {
         key: Ref,
         before: Option<i64>,
     },
+    Patch {
+        archive: Uuid,
+        targets: Vec<sillok_core::client::Target>,
+        action: sillok_core::client::Patch,
+    },
     Save {
         archive: Uuid,
         mutations: Vec<Mutation>,

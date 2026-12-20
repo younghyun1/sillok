@@ -14,7 +14,7 @@ const COLUMNS:&str="SELECT item_archive_id,item_id,item_version,item_title,item_
     CASE WHEN EXISTS(SELECT 1 FROM item p WHERE p.item_archive_id=item.item_archive_id AND p.item_id=item.item_parent_id AND p.item_reason IS NULL)
     THEN item_parent_id END,item_kind='objective',item_status='completed',item_reason IS NOT NULL,
     coalesce(schedule_frequency<>'once',0),item_updated_ms,coalesce(preference_enabled,0),muted_item_id IS NOT NULL,coalesce(schedule_enabled,0),
-    member_role IN ('editor','owner')";
+    member_role IN ('editor','owner'),item_status";
 
 impl Vault {
     /// A response has one consistent local generation, including the outbox and timeline.
@@ -206,7 +206,19 @@ fn card(row: &Row<'_>) -> Result<Card, Error> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    let status_value: String = match row.get(17) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let status = match status_value.as_str() {
+        "active" => sillok_core::task::Status::Active,
+        "open" => sillok_core::task::Status::Open,
+        "blocked" => sillok_core::task::Status::Blocked,
+        "completed" => sillok_core::task::Status::Completed,
+        _ => return Err(sillok_core::Error::Invalid("item status").into()),
+    };
     Ok(Card {
+        status,
         key: Ref { archive, item },
         version,
         title,
