@@ -40,7 +40,14 @@ impl Profile {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
+            // The child cannot inspect its parent's /proc namespace from a new
+            // user namespace. Pass a read-only namespace descriptor over stdin.
+            let original = match std::fs::File::open("/proc/self/ns/net") {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
             let mut child = Command::new("unshare");
+            child.stdin(original);
             child
                 .args(["--user", "--map-current-user", "--keep-caps", "--net", "--"])
                 .arg(exe)
@@ -56,18 +63,7 @@ impl Profile {
             }
             return Ok(true);
         };
-        let status = match tokio::fs::read_to_string("/proc/self/status").await {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let Some(pid) = status
-            .lines()
-            .find_map(|line| line.strip_prefix("PPid:"))
-            .map(str::trim)
-        else {
-            return Err("unknown netem launcher".into());
-        };
-        let launcher = match tokio::fs::read_link(format!("/proc/{pid}/ns/net")).await {
+        let launcher = match tokio::fs::read_link("/proc/self/fd/0").await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
