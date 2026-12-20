@@ -377,6 +377,25 @@ Use the latest stable [Jiff](https://docs.rs/crate/jiff/latest) throughout the R
 - **Parsing.** Preserve date-only, space-separated and T-separated local input, fractional seconds and RFC 3339 offsets. Inspect [ambiguous local times](https://docs.rs/jiff/latest/jiff/tz/struct.AmbiguousTimestamp.html) explicitly. CLI folds still return `ambiguous_timestamp` and gaps return `invalid_timestamp`. The reminder preview has its own adjustment policy. Preserve half-open day windows, earlier repeated midnight and the first valid whole hour after a skipped midnight. A fully skipped date remains invalid.
 - **Compatibility gate.** Compare the previous binary and the port on 23/25-hour days, half-hour DST, skipped dates, pre-epoch fractional instants, exact seconds, local dates, offsets crossing a month, invalid zones and malformed input. Run CLI, replay, legacy conversion, Git and migration suites. The library port itself requires no database rewrite or reader-version increase. Keep it independently testable from the v4 migration.
 
+#### Port sequence and acceptance fixtures
+
+The Jiff port is planned work. Keep it separate from schema changes and the desktop dependency expansion. Run the same fixture through the previous CLI and the new one against isolated stores. Compare normalized outputs only where IDs and recording times were independently generated. When reading the same store, compare the actual bytes.
+
+1. **Capture the contract.** Generate the [previous-release fixture](#direct-upgrade-from-120) first. Include human and JSON day output, event exports, Git month paths, query ranges and error codes. Record the host zone, timezone database version and explicit overrides. Freeze expected results before converting the readers.
+2. **Select features.** Replace the three time dependencies in `Cargo.toml` and regenerate `Cargo.lock`. Select Jiff's `std`, `perf-inline` and `tz-system` where supported. Compare bundled timezone data with system zoneinfo and platform fallback. Verify operation without host tzdata, including a minimal server image. Include browser `js` support in the web build. Measure the size and lookup cost of `tz-fat` before enabling it. Establish a timezone data update procedure and run transition fixtures on update.
+3. **Move conversions behind the existing types.** Keep the millisecond newtype, format directly into the destination, and deserialize from borrowed input. A Jiff timestamp maps to a whole number of seconds plus a signed fractional component. Floor fractional milliseconds for instants before the epoch. Validate the archive grammar before accepting Jiff's wider input syntax. Preserve leap-second carry and long fractions. Handle a value outside Jiff's range explicitly without rewriting the original event.
+4. **Move zone and day logic.** Borrow the resolved timezone for formatting, date lookup and local input. A zone name may borrow from its owner. Avoid allocating a new name or forcing a static lifetime. Use consecutive civil dates for day boundaries. Verify `--tz`, `SILLOK_TZ`, system lookup and fallback independently. Exercise a midnight gap in Santiago, a skipped day in Apia and a half-hour transition on Lord Howe Island.
+5. **Check all consumers.** Exercise CLI capture and reads, human output, batch input, hooks, legacy import, sync sidecars, UTC month bucketing and replay. Compare the previous store before and after read-only use. Test both binaries reading a newly appended ordinary event. Verify `cargo tree` per target and fail the port if either Chrono crate remains. Document any intentional changes in accepted input or timezone aliases before shipping.
+
+| Input or operation | Required compatibility result |
+| --- | --- |
+| `1969-12-31T23:59:59.9999Z` | Store −1 ms and emit `1969-12-31T23:59:59.999Z`. |
+| `2016-12-31T23:59:60Z` or `2016-12-31 23:59:60` in UTC | Carry into `2017-01-01T00:00:00.000Z`. |
+| `2016-12-31T23:59:59.123456789123Z` | Keep `.123Z` even though the input exceeds nine fractional digits. Avoid an allocation for normal input. |
+| `2026-01-01T00:00:00+23:59` | Emit `2025-12-31T00:01:00.000Z`. An event recorded at that instant belongs to the December 2025 Git file. |
+| `2026-01-01T12:00Z`, `2026-01-01T12:00:00+0100`, or a fractional local time without offset | Reject with `invalid_timestamp`. Local minute precision without an offset remains valid. |
+| Denver on 8 March and 1 November 2026 | Day windows span 23 and 25 hours respectively. Reject unqualified 02:30 in the spring gap and 01:30 in the autumn fold. The two explicitly offset autumn instants differ by one hour. |
+
 ### Direct upgrade from 1.2.0
 
 **Release requirement.** A working [v1.2.0 installation](https://github.com/younghyun1/sillok/tree/782a0c5025114a6583b47b14bced32dc53f9ec31) must upgrade directly to 2.0 from the desktop or CLI without manual export, an intermediate binary, a server account or a network connection. Recognize its SQLite store v3 revision 1, optional v2 `<store>.sync.json` and v1 Git layout. Test both default and explicit store paths. If another 1.x ships before 2.0, repeat this gate for the last shipped version and retain 1.2.0 coverage.
