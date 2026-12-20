@@ -76,6 +76,7 @@ CREATE INDEX ledger_item_idx ON ledger(ledger_archive_id,ledger_item_id,ledger_r
 CREATE INDEX ledger_time_idx ON ledger(ledger_archive_id,ledger_recorded_ms,ledger_id);
 CREATE INDEX ledger_legacy_idx ON ledger(ledger_legacy_id) WHERE ledger_legacy_id IS NOT NULL;
 CREATE INDEX ledger_author_idx ON ledger(ledger_author_id,ledger_sequence);
+CREATE INDEX ledger_conflict_idx ON ledger(ledger_archive_id,ledger_id) WHERE ledger_conflict=1;
 CREATE INDEX ledger_queue_idx ON ledger(ledger_archive_id,ledger_local,ledger_priority DESC,ledger_sequence);
 
 CREATE TABLE journal (

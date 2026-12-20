@@ -1,0 +1,136 @@
+//! One combined local view with explicitly scoped archives, categories and keyset positions.
+
+use jiff::Timestamp;
+use sillok::{
+    error::SillokError as Error,
+    vault::{migration, profile::Vault},
+};
+use sillok_core::{
+    client::{Mutation, Pane, Query, Ref},
+    task::{Category, Change, Item, Label},
+};
+use sillok_wire::{box_key::Cost, local::Kit};
+use uuid::Uuid;
+
+#[test]
+fn identical_ids_in_two_archives_are_not_combined() -> Result<(), Error> {
+    let tmp = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let path = tmp.path().join("items.db");
+    let kit = match Kit::generate() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let password = "a long synthetic view password";
+    match migration::enroll(&path, password, &kit, false, Cost::PORTABLE) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let mut vault = match Vault::unlock(&path, password) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let shared = match vault.add_archive("Household", true) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let item = Uuid::now_v7();
+    let group = Uuid::now_v7();
+    let now = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    for (archive, title) in [(vault.personal(), "Private"), (shared, "Common")] {
+        let mut categories = Vec::new();
+        let mut events = Vec::new();
+        if archive == shared {
+            let name = match Label::try_new("Errands") {
+                Ok(value) => value,
+                Err(_) => return Err(Error::invalid("label", "fixture")),
+            };
+            let category = Category {
+                id: group,
+                name,
+                icon: String::new(),
+                accent: None,
+                parent: None,
+                position: 0,
+            };
+            categories.push(group);
+            events.push(Mutation {
+                id: Uuid::now_v7(),
+                change: Change::Group {
+                    base: None,
+                    category,
+                },
+            });
+        }
+        let item = Box::new(Item {
+            id: item,
+            title: title.into(),
+            categories,
+            ..Item::default()
+        });
+        events.push(Mutation {
+            id: Uuid::now_v7(),
+            change: Change::Save { base: None, item },
+        });
+        match vault.commit(archive, events, now) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let mut query = Query::today(jiff::civil::date(2026, 3, 4), "UTC".into());
+    query.limit = 1;
+    let first = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(first.next.is_some());
+    query.after = first.next;
+    let second = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(second.items.len(), 1);
+    assert_ne!(
+        first.items.first().map(|c| c.key),
+        second.items.first().map(|c| c.key)
+    );
+    query.after = None;
+    query.category = Some(group);
+    let filtered = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let key = Ref {
+        archive: shared,
+        item,
+    };
+    assert_eq!(filtered.items.first().map(|c| c.key), Some(key));
+    query.archive = Some(vault.personal());
+    let empty = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(empty.items.is_empty());
+    match vault.draft(key, "Unsubmitted", now) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let local = match vault.resume(key) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(local.map(|d| d.content), Some("Unsubmitted".into()));
+    query.pane = Pane::Insights;
+    let report = match vault.report(&query, 91, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(report.days.len(), 91);
+    assert_eq!(report.hours.len(), 168);
+    Ok(())
+}

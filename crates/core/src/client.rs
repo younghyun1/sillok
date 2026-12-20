@@ -97,6 +97,9 @@ pub struct Card {
     pub completed: bool,
     pub trashed: bool,
     pub recurring: bool,
+    pub scheduled: bool,
+    pub amount: u32,
+    pub editable: bool,
     pub next: Option<Occasion>,
     pub updated: i64,
     pub alert: bool,
@@ -114,6 +117,7 @@ pub struct Page {
     pub last_sync: Option<i64>,
     pub destinations: i64,
     pub timeline: Vec<Tick>,
+    pub condensed: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -163,4 +167,48 @@ pub struct Day {
     pub date: Date,
     pub counts: Summary,
     pub work: u64,
+}
+/// Report slices are additive. Consumers discard a stale generation and start a new snapshot.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Report {
+    pub generation: i64,
+    pub next: Option<Cursor>,
+    pub days: Vec<Day>,
+    pub hours: Vec<Summary>,
+    pub amounts: Vec<Quantity>,
+    pub incomplete: bool,
+}
+
+/// Values with incompatible dimensions or precision are never added.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Quantity {
+    pub unit: String,
+    pub scale: u8,
+    pub amount: u64,
+}
+
+/// Only local explicit UI state can be kept across renderer shutdowns.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Draft {
+    pub key: Ref,
+    pub modified: i64,
+    pub content: String,
+}
+
+impl Query {
+    /// The first fetch is a small, bounded viewport.
+    pub fn today(date: Date, zone: String) -> Self {
+        Self {
+            pane: Pane::Today,
+            date,
+            zone,
+            archive: None,
+            text: String::new(),
+            category: None,
+            view: None,
+            parent: None,
+            after: None,
+            limit: 48,
+        }
+    }
 }

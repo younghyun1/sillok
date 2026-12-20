@@ -111,3 +111,15 @@ impl Summary {
         }
     }
 }
+/// Combine numerators and denominators before dividing.
+impl std::ops::AddAssign for Summary {
+    fn add_assign(&mut self, other: Self) {
+        self.done += other.done;
+        self.missed += other.missed;
+        self.skipped += other.skipped;
+        self.paused += other.paused;
+        self.upcoming += other.upcoming;
+        self.late += other.late;
+        self.latency_ms = self.latency_ms.saturating_add(other.latency_ms);
+    }
+}

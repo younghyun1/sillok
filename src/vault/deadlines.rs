@@ -50,7 +50,7 @@ pub(crate) fn refresh(
                 millis(alarm.slot.when),
                 millis(alarm.fire),
                 encoded,
-                jiff_tzdb::VERSION
+                sillok_core::TZDB
             ],
         ) {
             Ok(_) => {}

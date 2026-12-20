@@ -1991,7 +1991,6 @@ dependencies = [
  "directories",
  "getrandom",
  "jiff",
- "jiff-tzdb",
  "nutype",
  "proptest",
  "rpassword",
