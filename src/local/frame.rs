@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 
 pub const INBOUND: usize = 2 * 1024 * 1024;
 pub const OUTBOUND: usize = 8 * 1024 * 1024;
+pub(super) const PREFIX: usize = size_of::<u32>();
 
 /// Enforce the response cap during serialization, including legacy JSON outcomes.
 struct Buffer {
@@ -32,18 +33,22 @@ impl Write for Buffer {
 
 /// Big endian length prefix, followed by one complete JSON document.
 pub fn send(writer: &mut impl Write, value: &impl Serialize, limit: usize) -> Result<(), Error> {
-    let bytes = match encode(value, limit) {
+    let mut bytes = match encode(value, limit) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    write(writer, &bytes)
+    write(writer, &mut bytes)
 }
 
 /// Only bootstrap pipes carry an unsealed frame. All local socket calls seal the same bounded encoding.
 pub(super) fn encode(value: &impl Serialize, limit: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
+    // Reserve the prefix before serializing. Even a named pipe with no vectored
+    // writes can send the complete frame without moving the payload.
+    let mut bytes = Zeroizing::new(Vec::with_capacity(512));
+    bytes.extend_from_slice(&[0; PREFIX]);
     let mut frame = Buffer {
-        bytes: Zeroizing::new(Vec::with_capacity(512)),
-        limit,
+        bytes,
+        limit: limit.saturating_add(PREFIX),
     };
     match serde_json::to_writer(&mut frame, value) {
         Ok(_) => {}
@@ -53,15 +58,16 @@ pub(super) fn encode(value: &impl Serialize, limit: usize) -> Result<Zeroizing<V
 }
 
 /// Transfer an already encoded frame.
-pub(super) fn write(writer: &mut impl Write, bytes: &[u8]) -> Result<(), Error> {
-    let length = match u32::try_from(bytes.len()) {
+pub(super) fn write(writer: &mut impl Write, bytes: &mut [u8]) -> Result<(), Error> {
+    let (header, body) = match bytes.split_first_chunk_mut::<PREFIX>() {
+        Some(value) => value,
+        None => return Err(sillok_core::Error::Limit.into()),
+    };
+    let length = match u32::try_from(body.len()) {
         Ok(n) => n,
         Err(_) => return Err(sillok_core::Error::Limit.into()),
     };
-    match writer.write_all(&length.to_be_bytes()) {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
-    }
+    *header = length.to_be_bytes();
     match writer.write_all(bytes) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),

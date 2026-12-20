@@ -90,12 +90,18 @@ impl Direction {
         }
         let sequence = OneNonce(Some(Nonce::assume_unique_for_key(nonce)));
         let mut sealer = SealingKey::new(self.0, sequence);
-        match sealer.seal_in_place_append_tag(Aad::from(MAGIC), &mut *bytes) {
-            Ok(()) => {}
+        // Only the body is sealed. The framing and authenticated transcript
+        // stay byte-compatible with helpers that write the prefix separately.
+        let tag = match sealer
+            .seal_in_place_separate_tag(Aad::from(MAGIC), &mut bytes[frame::PREFIX..])
+        {
+            Ok(value) => value,
             Err(_) => return Err(denied()),
-        }
+        };
+        bytes.reserve(TAG + NONCE);
+        bytes.extend_from_slice(tag.as_ref());
         bytes.extend_from_slice(&nonce);
-        frame::write(writer, &bytes)
+        frame::write(writer, &mut bytes)
     }
 
     /// Authenticate before parsing even a single application field.

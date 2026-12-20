@@ -8,6 +8,7 @@ use zeroize::Zeroize;
 
 /// The authenticated protocol version is part of every handshake.
 pub(super) const MAGIC: &[u8; 8] = b"SILLOK03";
+const HELLO: usize = MAGIC.len() + 32;
 use super::protection::Exchange;
 
 /// Unrelated to the profile's content keys. Discarded on explicit lock.
@@ -42,24 +43,19 @@ impl Session {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        match socket.write_all(MAGIC) {
+        let mut hello = [0; HELLO];
+        hello[..MAGIC.len()].copy_from_slice(MAGIC);
+        hello[MAGIC.len()..].copy_from_slice(&first);
+        match socket.write_all(&hello) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        match socket.write_all(&first) {
+        let mut reply = [[0; 32]; 2];
+        match socket.read_exact(reply.as_flattened_mut()) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        let mut second = [0; 32];
-        let mut mac = [0; 32];
-        match socket.read_exact(&mut second) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        match socket.read_exact(&mut mac) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
+        let [second, mac] = reply;
         if self.tag(b"server", &first, &second) != blake3::Hash::from_bytes(mac) {
             return Err(denied());
         }
@@ -72,31 +68,26 @@ impl Session {
 
     /// Check protocol version and both challenges before parsing application data.
     pub fn server(&self, mut socket: impl Read + Write) -> Result<Exchange, Error> {
-        let mut prefix = [0; 8];
-        match socket.read_exact(&mut prefix) {
+        let mut hello = [0; HELLO];
+        match socket.read_exact(&mut hello) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        if &prefix != MAGIC {
-            return Err(Error::operation(
-                "ipc_version",
-                "Local protocol version mismatch.",
-            ));
-        }
-        let mut first = [0; 32];
-        match socket.read_exact(&mut first) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
+        let first = match hello.split_last_chunk::<32>() {
+            Some((version, challenge)) if version == MAGIC => challenge,
+            _ => {
+                return Err(Error::operation(
+                    "ipc_version",
+                    "Local protocol version mismatch.",
+                ));
+            }
+        };
         let second = match random() {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        match socket.write_all(&second) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        match socket.write_all(self.tag(b"server", &first, &second).as_bytes()) {
+        let reply = [second, *self.tag(b"server", first, &second).as_bytes()];
+        match socket.write_all(reply.as_flattened()) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
@@ -105,10 +96,10 @@ impl Session {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        if self.tag(b"client", &first, &second) != blake3::Hash::from_bytes(mac) {
+        if self.tag(b"client", first, &second) != blake3::Hash::from_bytes(mac) {
             return Err(denied());
         }
-        Exchange::derive(&self.capability, self.instance, &first, &second)
+        Exchange::derive(&self.capability, self.instance, first, &second)
     }
 
     /// Fixed sizes and distinct role strings bind the transcript to a single direction.

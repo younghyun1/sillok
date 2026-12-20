@@ -8,6 +8,8 @@ pub mod channel;
 pub mod engine;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod frame;
+#[cfg(all(test, unix))]
+mod frame_tests;
 #[cfg(target_os = "linux")]
 pub mod memory;
 pub mod network;
