@@ -11,7 +11,6 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import dev.cyh.sillok.nativecore.Alarm
 import kotlinx.coroutines.sync.Mutex
@@ -26,11 +25,9 @@ class Alarms(private val app: Sillok) {
     private val normal = "reminders"
     private val strong = "strong"
     private var lastSound: Long? = null
-    val exact get() = Build.VERSION.SDK_INT < 31 || clock.canScheduleExactAlarms()
-    val allowed get() = center.areNotificationsEnabled() && (
-        Build.VERSION.SDK_INT < 33 || app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    )
+    val exact get() = clock.canScheduleExactAlarms()
+    val allowed get() = center.areNotificationsEnabled() &&
+        app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun channels() {
         val quiet = NotificationChannel(normal, "Reminders", NotificationManager.IMPORTANCE_DEFAULT)
@@ -63,7 +60,7 @@ class Alarms(private val app: Sillok) {
     }
 
     suspend fun clear() = guard.withLock {
-        if (Build.VERSION.SDK_INT >= 34) clock.cancelAll()
+        clock.cancelAll()
         for (handle in preferences.getStringSet("pending", null).orEmpty()) withdraw(handle)
         center.cancelAll()
         preferences.edit().clear().apply()
@@ -133,11 +130,9 @@ class Alarms(private val app: Sillok) {
             .setDeleteIntent(intent(handle, "dismiss"))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
-        if (!sensitive || Build.VERSION.SDK_INT >= 31) {
-            for ((name, action) in listOf("Done" to "done", "Snooze 10 min" to "snooze", "Skip" to "skip")) {
-                alert.addAction(NotificationCompat.Action.Builder(0, name, intent(handle, action))
-                    .setAuthenticationRequired(sensitive).build())
-            }
+        for ((name, action) in listOf("Done" to "done", "Snooze 10 min" to "snooze", "Skip" to "skip")) {
+            alert.addAction(NotificationCompat.Action.Builder(0, name, intent(handle, action))
+                .setAuthenticationRequired(sensitive).build())
         }
         try {
             center.notify(handle, 1, alert.build())

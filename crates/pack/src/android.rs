@@ -8,6 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Android 17 supports native TLS and 16 KiB pages on both packaged ABIs.
+const ANDROID_API: u8 = 37;
+
 pub(crate) fn stage() -> io::Result<()> {
     let ndk = match env::var_os("ANDROID_NDK_HOME") {
         Some(value) => PathBuf::from(value),
@@ -49,8 +52,8 @@ fn jni(bin: &Path, triple: &str, arch: &str) -> io::Result<()> {
     let name = triple.replace('-', "_");
     let tool = |tool: &str| bin.join(format!("llvm-{tool}{}", env::consts::EXE_SUFFIX));
     let driver = if cfg!(windows) { ".cmd" } else { "" };
-    let cc = bin.join(format!("{triple}28-clang{driver}"));
-    let cxx = bin.join(format!("{triple}28-clang++{driver}"));
+    let cc = bin.join(format!("{triple}{ANDROID_API}-clang{driver}"));
+    let cxx = bin.join(format!("{triple}{ANDROID_API}-clang++{driver}"));
     match run(native::build()
         .args(["--target", triple])
         .env(format!("CC_{name}"), &cc)
@@ -73,4 +76,22 @@ fn jni(bin: &Path, triple: &str, arch: &str) -> io::Result<()> {
             .join("debug/libsillok_mobile.so"),
         target,
     )
+}
+#[cfg(test)]
+mod tests {
+    use super::ANDROID_API;
+
+    /// Refuse to ship a Java manifest advertising a different ABI floor from libSillok.
+    #[test]
+    fn aligned_sdk_floor() {
+        let app = include_str!("../../../platform/android/app/build.gradle.kts");
+        let level = format!("val androidApi = {ANDROID_API}");
+        for line in [
+            level.as_str(),
+            "minSdk = androidApi",
+            "targetSdk = androidApi",
+        ] {
+            assert!(app.lines().any(|value| value.trim() == line));
+        }
+    }
 }

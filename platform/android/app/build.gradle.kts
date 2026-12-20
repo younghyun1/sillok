@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Android 17. Keep the NDK linker and both APK manifests at the same API level.
+val androidApi = 37
 val bridge = rootProject.file("../../target/native/android")
 val icons = tasks.register<Sync>("stageAppIcon") {
     from(rootProject.file("../../assets/brand/sillok-512.png"))
@@ -20,13 +22,13 @@ fun publicConfig(name: String): String {
 android {
     namespace = "dev.cyh.sillok"
     compileSdk {
-        version = release(37) { minorApiLevel = 2 }
+        version = release(androidApi) { minorApiLevel = 2 }
     }
     ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "dev.cyh.sillok"
-        minSdk = 28
-        targetSdk = 37
+        minSdk = androidApi
+        targetSdk = androidApi
         versionCode = 2000001
         versionName = "2.0.0-alpha.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

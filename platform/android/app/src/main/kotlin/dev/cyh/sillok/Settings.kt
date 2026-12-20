@@ -5,7 +5,6 @@ import androidx.compose.foundation.text.input.clearText
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,7 +31,7 @@ fun AlertAccess(screen: Screen) {
     val coverage = screen.coverage
     if (!coverage.allowed) {
         Caption("Allow private, generic reminders with Done, Snooze and Skip. Text stays hidden on the lock screen.")
-        if (Build.VERSION.SDK_INT >= 33) TextButton(
+        TextButton(
             onClick = { result.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
     }
     if (!coverage.allowed || coverage.incomplete) {
@@ -42,7 +41,7 @@ fun AlertAccess(screen: Screen) {
             })
         }) { Text("Notification channels") }
     }
-    if (Build.VERSION.SDK_INT >= 31 && !coverage.exact) {
+    if (!coverage.exact) {
         Caption("Strong alerts may arrive late without exact-alarm access. Ordinary reminders use flexible delivery.")
         TextButton(onClick = {
             val settings = Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
