@@ -60,7 +60,7 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
   return <section class="stack schedule">
     <h3><Icon name={CalendarDays} size={16}/> Schedule</h3>
     <div class="fields">
-      <label>Repeat<select value={preset()} onChange={e => select(e.currentTarget.value as Preset)}>
+      <label>Repeat<select aria-label="Repeat" value={preset()} onChange={e => select(e.currentTarget.value as Preset)}>
         <For each={Object.entries(presets)}>{([key, name]) => <option value={key}>{name}</option>}</For>
       </select></label>
       <Input name="Start" label="Starts" type="date" />

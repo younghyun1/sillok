@@ -86,7 +86,12 @@ enum Action {
     /// Rebind a live native Quinn connection, verifying delivery under the strict TLS policy.
     Handoff,
     /// Serve a temporary, loopback-only synthetic browser fixture.
-    Preview { assets: PathBuf },
+    Preview {
+        assets: PathBuf,
+        /// Explicitly allow TLS 1.3 clients without a hybrid exchange on this disposable listener.
+        #[arg(long)]
+        compatible: bool,
+    },
     #[command(hide = true)]
     Client,
 }
@@ -152,10 +157,22 @@ async fn execute(command: Action) -> Result<()> {
     let assets = match &command {
         Action::Handoff => return handoff::run().await,
         Action::Client => return measure::client().await,
-        Action::Preview { assets } => Some(assets.clone()),
+        Action::Preview { assets, .. } => Some(assets.clone()),
         _ => None,
     };
-    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked)).await {
+    let mode = if matches!(
+        command,
+        Action::Preview {
+            compatible: true,
+            ..
+        }
+    ) {
+        tracing::warn!("Lab preview allows classical TLS 1.3 on loopback");
+        sillok_link::tls::Mode::Compatible
+    } else {
+        sillok_link::tls::Mode::Strict
+    };
+    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked), mode).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

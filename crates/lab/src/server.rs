@@ -33,7 +33,7 @@ pub struct Lab {
 
 impl Lab {
     /// Use fresh ephemeral certificates. Do not alter the OS trust store.
-    pub async fn start(assets: Option<PathBuf>, blackhole: bool) -> Result<Self> {
+    pub async fn start(assets: Option<PathBuf>, blackhole: bool, mode: Mode) -> Result<Self> {
         let root = match tokio::task::spawn_blocking(Cluster::start).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -100,7 +100,7 @@ impl Lab {
         let pem = cert.pem();
         let key = Zeroizing::new(secret_key.serialize_pem());
         drop(secret_key);
-        let server = match tls::server(Mode::Strict, pem.as_bytes(), key.as_bytes()) {
+        let server = match tls::server(mode, pem.as_bytes(), key.as_bytes()) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
