@@ -19,7 +19,7 @@ use sillok_core::{
 use uuid::Uuid;
 
 /// Both devices authenticate the rotation with their pre-change owner key.
-fn access(
+pub(super) fn access(
     owner: &mut Vault,
     peer: &mut Vault,
     archive: Uuid,

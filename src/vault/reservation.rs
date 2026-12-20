@@ -150,6 +150,13 @@ pub(super) fn confirm(conn: &Connection, accepted: &[Uuid], removed: &[Uuid]) ->
     }
     if !removed.is_empty() {
         let ids = marks(removed.len());
+        match conn.execute(
+            &format!("DELETE FROM retired_alert WHERE retired_alert_handle IN ({ids})"),
+            params_from_iter(removed),
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
         match conn.execute(&format!("UPDATE delivery SET delivery_state='withdrawn',delivery_platform_id=NULL WHERE delivery_state='cancel'
             AND delivery_handle IN ({ids})"),params_from_iter(removed)) {
             Ok(_) => {}

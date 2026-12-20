@@ -1,6 +1,6 @@
 //! Single write lane. IPC, notification actions and incoming replication share validation.
 
-use super::{archive, group, items, ledger, outcomes, plans, profile::Vault, work};
+use super::{archive, ledger, plans, profile::Vault, work};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -197,19 +197,8 @@ pub(crate) fn authorized(
     if !inserted {
         return Ok(false);
     }
-    match super::lineage::track(conn, event) {
+    match project_stored(conn, event, session, role) {
         Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    let applied = super::fork::project(conn, event, role, session, project);
-    match applied {
-        Ok(()) => {}
-        Err(Error::Domain(Domain::Conflict)) if !session.local => {
-            match ledger::flag(conn, event.archive, event.id) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-        }
         Err(error) => return Err(error),
     }
     match ledger::finish(
@@ -227,73 +216,28 @@ pub(crate) fn authorized(
 }
 
 /// Validate a change before applying its projections. A stale local form fails atomically.
-fn project(conn: &Connection, event: &Event, role: Role, session: Session) -> Result<(), Error> {
-    match &event.change {
-        Change::Group { .. }
-        | Change::Ungroup { .. }
-        | Change::Filter { .. }
-        | Change::Forget { .. } => return group::apply(conn, event, session.local),
-        Change::Save { .. } | Change::Trash { .. } | Change::Restore { .. } => {
-            if event.archive == session.work {
-                match work::mirror(conn, event, session.local) {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-            } else {
-                match items::apply(conn, event, session.local) {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-        }
-        Change::Schedule { .. } | Change::Remind { .. } => {
-            match plans::apply(conn, event, session) {
+/// Rebuild only the projections for a previously authorized operation.
+/// Replay never appends journal entries or creates another outgoing intent.
+pub(super) fn project_stored(
+    conn: &Connection,
+    event: &Event,
+    session: Session,
+    role: Role,
+) -> Result<(), Error> {
+    match super::lineage::track(conn, event) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let applied = super::fork::project(conn, event, role, session, super::project::apply);
+    match applied {
+        Ok(()) => {}
+        Err(Error::Domain(Domain::Conflict)) if !session.local => {
+            match ledger::flag(conn, event.archive, event.id) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
         }
-        Change::Act { action } => match outcomes::apply(conn, event, action, role, session) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        },
-        Change::Legacy { .. } => return Err(Domain::Denied.into()),
-    }
-    if let Some(item) = event.change.item() {
-        let key = Ref {
-            archive: event.archive,
-            item,
-        };
-        let withdraw = match &event.change {
-            Change::Save { item, .. } => item.status == sillok_core::task::Status::Completed,
-            Change::Act { action } => {
-                // Local delivery handles are account-specific. A remote personal check-in
-                // or snooze must not withdraw or move another person's notification.
-                if action.key.member.is_some_and(|id| id != session.account)
-                    || (matches!(action.outcome, sillok_core::action::Outcome::Snooze { .. })
-                        && action.actor != session.account
-                        && action.supersedes.is_none())
-                {
-                    return Ok(());
-                }
-                {
-                    let slot = match serde_json::to_vec(&action.slot) {
-                        Ok(value) => value,
-                        Err(error) => return Err(error.into()),
-                    };
-                    match conn.execute("UPDATE delivery SET delivery_state='cancel' WHERE delivery_archive_id=?1 AND delivery_item_id=?2 AND delivery_revision=?3 AND delivery_slot=?4 AND delivery_state IN ('reserved','claimed','submitted','failed')",
-                        params![key.archive,key.item,action.key.revision,slot]) {
-                        Ok(_) => {}
-                        Err(error) => return Err(error.into()),
-                    }
-                }
-                false
-            }
-            _ => true,
-        };
-        match plans::refresh(conn, key, session.account, session.now, withdraw) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
+        Err(error) => return Err(error),
     }
     Ok(())
 }

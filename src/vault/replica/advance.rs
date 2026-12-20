@@ -143,15 +143,27 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        if prior.role == Role::Viewer && member.role != Role::Viewer {
+        let repair = match withdraw::fence(&tx, id, member.role, now, shared) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if repair {
+            let session = crate::vault::commit::Session {
+                account: self.account,
+                work: self.work,
+                now,
+                local: false,
+                epoch: None,
+            };
+            match super::isolation::rebuild(&tx, id, session) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        } else if prior.role == Role::Viewer && member.role != Role::Viewer {
             match withdraw::enable(&tx, id, self.account, now) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
-        }
-        match withdraw::fence(&tx, id, member.role, now) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
         }
         match tx.execute(
             "UPDATE profile SET profile_generation=profile_generation+1",

@@ -100,6 +100,25 @@ fn current_grants_only_visible_state_and_rejects_withdrawn_edits() -> Result<()>
     };
     assert!(withdrawn.contains(&archive));
     assert!(b.detail(key).is_err());
+    let private = match b.conflicts(None, None) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let [only] = private.as_slice() else {
+        return Err("missing private review".into());
+    };
+    assert!(only.mine && only.title.is_none() && only.item.is_none());
+    assert_eq!(only.name, "Removed list");
+    assert!(only.proposed.contains("Disconnected edit"));
+    match b.acknowledge(archive, only.operation, jiff::Timestamp::now()) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let remaining = match b.conflicts(None, None) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(remaining.is_empty());
     let c = match b.connections() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),

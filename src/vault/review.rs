@@ -1,6 +1,6 @@
 //! Review losing edits in their original archive without discarding evidence or
 //! granting additional access. Acknowledgement clears this device's badge only.
-use super::{archive, items, ledger, profile::Vault};
+use super::{items, ledger, profile::Vault};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
 use rusqlite::params;
@@ -29,13 +29,15 @@ impl Vault {
         archive: Option<Uuid>,
         before: Option<i64>,
     ) -> Result<Vec<Review>, Error> {
-        let mut stmt=match self.conn.prepare_cached("SELECT review_sequence,archive_id,archive_name,ledger_id,ledger_author_id,
-                ledger_recorded_ms,item_id,item_title,ledger_body FROM review
+        let mut stmt=match self.conn.prepare_cached("SELECT review_sequence,archive_id,CASE WHEN member_account_id IS NULL THEN 'Removed list' ELSE archive_name END,ledger_id,ledger_author_id,
+                ledger_recorded_ms,item_id,item_title,ledger_body,isolated_operation_id IS NOT NULL FROM review
             JOIN ledger ON ledger_sequence=review_sequence
             JOIN archive ON archive_id=review_archive_id
-            JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?1
-            LEFT JOIN item ON item_archive_id=archive_id AND item_id=ledger_item_id
-            WHERE (?2 IS NULL OR archive_id=?2) AND review_sequence<?3
+            LEFT JOIN isolated ON isolated_archive_id=archive_id AND isolated_operation_id=ledger_id
+            LEFT JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?1
+            LEFT JOIN item ON member_account_id IS NOT NULL AND item_archive_id=archive_id AND item_id=ledger_item_id
+            WHERE (?2 IS NULL OR archive_id=?2) AND review_sequence<?3 AND (member_account_id IS NOT NULL OR
+                (ledger_local AND ledger_author_id=?1 AND isolated_operation_id IS NOT NULL AND archive_kind='shared'))
             ORDER BY review_sequence DESC LIMIT 20") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -58,22 +60,23 @@ impl Vault {
                 Some(value) => value,
                 None => break,
             };
-            let (sequence, archive, name, operation, author, ms, item, title, raw) = match <(
-                i64,
-                Uuid,
-                String,
-                Uuid,
-                Uuid,
-                i64,
-                Option<Uuid>,
-                Option<String>,
-                Vec<u8>,
-            )>::try_from(
-                row
-            ) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
+            let (sequence, archive, name, operation, author, ms, item, title, raw, unsent) =
+                match <(
+                    i64,
+                    Uuid,
+                    String,
+                    Uuid,
+                    Uuid,
+                    i64,
+                    Option<Uuid>,
+                    Option<String>,
+                    Vec<u8>,
+                    bool,
+                )>::try_from(row)
+                {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
             let event = match ledger::decode(&raw) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
@@ -91,7 +94,11 @@ impl Vault {
                 at,
                 item,
                 title,
-                label: ledger::label(&event.change).into(),
+                label: if unsent {
+                    format!("Unsent · {}", ledger::label(&event.change))
+                } else {
+                    ledger::label(&event.change).into()
+                },
                 proposed: describe(&event.change),
             });
         }
@@ -110,13 +117,14 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        match archive::access(&tx, archive, self.account) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
         let cleared = match tx.execute(
-            "DELETE FROM review WHERE review_archive_id=? AND review_operation_id=?",
-            params![archive, operation],
+            "DELETE FROM review WHERE review_archive_id=?1 AND review_operation_id=?2 AND (
+            EXISTS(SELECT 1 FROM member JOIN archive ON archive_id=member_archive_id AND archive_epoch=member_epoch
+            WHERE archive_id=?1 AND member_account_id=?3)
+            OR EXISTS(SELECT 1 FROM isolated JOIN ledger ON ledger_archive_id=isolated_archive_id AND ledger_id=isolated_operation_id
+            JOIN archive ON archive_id=ledger_archive_id WHERE isolated_archive_id=?1 AND isolated_operation_id=?2 AND archive_kind='shared'
+            AND ledger_author_id=?3 AND ledger_local))",
+            params![archive, operation,self.account],
         ) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),

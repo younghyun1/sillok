@@ -7,6 +7,7 @@ pub mod archive;
 mod attestation;
 mod audit_members;
 mod audit_outcomes;
+pub mod audit_schedule;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod branch_tests;
 mod briefing;
@@ -64,6 +65,7 @@ pub mod profile;
 #[cfg(target_arch = "wasm32")]
 #[path = "volatile.rs"]
 pub mod profile;
+pub mod project;
 pub mod range;
 #[cfg(not(target_arch = "wasm32"))]
 mod rekey;

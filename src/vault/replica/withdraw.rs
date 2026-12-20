@@ -75,6 +75,10 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+        match super::isolation::review(&tx, id) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         match tx.execute("DELETE FROM outbox WHERE outbox_archive_id=?1", [id]) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
@@ -187,7 +191,13 @@ fn cancel(conn: &Connection, id: Uuid) -> Result<(), Error> {
 
 /// A sealed object may already have reached Git. Preserve it verbatim for manual reconciliation.
 /// Fresh permitted edits remain queued and will use the newly installed key.
-pub(super) fn fence(conn: &Connection, id: Uuid, role: Role, now: Timestamp) -> Result<(), Error> {
+pub(super) fn fence(
+    conn: &Connection,
+    id: Uuid,
+    role: Role,
+    now: Timestamp,
+    shared: bool,
+) -> Result<bool, Error> {
     if role == Role::Viewer {
         match cancel(conn, id) {
             Ok(_) => {}
@@ -196,14 +206,21 @@ pub(super) fn fence(conn: &Connection, id: Uuid, role: Role, now: Timestamp) -> 
     }
     let editor = role >= Role::Editor;
     let participant = role >= Role::Participant;
-    match conn.execute("INSERT OR IGNORE INTO isolated SELECT outbox_archive_id,outbox_operation,'epoch_changed',?2
+    let count=match conn.execute("INSERT OR IGNORE INTO isolated SELECT outbox_archive_id,outbox_operation,'epoch_changed',?2
         FROM outbox JOIN ledger ON ledger_archive_id=outbox_archive_id AND ledger_id=outbox_operation
         LEFT JOIN sealed ON sealed_archive_id=outbox_archive_id AND sealed_operation=outbox_operation
         WHERE outbox_archive_id=?1 AND outbox_kind='service' AND (sealed_operation IS NOT NULL OR ?3=0
         OR (?4=0 AND (ledger_body IS NULL OR json_extract(CAST(ledger_body AS TEXT),'$.change.type')<>'act')))",
         params![id,now.as_millisecond(),participant,editor]) {
-        Ok(_) => {}
+        Ok(value) => value,
         Err(error) => return Err(error.into()),
+    };
+    let changed = shared && count > 0;
+    if changed {
+        match super::isolation::suffix(conn, id, now.as_millisecond()) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
     match conn.execute(
         "DELETE FROM outbox WHERE outbox_archive_id=?1 AND EXISTS(SELECT 1 FROM isolated
@@ -213,7 +230,7 @@ pub(super) fn fence(conn: &Connection, id: Uuid, role: Role, now: Timestamp) -> 
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    Ok(())
+    Ok(changed)
 }
 
 /// Promotion re-arms previously inert reminders in the same transaction as the role update.

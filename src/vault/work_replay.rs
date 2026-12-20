@@ -22,7 +22,7 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    Ok(())
+    super::replica::isolation::install(conn)
 }
 
 /// Adding a creation can resolve a former orphan or change how a cycle

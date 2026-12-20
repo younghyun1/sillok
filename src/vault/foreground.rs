@@ -49,6 +49,10 @@ impl Vault {
             };
             wake = next;
         }
+        match self.conn.execute("DELETE FROM retired_alert WHERE retired_alert_platform IS NULL OR retired_alert_platform='tab'",[]) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
         match self.conn.execute("UPDATE delivery SET delivery_state='withdrawn',delivery_platform_id=NULL
             WHERE delivery_state='cancel' AND (delivery_platform_id IS NULL OR delivery_platform_id='tab')",[]) {
             Ok(_) => {}

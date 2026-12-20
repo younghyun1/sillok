@@ -114,7 +114,8 @@ pub(crate) fn activity(
     sql.push_str(
         "SELECT idx,ledger_activity_ms,ledger_label FROM selected
         JOIN ledger ON ledger_archive_id=a AND ledger_item_id=i
-        WHERE ledger_activity_ms>=? AND ledger_activity_ms<?
+        WHERE ledger_activity_ms>=? AND ledger_activity_ms<? AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
+            WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
         ORDER BY 2,ledger_id LIMIT 257",
     );
     args.extend([millis(span.from).into(), millis(span.until).into()]);
@@ -187,7 +188,8 @@ pub(super) fn today(
         Err(error) => return Err(error),
     };
     select.sql.push_str(
-        " AND ledger_item_id IS NOT NULL AND ledger_activity_ms>=? AND ledger_activity_ms<?
+        " AND ledger_item_id IS NOT NULL AND ledger_activity_ms>=? AND ledger_activity_ms<? AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
+            WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
         ORDER BY ledger_activity_ms DESC,ledger_id DESC LIMIT 257",
     );
     select

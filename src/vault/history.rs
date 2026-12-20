@@ -19,6 +19,8 @@ impl Vault {
         }
         let mut stmt=match self.conn.prepare_cached("SELECT ledger_sequence,ledger_id,ledger_author_id,ledger_recorded_ms,ledger_body,event_kind,ledger_conflict
             FROM ledger LEFT JOIN event ON ledger_legacy_id=event_id WHERE ledger_archive_id=?1 AND ledger_item_id=?2
+             AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
+            WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
             AND (?3 IS NULL OR ledger_sequence<?3) ORDER BY ledger_sequence DESC LIMIT 128") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),

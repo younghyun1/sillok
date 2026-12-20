@@ -155,6 +155,7 @@ impl Vault {
     /// Limit the platform queue even after a long offline period.
     pub fn cancellations(&self) -> Result<Vec<Cancellation>, Error> {
         let mut stmt=match self.conn.prepare_cached("SELECT briefing_id,briefing_platform_id FROM briefing WHERE briefing_cancel=1
+        UNION ALL SELECT retired_alert_handle,retired_alert_platform FROM retired_alert
         UNION ALL SELECT delivery_handle,delivery_platform_id FROM delivery WHERE delivery_state='cancel' LIMIT 64") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -189,6 +190,10 @@ impl Vault {
     pub fn withdrawn(&mut self, handle: Uuid) -> Result<(), Error> {
         match self.conn.execute("UPDATE delivery SET delivery_state='withdrawn',delivery_platform_id=NULL WHERE delivery_handle=?1 AND delivery_state='cancel'",[handle]) {
             Ok(0) => {
+                match self.conn.execute("DELETE FROM retired_alert WHERE retired_alert_handle=?1",[handle]) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error.into()),
+                }
                 match self.conn.execute("DELETE FROM briefing WHERE briefing_id=?1 AND briefing_cancel=1",[handle]) {
                     Ok(_) => {}
                     Err(error) => return Err(error.into()),

@@ -221,6 +221,10 @@ impl Stage {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+        match tx.execute("DELETE FROM retired_alert", []) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
         match tx.execute("DELETE FROM briefing", []) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),

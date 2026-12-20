@@ -1,5 +1,6 @@
 //! Validate, append and update the Work projection in one immediate transaction.
 
+#[cfg(not(target_arch = "wasm32"))]
 use rusqlite::Connection;
 #[cfg(not(target_arch = "wasm32"))]
 use rusqlite::OptionalExtension;
@@ -11,12 +12,14 @@ use crate::domain::event::context::WorkContext;
 use crate::domain::event::envelope::Event;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::domain::event::kind::EventKind;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::domain::id::RecordId;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::domain::record::{Record, RecordKind, RecordStatus};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::domain::reducer::rules;
 use crate::domain::time::Timestamp;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::error::SillokError;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::storage::sqlite::events;
@@ -25,8 +28,7 @@ use crate::storage::sqlite::open::Store;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::storage::sqlite::records;
 
-/// Upper bound on ancestor walks; far above any real tree depth.
-const MAX_DEPTH: i64 = 10_000;
+pub(crate) use super::hierarchy::is_self_or_descendant;
 
 /// Who, when, and where for a new event.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -281,31 +283,4 @@ fn check_parent(
         ));
     }
     Ok(())
-}
-
-/// Walks up from `candidate`; true when it reaches `record`.
-pub(crate) fn is_self_or_descendant(
-    conn: &Connection,
-    record: RecordId,
-    candidate: RecordId,
-) -> Result<bool, SillokError> {
-    // Traverse IDs only. The depth ceiling also terminates corrupt cycles outside this branch.
-    let mut statement = match conn.prepare_cached(
-        "WITH RECURSIVE path(node,depth) AS (
-        SELECT ?1,1 UNION ALL
-        SELECT record_parent_record_id,depth+1 FROM path JOIN record ON record_id=node
-        WHERE depth<?3 AND record_parent_record_id IS NOT NULL
-    ) SELECT EXISTS(SELECT 1 FROM path WHERE node=?2 OR depth>=?3)",
-    ) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let blocked = match statement
-        .query_row(rusqlite::params![candidate, record, MAX_DEPTH], |row| {
-            row.get(0)
-        }) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    Ok(blocked)
 }

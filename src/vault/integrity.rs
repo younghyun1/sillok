@@ -1,13 +1,12 @@
 //! Full offline verification for an explicit doctor or recovery drill.
 //! Never run historical signature verification on the normal launch path.
 use super::{
-    accelerators, audit_members, audit_outcomes, ledger, lineage, plans, profile::Vault, schema,
+    accelerators, audit_members, audit_outcomes, ledger, lineage, profile::Vault, schema,
     signed_history,
 };
 use crate::{error::SillokError as Error, storage::sqlite::doctor};
 use rusqlite::Connection;
 use sillok_core::{
-    policy::Assignment,
     schedule::clock::millis,
     task::{Change, Event},
 };
@@ -73,7 +72,7 @@ pub(super) fn compare(conn: &Connection, vault: &Vault) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match schedules(conn) {
+    match super::audit_schedule::verify(conn) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -97,7 +96,9 @@ pub(super) fn compare(conn: &Connection, vault: &Vault) -> Result<(), Error> {
 fn events(conn: &Connection, work: Uuid) -> Result<(), Error> {
     let mut scan=match conn.prepare("SELECT ledger_archive_id,ledger_id,ledger_author_id,ledger_item_id,ledger_recorded_ms,
         ledger_activity_ms,ledger_priority,ledger_label,ledger_body,lineage_kind,lineage_subject_id,lineage_parent_id,lineage_enabled,
-        preference_item_id,preference_enabled
+        preference_item_id,preference_enabled,EXISTS(SELECT 1 FROM isolated JOIN archive ON archive_id=isolated_archive_id
+            WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND archive_kind='shared'
+            AND NOT EXISTS(SELECT 1 FROM withdrawn WHERE withdrawn_archive_id=archive_id))
         FROM ledger LEFT JOIN lineage ON lineage_archive_id=ledger_archive_id AND lineage_version_id=ledger_id
         LEFT JOIN preference ON preference_archive_id=ledger_archive_id AND preference_version=ledger_id
         WHERE ledger_body IS NOT NULL") {
@@ -130,6 +131,7 @@ fn events(conn: &Connection, work: Uuid) -> Result<(), Error> {
             enabled,
             reminder,
             active,
+            isolated,
         ) = match <(
             Uuid,
             Uuid,
@@ -146,6 +148,7 @@ fn events(conn: &Connection, work: Uuid) -> Result<(), Error> {
             Option<bool>,
             Option<Uuid>,
             Option<bool>,
+            bool,
         )>::try_from(row)
         {
             Ok(value) => value,
@@ -187,7 +190,13 @@ fn events(conn: &Connection, work: Uuid) -> Result<(), Error> {
             (None, None, None) if parent.is_none() => None,
             _ => return Err(invalid()),
         };
-        if edge != lineage::link(change) {
+        if edge
+            != (if isolated {
+                None
+            } else {
+                lineage::link(change)
+            })
+        {
             return Err(invalid());
         }
         if let Some(target) = reminder
@@ -217,76 +226,4 @@ fn validate(event: &Event) -> Result<(), Error> {
         _ => {}
     }
     Ok(())
-}
-
-/// No clock or current membership checks here. Historical rules can
-/// reference a member who left after the revision was signed.
-fn schedules(conn: &Connection) -> Result<(), Error> {
-    let mut scan=match conn.prepare("SELECT schedule_item_id,schedule_parent,schedule_boundary_ms,schedule_enabled,schedule_zone,
-        schedule_assignee,schedule_frequency,ledger_body,archive_kind='shared'
-        FROM schedule JOIN ledger ON ledger_archive_id=schedule_archive_id AND ledger_id=schedule_revision
-        JOIN archive ON archive_id=schedule_archive_id") {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut rows = match scan.query([]) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    loop {
-        let next = match rows.next() {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let Some(row) = next else { return Ok(()) };
-        let (subject, parent, time, enabled, zone, actor, frequency, bytes, shared) = match <(
-            Uuid,
-            Option<Uuid>,
-            i64,
-            bool,
-            Option<String>,
-            Option<Uuid>,
-            Option<String>,
-            Vec<u8>,
-            bool,
-        )>::try_from(
-            row
-        ) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let event = match ledger::decode(&bytes) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let Change::Schedule { item, base, plan } = event.change else {
-            return Err(invalid());
-        };
-        if subject != item || parent != base || enabled != plan.is_some() {
-            return Err(invalid());
-        }
-        if let Some(plan) = plan {
-            match plan.validate(shared) {
-                Ok(_) => {}
-                Err(error) => return Err(error.into()),
-            }
-            let member = match plan.assignment {
-                Assignment::Member(value) => Some(value),
-                _ => None,
-            };
-            if time != millis(plan.from)
-                || zone.as_deref() != Some(plan.rule.zone.as_str())
-                || frequency.as_deref() != Some(plans::label(&plan.rule.cadence))
-                || member != actor
-            {
-                return Err(invalid());
-            }
-        } else if zone.is_some()
-            || actor.is_some()
-            || frequency.is_some()
-            || time != millis(event.recorded)
-        {
-            return Err(invalid());
-        }
-    }
 }

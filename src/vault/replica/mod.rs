@@ -3,6 +3,7 @@ pub mod account;
 pub mod advance;
 pub mod catalog;
 pub mod install;
+pub mod isolation;
 pub mod item;
 pub mod keys;
 #[cfg(not(target_arch = "wasm32"))]
