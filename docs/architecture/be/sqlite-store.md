@@ -10,6 +10,8 @@ The [native owner](../../../src/vault/profile.rs) opens one database per unlocke
 
 The connection uses foreign keys, WAL with `synchronous=FULL`, a ten-second busy timeout, in-memory temporary tables, a 2 MiB page cache suggestion, 32 cached statements, secure deletion and disabled memory mapping. An ordinary read reuses the existing database pages and prepared statements. An edit commits the event, projections and outbound work together. The UI can report a durable local save before the relay receives anything. Acknowledgments have separate meaning. See [repositories](repositories.md) for service-side caching.
 
+The [live WAL policy](../../../src/vault/cipher.rs) starts a passive checkpoint at 3,072 pages, about 12 MiB of page data. The [journal size limit](https://www.sqlite.org/pragma.html#pragma_journal_size_limit) trims a reusable file above 13 MiB on reset. A transaction or a delayed checkpoint can temporarily leave a larger file. The [checkpoint interval](https://sqlite.org/wal.html#checkpointing) trades disk space and close time for fewer foreground flushes. Full synchronization still applies to every commit. Backup, recovery and conversion retain their explicit checkpoint requirements. Never remove sidecars from an open or uncleanly closed profile.
+
 ## Layout
 
 [Vault format 4](../../../src/vault/schema.rs) contains the Work tables of [store version 3](../../../src/storage/sqlite/schema.rs) alongside [archive-scoped tables](../../../migrations/vault/0004). Store version, Work event version, wire protocol version and additive index revision evolve independently.

@@ -117,13 +117,9 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let mode =
-            match conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-        if mode != "wal" {
-            return Err(Error::operation("vault_wal", "WAL unavailable"));
+        match cipher::start_wal(&conn) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
         }
         let (account, device) = match identity(&conn) {
             Ok(value) => value,

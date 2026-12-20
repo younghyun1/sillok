@@ -160,7 +160,24 @@ pub fn measure(scale: Scale) -> Result<()> {
         Err(error) => return Err(error),
     };
     let after = Sample::capture();
+    // Observe the file length before close checkpoints and removes the WAL.
+    let wal = match fs::metadata(with_suffix(&path, "-wal")) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let query = Query::today(DATE, ZONE.into());
+    let mut tail = Vec::with_capacity(usize::from(scale.samples));
+    for _ in 0..scale.samples {
+        let timer = Instant::now();
+        match v.page(&query, now) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        tail.push(timer.elapsed().as_micros() as u64);
+    }
+    let closing = Instant::now();
     drop(v);
+    let close_us = closing.elapsed().as_micros();
     let db = match fs::metadata(&path) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -176,6 +193,7 @@ pub fn measure(scale: Scale) -> Result<()> {
         "queued":queued,"legacy_ms":legacy_ms,"migration_ms":migration_ms,"portable_password_ms":password_ms,
         "schedules_and_queue_ms":prepare_ms,"trusted_reopen_and_today_us":Distribution::report(opens),
         "reads_us":timings,"durable_edits_us":writes,"baseline":baseline,"after_conversion":after_conversion,
+        "wal_bytes_before_close":wal.len(),"close_us":close_us,"today_after_edits_us":Distribution::report(tail),
         "before_reads":before,"after_reads":returned,"after_edits":after,"retained_directory":kept
     });
     println!("{report}");

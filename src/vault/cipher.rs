@@ -7,6 +7,63 @@ use sillok_wire::box_key::Key;
 use std::path::Path;
 use zeroize::Zeroizing;
 
+/// Spread passive checkpoints over a burst of durable edits. At 4 KiB per page
+/// the threshold is about 12 MiB. Leave room for WAL headers, frames and the
+/// crossing transaction before trimming a large reusable file on reset.
+pub(super) fn start_wal(conn: &Connection) -> Result<(), Error> {
+    let mode = match conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if mode != "wal" {
+        return Err(Error::operation("vault_wal", "WAL unavailable"));
+    }
+    match conn.execute_batch("PRAGMA wal_autocheckpoint=3072; PRAGMA journal_size_limit=13631488;")
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
+/// A profile unlock must preserve both the flush guarantee and the checkpoint policy.
+#[test]
+fn live_wal_preserves_durable_commits() -> Result<(), Error> {
+    let (_dir, vault, _) = match super::work_fixtures::fixture() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let mode = match vault
+        .conn
+        .query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0))
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(mode, "wal");
+    // SQLCipher exposes its page size as text.
+    let size = match vault
+        .conn
+        .query_row("PRAGMA cipher_page_size", [], |row| row.get::<_, String>(0))
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(size, "4096");
+    for (sql, expected) in [
+        ("PRAGMA synchronous", 2),
+        ("PRAGMA wal_autocheckpoint", 3072),
+        ("PRAGMA journal_size_limit", 13 * 1024 * 1024),
+    ] {
+        let value = match vault.conn.query_row(sql, [], |row| row.get::<_, i64>(0)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        assert_eq!(value, expected, "{sql}");
+    }
+    Ok(())
+}
+
 /// Open an existing file. Creation always reserves a private empty file first.
 pub fn connect(path: &Path, key: &Key) -> Result<Connection, Error> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -32,7 +89,7 @@ pub fn connect(path: &Path, key: &Key) -> Result<Connection, Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    match conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-2048; PRAGMA mmap_size=0; PRAGMA secure_delete=ON;") {
+    match conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-3072; PRAGMA mmap_size=0; PRAGMA secure_delete=ON;") {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
