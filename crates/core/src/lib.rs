@@ -14,3 +14,4 @@ pub use error::{Error, Result};
 /// Version of the bundled zone rules used by all schedule calculations.
 pub const TZDB: &str = jiff_tzdb::VERSION;
 pub mod client;
+pub mod paging;

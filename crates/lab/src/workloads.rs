@@ -21,6 +21,7 @@ pub fn views(
     now: Timestamp,
 ) -> Result<serde_json::Value> {
     let mut today = Vec::new();
+    let mut activity = Vec::new();
     let mut text = Vec::new();
     let mut rare = Vec::new();
     let mut year = Vec::new();
@@ -38,6 +39,17 @@ pub fn views(
             Err(error) => return Err(error.into()),
         }
         today.push(start.elapsed().as_micros() as u64);
+        query.pane = Pane::Journal;
+        let start = Instant::now();
+        let page = match v.page(&query, now) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        activity.push(start.elapsed().as_micros() as u64);
+        if page.timeline.is_empty() || page.timeline.iter().any(|t| t.activity.is_none()) {
+            return Err(anyhow::anyhow!("missing task activity"));
+        }
+        drop(page);
         query.pane = Pane::Search;
         for (word, out) in [("노트", &mut text), (MARK, &mut rare)] {
             query.text = word.into();
@@ -105,6 +117,7 @@ pub fn views(
     Ok(serde_json::json!({
         "mixed_today":Distribution::report(agenda), "upcoming":Distribution::report(upcoming),
         "all":Distribution::report(all), "inbox":Distribution::report(inbox),
+        "activity":Distribution::report(activity),
         "metadata":Distribution::report(meta),"today":Distribution::report(today),
         "unicode_search":Distribution::report(text),"rare_search":Distribution::report(rare),
         "year":Distribution::report(year),"mixed":Distribution::report(mixed)

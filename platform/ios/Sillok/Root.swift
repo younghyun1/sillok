@@ -19,7 +19,7 @@ struct Root: View {
     @State private var tab = 0
     private let labels = ["Today", "Lists", "History", "Insights"]
     private let symbols = ["checkmark.circle", "tray.full", "clock.arrow.circlepath", "chart.bar"]
-    private let panes: [PaneKind] = [.today, .all, .history, .insights]
+    private let panes: [PaneKind] = [.today, .all, .journal, .insights]
 
     var body: some View {
         Group {

@@ -18,9 +18,9 @@ export type State = {
   archives: Archive[];
   catalog: { groups: [string, string, Group][]; views: [string, string, Filter][] };
 };
-export const panes = ["today", "inbox", "upcoming", "all", "history", "insights", "trash", "search"] as const;
+export const panes = ["today", "inbox", "upcoming", "all", "history", "journal", "insights", "trash", "search"] as const;
 export type Pane = typeof panes[number];
-export type Cursor = { lane: number; updated: number; key: Ref };
+export type Cursor = { lane: number; updated: number; key: Ref } | { at: number; operation: string; archive: string };
 export type Query = {
   area?: "summary" | "notes" | "history";
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;
@@ -43,7 +43,8 @@ export type Card = {
   amount: number; editable: boolean; next: Occasion | null; updated: number; alert: boolean; muted: boolean;
   parent: string | null; early: number; summary: Summary;
 };
-export type Tick = { can_undo: boolean; finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
+export type Activity = { operation: string; author: string; version: string; conflict: boolean };
+export type Tick = { activity?: Activity; can_undo: boolean; finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
   compact: boolean | null;

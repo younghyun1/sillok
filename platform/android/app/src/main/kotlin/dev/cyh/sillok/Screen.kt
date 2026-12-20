@@ -147,7 +147,9 @@ class Screen(application: Application) : AndroidViewModel(application) {
         }
         val today = LocalDate.now()
         val follow = query.date == lastDate.toString() && query.section == PaneKind.TODAY
-        query = query.copy(zone = ZoneId.systemDefault().id, date = if (follow) today.toString() else query.date)
+        val zone = ZoneId.systemDefault().id
+        val date = if (follow) today.toString() else query.date
+        query = query.copy(zone = zone, date = date, cursor = if (date == query.date && zone == query.zone) query.cursor else null)
         lastDate = today
         load()
         reconcile(force = true)
@@ -188,6 +190,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
 
     fun navigate(next: Browse, debounce: Boolean = false) {
         selected = emptyList()
+        if (next.section != query.section || next.cursor != query.cursor || next.date != query.date) page = null
         if (next.section == PaneKind.INSIGHTS && next != query) stats = null
         query = if (next.section == PaneKind.INSIGHTS) next else next.copy(only = "")
         load(debounce)
@@ -215,8 +218,11 @@ class Screen(application: Application) : AndroidViewModel(application) {
             delay((minOf(deadline ?: midnight, midnight) - System.currentTimeMillis()).coerceAtLeast(1))
             if (!isActive || !app.foreground || query != snapshot) return@execute
             val day = LocalDate.now()
-            if (snapshot.section == PaneKind.TODAY && snapshot.date == lastDate.toString()) {
-                query = snapshot.copy(date = day.toString(), zone = ZoneId.systemDefault().id)
+            val zone = ZoneId.systemDefault().id
+            val follow = snapshot.section == PaneKind.TODAY && snapshot.date == lastDate.toString()
+            val date = if (follow) day.toString() else snapshot.date
+            if (snapshot.zone != zone || snapshot.date != date) {
+                query = snapshot.copy(date = date, zone = zone, cursor = null)
             }
             lastDate = day
             load()

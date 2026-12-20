@@ -17,7 +17,7 @@ import dev.cyh.sillok.nativecore.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val panes = listOf(PaneKind.TODAY, PaneKind.ALL, PaneKind.HISTORY, PaneKind.INSIGHTS)
+private val panes = listOf(PaneKind.TODAY, PaneKind.ALL, PaneKind.JOURNAL, PaneKind.INSIGHTS)
 private val titles = listOf("Today", "Lists", "History", "Insights")
 
 @Composable
@@ -45,7 +45,8 @@ fun Root(screen: Screen, openBrowser: (String) -> Unit) {
 private fun Home(screen: Screen, library: LibraryState) {
     val snacks = remember { SnackbarHostState() }
     val query = screen.query
-    val current = panes.indexOf(query.section).let { if (it < 0) 1 else it }
+    val journal = query.section == PaneKind.JOURNAL
+    val current = if (query.section == PaneKind.HISTORY) 2 else panes.indexOf(query.section).let { if (it < 0) 1 else it }
     var review by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(query.search.isNotEmpty()) }
@@ -74,7 +75,8 @@ private fun Home(screen: Screen, library: LibraryState) {
                     NavigationBarItem(selected = index == current, onClick = {
                         search = false
                         screen.navigate(query.copy(
-                            section = panes[index], date = LocalDate.now().toString(),
+                            section = panes[index],
+                            date = if (index == 2 && current == 0) query.date else LocalDate.now().toString(),
                             parent = "", search = "", only = "", cursor = null
                         ))
                     }, icon = { Glyph(index) }, label = { Text(title) })
@@ -116,7 +118,13 @@ private fun Home(screen: Screen, library: LibraryState) {
                         }
                     }
                 }
-                if (current != 1) DayBar(screen, timeline = current != 3 && !wide)
+                if (current != 1) DayBar(screen, timeline = current != 3 && !wide && !journal)
+                if (current == 2) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(journal, { screen.navigate(query.copy(section = PaneKind.JOURNAL, cursor = null)) },
+                        label = { Text("By day") })
+                    FilterChip(!journal, { screen.navigate(query.copy(section = PaneKind.HISTORY, cursor = null)) },
+                        label = { Text("All items") })
+                }
                 if (current == 1) ListTools(screen, library)
                 val page = screen.page
                 if (current == 3) Insights(screen)
@@ -135,8 +143,10 @@ private fun Home(screen: Screen, library: LibraryState) {
                         TextButton(onClick = { review = true }) { Text(status) }
                     } else Caption(listOfNotNull(scope, view, status).joinToString("  ·  "))
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Box(Modifier.weight(1f)) { TaskList(screen, page) }
-                        if (wide && current != 1) Box(Modifier.weight(0.8f)) { Timeline(screen, page) }
+                        Box(Modifier.weight(1f)) {
+                            if (journal) DayHistory(screen, library, page) else TaskList(screen, page)
+                        }
+                        if (wide && current != 1 && !journal) Box(Modifier.weight(0.8f)) { Timeline(screen, page) }
                     }
                 }
             }

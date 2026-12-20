@@ -34,9 +34,10 @@ struct Feedback: Identifiable {
 extension Model {
     func update(debounce: Bool = false, _ apply: (inout Browse) -> Void) {
         selected.removeAll()
-        query.cursor = nil
         let prior = query
+        query.cursor = nil
         apply(&query)
+        if query.cursor != prior.cursor || query.date != prior.date || query.section != prior.section { page = nil }
         if query.section != .insights { query.only = "" }
         else if query != prior { stats = nil }
         load(debounce: debounce)
@@ -69,12 +70,23 @@ extension Model {
             try await Task.sleep(for: .seconds(max(0.001, deadline.timeIntervalSinceNow)))
             try Task.checkCancellation()
             guard foreground else { return }
-            let day = dayString(Date())
-            if query.section == .today && query.date == yesterday { query.date = day }
-            query.zone = TimeZone.current.identifier
-            yesterday = day
+            refreshDay()
             load()
         }
+    }
+
+    /// A cursor describes one civil window. Discard it when that window changes.
+    func refreshDay() {
+        let day = dayString(Date())
+        let date = query.section == .today && query.date == yesterday ? day : query.date
+        let zone = TimeZone.current.identifier
+        if query.zone != zone || query.date != date {
+            query.cursor = nil
+            query.date = date
+            query.zone = zone
+            page = nil
+        }
+        yesterday = day
     }
 
     func shift(_ distance: Int) {

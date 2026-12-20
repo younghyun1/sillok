@@ -27,7 +27,7 @@ pub fn title(pane: Pane) -> &'static str {
         Pane::All => "All tasks",
         Pane::Inbox => "Inbox",
         Pane::Upcoming => "Upcoming",
-        Pane::History => "History",
+        Pane::History | Pane::Journal => "History",
         Pane::Trash => "Trash",
         Pane::Insights => "Insights",
         Pane::Search => "Search",
@@ -71,7 +71,8 @@ pub fn archive(app: &App, id: Uuid) -> &str {
 
 /// Navigation state is distinct from the archive filter and keyboard focus.
 fn entry<'a>(app: &'a App, pane: Pane, glyph: Text<'a>) -> Press<'a> {
-    let active = app.query.pane == pane
+    let active = (app.query.pane == pane
+        || (app.query.pane == Pane::History && pane == Pane::Journal))
         && app.query.category.is_none()
         && app.query.view.is_none()
         && app.query.parent.is_none();
@@ -108,7 +109,7 @@ pub fn sidebar(app: &App) -> View<'_> {
         entry(app, Pane::Inbox, icon::inbox()),
         entry(app, Pane::Upcoming, icon::calendar_clock()),
         entry(app, Pane::All, icon::list_checks()),
-        entry(app, Pane::History, icon::history()),
+        entry(app, Pane::Journal, icon::history()),
         entry(app, Pane::Insights, icon::chart_no_axes_column()),
         entry(app, Pane::Trash, icon::trash_2())
     ]

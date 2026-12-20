@@ -152,9 +152,7 @@ final class Model {
                 query.viewArchive = pin.archive
             }
         }
-        if query.section == .today && query.date == yesterday { query.date = dayString(Date()) }
-        yesterday = dayString(Date())
-        query.zone = TimeZone.current.identifier
+        refreshDay()
         load()
         refreshAlarms()
         try await core.standby(paused: !foreground)

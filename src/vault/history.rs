@@ -17,66 +17,34 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let mut stmt=match self.conn.prepare_cached("SELECT ledger_sequence,ledger_id,ledger_author_id,ledger_recorded_ms,ledger_body,event_kind,ledger_conflict
-            FROM ledger LEFT JOIN event ON ledger_legacy_id=event_id WHERE ledger_archive_id=?1 AND ledger_item_id=?2
-             AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
+        let upper = match before {
+            Some(value) if value <= 1 => return Ok(Vec::new()),
+            Some(value) => value - 1,
+            None => i64::MAX,
+        };
+        // Both imported and native labels are verified on replay. Never hydrate a
+        // potentially multi-megabyte event just to display its action and time.
+        let mut stmt = match self.conn.prepare_cached("SELECT ledger_sequence,ledger_id,ledger_author_id,ledger_recorded_ms,ledger_label,ledger_conflict
+            FROM ledger WHERE ledger_archive_id=?1 AND ledger_item_id=?2 AND ledger_sequence<=?3
+            AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
             WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
-            AND (?3 IS NULL OR ledger_sequence<?3) ORDER BY ledger_sequence DESC LIMIT 128") {
+            ORDER BY ledger_sequence DESC LIMIT 128") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let mut rows = match stmt.query(params![key.archive, key.item, before]) {
+        let rows = match stmt.query_map(params![key.archive, key.item, upper], |row| {
+            <(i64, Uuid, Uuid, i64, String, bool)>::try_from(row)
+        }) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let mut entries = Vec::new();
-        loop {
-            let next = match rows.next() {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let r = match next {
-                Some(row) => row,
-                None => break,
-            };
-            let sequence = match r.get(0) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let id = match r.get(1) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let author = match r.get(2) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let ms = match r.get(3) {
+        for row in rows {
+            let (sequence, id, author, ms, label, conflict) = match row {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
             let at = match jiff::Timestamp::from_millisecond(ms) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let data: Option<Vec<u8>> = match r.get(4) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let label = match data {
-                Some(bytes) => {
-                    let event = match ledger::decode(&bytes) {
-                        Ok(value) => value,
-                        Err(error) => return Err(error),
-                    };
-                    ledger::label(&event.change).to_owned()
-                }
-                None => match r.get(5) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                },
-            };
-            let conflict = match r.get(6) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };

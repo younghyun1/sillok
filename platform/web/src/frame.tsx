@@ -12,7 +12,7 @@ import type { Pane, Query } from "./model.ts";
 
 const navigation: [Pane, string, IconNode][] = [
   ["today", "Today", CalendarDays], ["inbox", "Inbox", Inbox], ["upcoming", "Upcoming", CalendarRange],
-  ["all", "All tasks", CheckCheck], ["history", "History", History], ["insights", "Insights", ChartNoAxesCombined],
+  ["all", "All tasks", CheckCheck], ["journal", "History", History], ["insights", "Insights", ChartNoAxesCombined],
 ];
 const labels: Record<string, string> = {
   local: "On this device", example: "Example data", read_only: "Read only", offline: "Offline · changes queued",
@@ -32,7 +32,7 @@ export function Frame(props: { children: Element }) {
   let search: HTMLInputElement | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   const selected = () => location.pathname === "/settings" ? "settings" :
-    location.pathname === "/insights" ? "insights" : app.query().pane;
+    location.pathname === "/insights" ? "insights" : app.query().pane === "history" ? "journal" : app.query().pane;
 
   function menu(open: boolean): void {
     setDrawer(open);

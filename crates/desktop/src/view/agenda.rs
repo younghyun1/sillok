@@ -24,7 +24,13 @@ use sillok_forms::edit::Creation;
 /// Dates and actions remain fixed as the bounded result window scrolls.
 pub fn view(app: &App) -> View<'_> {
     let mut body = Column::new().spacing(12).height(Fill);
-    if app.query.pane == Pane::Today && app.size.height > 520. {
+    let journal = app.query.pane == Pane::Journal;
+    if matches!(app.query.pane, Pane::Journal | Pane::History) {
+        body = body.push(super::journal::tabs(app));
+    }
+    if (app.query.pane == Pane::Today && app.size.height > 520.)
+        || (journal && app.size.height > 630. && app.size.width >= 600.)
+    {
         body = body.push(week(app));
     }
     if app.search.is_some() && app.query.text.starts_with('>') {
@@ -39,7 +45,9 @@ pub fn view(app: &App) -> View<'_> {
             }))
             .into();
     };
-    if page.items.is_empty() {
+    if journal {
+        body = body.push(super::journal::view(app, page));
+    } else if page.items.is_empty() {
         body = body.push(empty(app));
     } else {
         body = body.push(summary(app, page)).push(list(app, page));
@@ -62,7 +70,12 @@ pub fn view(app: &App) -> View<'_> {
         }
         pager = pager.push(space::horizontal());
         if page.next.is_some() {
-            pager = pager.push(action(icon::chevron_right(), "More", Ui::Next, Kind::Muted));
+            pager = pager.push(action(
+                icon::chevron_right(),
+                if journal { "Earlier" } else { "More" },
+                Ui::Next,
+                Kind::Muted,
+            ));
         }
         body = body.push(pager);
     }

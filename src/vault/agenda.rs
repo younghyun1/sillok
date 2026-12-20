@@ -1,11 +1,9 @@
 //! Compact actionable rows alongside a planned and actual timeline.
 
 use super::{
-    profile::Vault,
     range::{Revision, selected},
     report::Span,
     samples::Visit,
-    selection::Selection,
 };
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
@@ -13,7 +11,7 @@ use rusqlite::{Connection, params_from_iter};
 use sillok_core::{
     Error as Domain,
     action::Outcome,
-    client::{Card, Pane, Query, Ref, Tick},
+    client::{Card, Pane, Tick},
     schedule::{clock::millis, rule::Cadence},
 };
 use uuid::Uuid;
@@ -81,6 +79,7 @@ pub(super) fn build(
             }
             if timeline.len() < 512 && count < 64 {
                 timeline.push(Tick {
+                    activity: None,
                     can_undo: sample.at.can_undo(account, card.editable),
                     finished: None,
                     key: card.key,
@@ -125,7 +124,7 @@ pub(crate) fn activity(
         JOIN ledger ON ledger_archive_id=a AND ledger_item_id=i
         WHERE ledger_activity_ms>=? AND ledger_activity_ms<? AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
             WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
-        ORDER BY 2,ledger_id LIMIT 257",
+        ORDER BY 2 DESC,ledger_id DESC,ledger_archive_id DESC LIMIT 257",
     );
     args.extend([millis(span.from).into(), millis(span.until).into()]);
     let mut stmt = match conn.prepare_cached(&sql) {
@@ -136,15 +135,21 @@ pub(crate) fn activity(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    for _ in 0..=256 {
+    let mut recent = Vec::new();
+    let mut overflow = false;
+    for index in 0..=256 {
         let next = match rows.next() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let row = match next {
             Some(row) => row,
-            None => return Ok(false),
+            None => break,
         };
+        if index == 256 {
+            overflow = true;
+            break;
+        }
         let index: u32 = match row.get(0) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -165,7 +170,8 @@ pub(crate) fn activity(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        timeline.push(Tick {
+        recent.push(Tick {
+            activity: None,
             finished: None,
             key: card.key,
             when,
@@ -177,95 +183,6 @@ pub(crate) fn activity(
             ),
         });
     }
-    Ok(true)
-}
-
-/// Today's executed events are independent of the open task page. Completed rows remain discoverable.
-/// An indexed time range avoids loading event bodies, including large imported Work entries.
-pub(super) fn today(
-    vault: &Vault,
-    query: &Query,
-    span: &Span,
-    timeline: &mut Vec<Tick>,
-) -> Result<bool, Error> {
-    let mut select = match Selection::filters(
-        &vault.conn,
-        query,
-        vault.account,
-        vault.personal,
-        " FROM ledger INDEXED BY ledger_activity_idx CROSS JOIN item ON item_archive_id=ledger_archive_id AND item_id=ledger_item_id",
-    ) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    select.sql.push_str(
-        " AND ledger_item_id IS NOT NULL AND ledger_activity_ms>=? AND ledger_activity_ms<? AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
-            WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
-        ORDER BY ledger_activity_ms DESC,ledger_id DESC LIMIT 257",
-    );
-    select
-        .args
-        .extend([millis(span.from).into(), millis(span.until).into()]);
-    let sql = format!(
-        "SELECT item_archive_id,item_id,ledger_activity_ms,ledger_label,substr(item_title,1,128),item_version,
-        item_status='completed',{},{}{}",
-        super::completed::BEFORE, super::completed::AFTER, select.sql
-    );
-    let mut stmt = match vault.conn.prepare_cached(&sql) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let rows = match stmt.query_map(params_from_iter(&select.args), |r| {
-        <(
-            Uuid,
-            Uuid,
-            i64,
-            String,
-            String,
-            Uuid,
-            bool,
-            bool,
-            Option<bool>,
-        )>::try_from(r)
-    }) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut condensed = false;
-    let mut recent = Vec::new();
-    let mut finished_items = std::collections::BTreeSet::new();
-    for (idx, row) in rows.enumerate() {
-        let (archive, item, ms, action, title, version, closed, before, after) = match row {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if idx == 256 {
-            condensed = true;
-            break;
-        }
-        let when = match Timestamp::from_millisecond(ms) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        // Rows arrive newest first. Complete, reopen and complete again counts as one closed task.
-        let key = Ref { archive, item };
-        let (caption, candidate) = super::completed::caption(&action, before, after);
-        let finished = (candidate && (action == "Done" || (closed && finished_items.insert(key))))
-            .then_some(version);
-        recent.push(Tick {
-            key,
-            finished,
-            when,
-            label: format!("{caption} · {title}"),
-            can_undo: false,
-            planned: None,
-        });
-    }
-    let room = 512 - recent.len();
-    if timeline.len() > room {
-        condensed = true;
-        timeline.truncate(room);
-    }
-    timeline.extend(recent);
-    Ok(condensed)
+    let condensed = super::journal::merge(timeline, recent);
+    Ok(overflow || condensed)
 }

@@ -40,43 +40,20 @@ pub(super) fn open(conn: &mut Connection, profile: Uuid) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     match revision.as_deref() {
-        Some("7") => return Ok(()),
-        Some("6") => {
+        Some("8") => return Ok(()),
+        Some(current @ ("4" | "5" | "6" | "7")) => {
             let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
-            match super::search_index::install(&tx) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-            match tx.commit() {
-                Ok(_) => {}
-                Err(error) => return Err(error.into()),
-            }
-            return Ok(());
-        }
-        Some("5") => {
-            let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
+            // Each installer includes the subsequent revisions in this transaction.
+            let change = match current {
+                "4" => super::work_replay::install(&tx),
+                "5" => super::replica::isolation::install(&tx),
+                "6" => super::search_index::install(&tx),
+                _ => super::journal::install(&tx),
             };
-            match super::replica::isolation::install(&tx) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-            match tx.commit() {
-                Ok(_) => {}
-                Err(error) => return Err(error.into()),
-            }
-            return Ok(());
-        }
-        Some("4") => {
-            let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            match super::work_replay::install(&tx) {
+            match change {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }

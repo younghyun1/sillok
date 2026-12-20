@@ -57,6 +57,9 @@ impl Selection {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        if matches!(after, Some(Cursor::Activity { .. })) || query.pane == Pane::Journal {
+            return Err(Domain::Invalid("task page cursor").into());
+        }
         match query.pane {
             Pane::Inbox => sel
                 .sql
@@ -78,32 +81,29 @@ impl Selection {
             if query.pane == Pane::Upcoming {
                 sel.sql.push_str(" AND item_lane<2");
             }
-            if let Some(cursor) = after {
-                if cursor.lane > 2 {
+            if let Some(Cursor::Item { lane, updated, key }) = after {
+                if lane > 2 {
                     return Err(Domain::Invalid("page section").into());
                 }
                 sel.sql.push_str(
                     " AND (item_lane,-item_updated_ms,item_archive_id,item_id)>(?,-?,?,?)",
                 );
                 sel.args.extend([
-                    i64::from(cursor.lane).into(),
-                    cursor.updated.into(),
-                    id(cursor.key.archive),
-                    id(cursor.key.item),
+                    i64::from(lane).into(),
+                    updated.into(),
+                    id(key.archive),
+                    id(key.item),
                 ]);
             }
             sel.sql
                 .push_str(" ORDER BY item_lane,-item_updated_ms,item_archive_id,item_id LIMIT ?");
         } else {
-            if let Some(cursor) = after {
-                sel.and("item_updated_ms<=?", cursor.updated.into());
+            if let Some(Cursor::Item { updated, key, .. }) = after {
+                sel.and("item_updated_ms<=?", updated.into());
                 sel.sql
                     .push_str(" AND (item_updated_ms<? OR (item_archive_id,item_id)>(?,?))");
-                sel.args.extend([
-                    cursor.updated.into(),
-                    id(cursor.key.archive),
-                    id(cursor.key.item),
-                ]);
+                sel.args
+                    .extend([updated.into(), id(key.archive), id(key.item)]);
             }
             sel.sql
                 .push_str(" ORDER BY item_updated_ms DESC,item_archive_id,item_id LIMIT ?");
@@ -164,7 +164,7 @@ impl Selection {
         }
         match query.pane {
             Pane::Trash => sel.sql.push_str(" AND item_reason IS NOT NULL"),
-            Pane::History | Pane::Insights => {}
+            Pane::History | Pane::Journal | Pane::Insights => {}
             _ => sel.sql.push_str(" AND item_reason IS NULL"),
         }
         Ok(sel)

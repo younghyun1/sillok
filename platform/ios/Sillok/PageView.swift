@@ -10,10 +10,20 @@ struct PageView: View {
     @State private var organize = false
     @State private var search = ""
 
+    private var journal: Bool { model.query.section == .journal }
+
     var body: some View {
         VStack(spacing: 6) {
             if tab == 1 { filters }
-            else { DayBar(model: model, button: tab != 3 && size != .regular) }
+            else { DayBar(model: model, button: tab != 3 && !journal && size != .regular) }
+            if tab == 2 {
+                Picker("History mode", selection: Binding(get: { model.query.section }, set: { pane in
+                    model.update { $0.section = pane }
+                })) {
+                    Text("By day").tag(PaneKind.journal)
+                    Text("All items").tag(PaneKind.history)
+                }.pickerStyle(.segmented).padding(.horizontal)
+            }
             if !search.isEmpty {
                 Picker("Search fields", selection: Binding(get: { model.query.area }, set: { area in
                     model.update { $0.area = area }
@@ -28,8 +38,12 @@ struct PageView: View {
             } else if let page = model.page {
                 status(page)
                 HStack(spacing: 0) {
-                    list(page)
-                    if size == .regular && tab != 1 {
+                    if journal {
+                        DayHistory(model: model, library: library, page: page)
+                    } else {
+                        list(page)
+                    }
+                    if size == .regular && tab != 1 && !journal {
                         Divider()
                         Timeline(model: model)
                     }

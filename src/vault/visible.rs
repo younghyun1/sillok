@@ -15,7 +15,7 @@ pub(super) struct Slice {
 
 /// Keep in sync with the virtual SQLite sort column. This is independent of display order.
 pub(super) fn cursor(card: &Card) -> Cursor {
-    Cursor {
+    Cursor::Item {
         lane: if card.scheduled {
             0
         } else if card.due.is_some() {
@@ -36,8 +36,11 @@ pub(super) fn collect(
     span: &Span,
     now: Timestamp,
 ) -> Result<Slice, Error> {
-    if !(1..=128).contains(&query.limit) {
+    if !(1..=128).contains(&query.limit) || query.text.len() > 512 {
         return Err(sillok_core::Error::Limit.into());
+    }
+    if query.pane == Pane::Journal {
+        return super::journal::read(vault, query, span);
     }
     let calendar = matches!(query.pane, Pane::Today | Pane::Upcoming);
     let mut result = Slice {
@@ -118,11 +121,12 @@ pub(super) fn collect(
         }
     }
     if query.pane == Pane::Today {
-        let overflow = match agenda::today(vault, query, span, &mut result.timeline) {
+        let recent = match super::journal::read(vault, query, span) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        result.condensed |= overflow;
+        result.condensed |= recent.condensed;
+        result.condensed |= super::journal::merge(&mut result.timeline, recent.timeline);
     }
     result
         .timeline

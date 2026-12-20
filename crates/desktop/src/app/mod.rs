@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod drafts;
 pub mod events;
 pub mod exceptions;
+pub mod focus;
 pub mod gate;
 pub mod hotkeys;
 pub mod inspector;

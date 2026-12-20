@@ -109,7 +109,7 @@ fn workspace(app: &App) -> View<'_> {
         .width(Fill);
     let side = match app.panel {
         Panel::Editor => Some(container(details::view(app)).width(378)),
-        _ if app.size.width >= 820. && !insights => {
+        _ if app.size.width >= 820. && !insights && app.query.pane != Pane::Journal => {
             Some(container(timeline::view(app)).width((app.size.width * 0.24).clamp(264., 360.)))
         }
         _ => None,
@@ -186,7 +186,7 @@ fn toolbar(app: &App) -> View<'_> {
             Kind::Active,
         ));
     }
-    if app.size.width < 820. && app.query.pane != Pane::Insights {
+    if app.size.width < 820. && !matches!(app.query.pane, Pane::Insights | Pane::Journal) {
         head = head.push(glyph(
             icon::clock_3(),
             "Timeline",

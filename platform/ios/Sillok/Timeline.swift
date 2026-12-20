@@ -91,7 +91,8 @@ struct Revisions: View {
             List {
                 ForEach(rows, id: \.cursor) { row in
                     VStack(alignment: .leading) {
-                        Text(instant(row.whenMs).formatted() + " · " + String(row.author.prefix(8))).font(.caption)
+                        let actor = row.author == model.library?.account ? "You" : row.author
+                        Text(instant(row.whenMs).formatted() + " · " + actor).font(.caption)
                         Text(row.label)
                         if row.conflict { Text("Conflicting change").foregroundStyle(.orange) }
                     }

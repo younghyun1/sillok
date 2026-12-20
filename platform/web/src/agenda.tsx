@@ -6,10 +6,11 @@ import { useWorkspace } from "./workspace.tsx";
 import { Icon } from "./ui.tsx";
 import { Timeline } from "./timeline.tsx";
 import { Snooze } from "./snooze.tsx";
+import { DayHistory, HistoryMode } from "./journal.tsx";
 import { Bulk } from "./bulk.tsx";
 
 const titles: Record<Pane, string> = {
-  today: "Today", inbox: "Inbox", upcoming: "Upcoming", all: "All tasks", history: "History",
+  today: "Today", inbox: "Inbox", upcoming: "Upcoming", all: "All tasks", history: "History", journal: "History",
   trash: "Trash", insights: "Insights", search: "Search",
 };
 type Section = { title: string; items: Card[]; create?: "Task" | "Chore" };
@@ -19,7 +20,8 @@ export function Agenda() {
   const app = useWorkspace();
   const [timeline, setTimeline] = createSignal(false);
   const day = () => app.query().date;
-  const dayView = () => app.query().pane === "today";
+  const journal = () => app.query().pane === "journal";
+  const dayView = () => app.query().pane === "today" || journal();
   const archiveName = (id: string) => app.state().archives.find(a => a.scope.archive === id)?.name;
   const groups = createMemo<Section[]>(() => {
     const cards = app.page()?.items ?? [];
@@ -51,7 +53,7 @@ export function Agenda() {
       id === query.archive && g.id === query.category)?.[2].name ?? "Category";
     if (query.parent) return "Subtasks";
     if (query.archive) return archiveName(query.archive) ?? "Archive";
-    return dayView() && day() !== today() ? weekday(day(), "long") : titles[query.pane];
+    return query.pane === "today" && day() !== today() ? weekday(day(), "long") : titles[query.pane];
   });
 
   // The first item contributes to its section key. Completing it may replace the next button.
@@ -87,7 +89,7 @@ export function Agenda() {
     }
   }
 
-  return <div class={["agenda", { "rail-open": timeline() }]}>
+  return <div class={["agenda", { "rail-open": !journal() && timeline(), journal: journal() }]}>
     <section class="list-view">
       <div class="heading">
         <div>
@@ -95,15 +97,16 @@ export function Agenda() {
           <Show when={dayView()}><p>{dateOf(day()).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p></Show>
         </div>
         <div class="push" />
-        <button class="rail-toggle" aria-pressed={timeline() ? "true" : "false"} onClick={() => setTimeline(!timeline())}>
+        <Show when={!journal()}><button class="rail-toggle" aria-pressed={timeline() ? "true" : "false"} onClick={() => setTimeline(!timeline())}>
           <Icon name={Clock3} />Timeline
-        </button>
+        </button></Show>
         <Show when={dayView()}>
           <button class="square" aria-label="Previous week" onClick={() => app.filter({ date: shift(day(), -7) })}><Icon name={ChevronLeft}/></button>
-          <button class="quiet" onClick={() => app.filter({ date: today() })}>Today</button>
+          <button class="quiet" aria-label="Jump to today" onClick={() => app.filter({ date: today() })}>Today</button>
           <button class="square" aria-label="Next week" onClick={() => app.filter({ date: shift(day(), 7) })}><Icon name={ChevronRight}/></button>
         </Show>
       </div>
+      <Show when={journal() || app.query().pane === "history"}><HistoryMode /></Show>
       <Show when={dayView()}>
         <div class="week" role="group" aria-label="Choose day">
           <For each={week(day(), startDay())}>{date => <button aria-pressed={date === day() ? "true" : "false"} aria-label={date}
@@ -112,6 +115,8 @@ export function Agenda() {
           </button>}</For>
         </div>
       </Show>
+      <Show when={journal()}><DayHistory /></Show>
+      <Show when={!journal()}>
       <Show when={!app.readonly && app.page()?.travel} keyed>{proposal => {
         const decide = (apply: boolean) => app.mutate(() => app.client.request("travel", { request: proposal.request, apply }),
           { text: apply ? "Future schedule moved" : "Kept original time zone" });
@@ -177,8 +182,9 @@ export function Agenda() {
         </Show>
         <Show when={app.page()?.next}><button onClick={() => app.turn(true)}>More<Icon name={ChevronRight} /></button></Show>
       </div>
+      </Show>
     </section>
-    <Timeline close={() => setTimeline(false)} />
+    <Show when={!journal()}><Timeline close={() => setTimeline(false)} /></Show>
     <Show when={app.snooze()} keyed>{at => <Snooze at={at} close={() => app.setSnooze(undefined)} />}</Show>
   </div>;
 }

@@ -179,3 +179,47 @@ private fun TaskLine(screen: Screen, row: TaskRow, compact: Boolean, modifier: M
         )
     }
 }
+
+/** A journal row identifies a change. Several rows can open the same item's audit history. */
+@Composable
+fun DayHistory(screen: Screen, library: LibraryState, page: Agenda) {
+    val names = remember(library.archives) { library.archives.associate { it.archive to it.name } }
+    val state = rememberLazyListState()
+    LaunchedEffect(screen.query) { state.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 56.dp)) {
+        if (page.timeline.isEmpty()) item {
+            Panel {
+                Heading("No activity on this day")
+                Caption("Choose another date or switch to All items.")
+            }
+        }
+        items(page.timeline, key = { it.archive + it.activity?.operation }) { tick ->
+            tick.activity?.let { event ->
+                val by = if (event.author == library.account) "You" else "Member"
+                val archive = names[tick.archive] ?: "Unavailable"
+                val conflict = if (event.conflict) " · Conflicting edit" else ""
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                    screen.activity = ItemRef(tick.archive, tick.item, event.version)
+                }.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(formatTime(tick.whenMs), color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge)
+                    Column(Modifier.weight(1f)) {
+                        Text(tick.label)
+                        Caption("$archive · $by$conflict")
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
+        item {
+            if (page.timeline.isNotEmpty()) Caption("Showing current titles. Tap an item to review its changes.")
+            Row {
+                if (screen.query.cursor != null) TextButton(
+                    onClick = { screen.navigate(screen.query.copy(cursor = null)) }) { Text("Most recent") }
+                page.cursor?.let { cursor ->
+                    TextButton(onClick = { screen.navigate(screen.query.copy(cursor = cursor)) }) { Text("Earlier") }
+                }
+            }
+        }
+    }
+}

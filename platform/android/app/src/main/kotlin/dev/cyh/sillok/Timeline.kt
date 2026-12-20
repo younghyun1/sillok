@@ -104,8 +104,8 @@ private fun MomentAction(label: String, title: String, perform: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Revisions(screen: Screen, target: ItemRef) {
-    var before by remember { mutableStateOf<Long?>(null) }
-    var revisions by remember { mutableStateOf(emptyList<Revision>()) }
+    var before by remember(target) { mutableStateOf<Long?>(null) }
+    var revisions by remember(target) { mutableStateOf(emptyList<Revision>()) }
     LaunchedEffect(before, target) {
         revisions = try {
             screen.core.history(target, before)
@@ -121,10 +121,14 @@ fun Revisions(screen: Screen, target: ItemRef) {
             item { Heading("Activity") }
             items(revisions, key = { it.cursor }) { entry ->
                 Column {
-                    Caption(formatTime(entry.whenMs, "EEE d MMM yyyy · HH:mm") + " · " + entry.author.take(8))
+                    val actor = if (entry.author == screen.library?.account) "You" else entry.author
+                    Caption(formatTime(entry.whenMs, "EEE d MMM yyyy · HH:mm") + " · " + actor)
                     Text(entry.label)
                     if (entry.conflict) Text("Conflicting change", color = MaterialTheme.colorScheme.error)
                 }
+            }
+            if (before != null) item {
+                TextButton(onClick = { before = null }) { Text("Most recent") }
             }
             if (revisions.size == 128) item {
                 TextButton(onClick = { before = revisions.lastOrNull()?.cursor }) { Text("Older changes") }

@@ -38,9 +38,12 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     if existing {
-        return build(conn);
+        match build(conn) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
-    Ok(())
+    super::journal::install(conn)
 }
 
 /// Count live pages only. The insert below is the sole writer between

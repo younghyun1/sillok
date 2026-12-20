@@ -1,6 +1,6 @@
 //! Cross the FFI boundary once with a bounded day and optional adjacent timeline.
 use super::{
-    browse::{Agenda, Browse, Moment, cursor, occasion, row},
+    browse::{Activity, Agenda, Browse, Moment, cursor, occasion, row},
     error::{Fault, Result},
     gate::Mobile,
 };
@@ -37,6 +37,12 @@ impl Mobile {
                 Err(error) => return Err(error),
             };
             timeline.push(Moment {
+                activity: tick.activity.map(|event| Activity {
+                    operation: event.operation.to_string(),
+                    author: event.author.to_string(),
+                    version: event.version.to_string(),
+                    conflict: event.conflict,
+                }),
                 can_undo: tick.can_undo,
                 actual_ms: tick.planned.and_then(|value| value.actual).map(millis),
                 finished: tick.finished.map(|v| v.to_string()),

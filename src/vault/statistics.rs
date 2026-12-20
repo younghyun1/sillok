@@ -60,10 +60,11 @@ impl Vault {
                 Err(error) => return Err(error),
             };
         if let Some(cursor) = query.after {
+            let Cursor::Item { key, .. } = cursor else {
+                return Err(Domain::Invalid("report cursor").into());
+            };
             select.sql.push_str(" AND (a,i)>(?,?)");
-            select
-                .args
-                .extend([id(cursor.key.archive), id(cursor.key.item)]);
+            select.args.extend([id(key.archive), id(key.item)]);
         }
         select.sql.push_str(" ORDER BY a,i LIMIT ?");
         select.args.push((i64::from(query.limit) + 1).into());

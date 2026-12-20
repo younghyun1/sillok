@@ -10,6 +10,7 @@ pub mod gate;
 pub mod heatmap;
 pub mod insights;
 pub mod invitations;
+pub mod journal;
 pub mod library;
 pub mod organizer;
 pub mod preferences;

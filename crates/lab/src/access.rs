@@ -109,6 +109,45 @@ async fn exercise(client: Client) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match client.click("History").await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match client.selected("By day").await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let journal = match client
+        .wait("Showing current titles. Open an item to review its changes.")
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    for caption in [
+        "Completed · Share the new cover sketches",
+        "Reopened · Share the new cover sketches",
+    ] {
+        if !journal
+            .iter()
+            .any(|node| node.actionable() && node.label.contains(caption))
+        {
+            return Err(anyhow::anyhow!("missing activity entry: {caption}"));
+        }
+    }
+    drop(journal);
+    match client.click("All items").await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match client.selected("All items").await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match client.wait(task).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match client.click("Settings").await {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -171,7 +210,7 @@ async fn exercise(client: Client) -> Result<()> {
     }
     println!(
         "{}",
-        serde_json::json!({"screen":before,"check_and_undo":true,"timed_name":true,"zoom_percent":200,"locked":true,"masked":true})
+        serde_json::json!({"screen":before,"check_and_undo":true,"journal":true,"timed_name":true,"zoom_percent":200,"locked":true,"masked":true})
     );
     Ok(())
 }

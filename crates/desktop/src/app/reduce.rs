@@ -17,14 +17,7 @@ impl App {
             Message::Access(event) => return self.assist(event),
             Message::Focused => self.access.focus(true),
             Message::Background => self.access.focus(false),
-            Message::Tab(reverse) => {
-                let focus = if reverse {
-                    operation::focus_previous()
-                } else {
-                    operation::focus_next()
-                };
-                return focus.chain(crate::access::session::reveal());
-            }
+            Message::Tab(reverse) => return super::focus::step(reverse),
             _ => {}
         }
         let scale = self.preferences.scale();
@@ -102,6 +95,8 @@ impl App {
             return self.call(Job::Metadata, Request::State);
         }
         if changed {
+            self.query.after = None;
+            self.cursors.clear();
             self.cache.clear();
         }
         if let Some(name) = zone.iana_name() {
@@ -175,6 +170,7 @@ impl App {
                 return Task::batch([self.call(Job::Metadata, Request::State), self.flush()]);
             }
             Ui::Nav(_)
+            | Ui::Journal(_)
             | Ui::Scope(_)
             | Ui::Date(_)
             | Ui::Today

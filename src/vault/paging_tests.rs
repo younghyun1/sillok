@@ -14,7 +14,7 @@ fn chronological_and_agenda_pages_do_not_sort_the_whole_profile() -> Result<(), 
         Err(error) => return Err(error),
     };
     let mut query = Query::today(jiff::civil::date(2026, 12, 20), "America/Denver".into());
-    let cursor = Cursor {
+    let cursor = Cursor::Item {
         lane: 0,
         updated: 1,
         key: Ref {
@@ -62,6 +62,106 @@ fn chronological_and_agenda_pages_do_not_sort_the_whole_profile() -> Result<(), 
                 );
             }
         }
+    }
+    Ok(())
+}
+
+/// The only profile changes are derived indexes and the in-transaction migration marker.
+#[test]
+fn upgrade_and_seek_by_activity_without_sorting_the_day() -> Result<(), Error> {
+    use super::{accelerators, journal, report::Span, work_fixtures::save};
+    use sillok_core::client::Mutation;
+
+    let (_dir, mut vault, _session) = match fixture() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let profile = vault.profile();
+    let mut query = Query::today(jiff::civil::date(2026, 11, 1), "America/Denver".into());
+    query.pane = Pane::Journal;
+    let span = match Span::new(&query, 1) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match vault.commit(
+        vault.personal(),
+        vec![Mutation {
+            id: Uuid::from_u128(1),
+            change: save(Uuid::now_v7(), None, None, "A"),
+        }],
+        span.from,
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let body = "SELECT ledger_body FROM ledger WHERE ledger_id=?1";
+    let event = Uuid::from_u128(1);
+    let original = match vault
+        .conn
+        .query_row(body, [event], |row| row.get::<_, Vec<u8>>(0))
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match vault.conn.execute_batch("DROP INDEX ledger_history_idx;
+        DROP INDEX ledger_activity_idx;
+        CREATE INDEX ledger_activity_idx ON ledger(ledger_activity_ms DESC,ledger_id DESC) WHERE ledger_item_id IS NOT NULL;
+        UPDATE store_meta SET store_meta_value='7' WHERE store_meta_key='vault_revision';") {
+        Ok(())=>{}
+        Err(error)=>return Err(error.into()),
+    }
+    match accelerators::open(&mut vault.conn, profile) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match accelerators::open(&mut vault.conn, profile) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let saved = match vault
+        .conn
+        .query_row(body, [event], |row| row.get::<_, Vec<u8>>(0))
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(saved, original);
+    for after in [
+        None,
+        Some(Cursor::Activity {
+            at: span.from.as_millisecond(),
+            operation: event,
+            archive: vault.personal(),
+        }),
+    ] {
+        query.after = after;
+        let select = match journal::select(&vault, &query, &span, 16) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let mut stmt = match vault
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {}", select.sql))
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let rows = match stmt.query_map(params_from_iter(&select.args), |row| {
+            row.get::<_, String>(3)
+        }) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let mut seek = false;
+        for row in rows {
+            let detail = match row {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            assert!(!detail.contains("TEMP B-TREE FOR ORDER BY"), "{detail}");
+            seek |= detail.contains("SEARCH ledger USING INDEX ledger_activity_idx");
+        }
+        assert!(seek);
     }
     Ok(())
 }

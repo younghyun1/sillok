@@ -92,6 +92,9 @@ pub fn view(app: &App) -> View<'_> {
                 "Dense schedules are condensed. Narrow the date or archive filter.",
             ));
         }
+        if app.query.pane != Pane::Upcoming && (page.condensed || visible.foldable != 0) {
+            ticks = ticks.push(labelled("View day history", Ui::Journal(true), Kind::Muted));
+        }
         rail = rail.push(scrollable(ticks).id("rail").height(Fill));
         if visible.len() > 32 {
             let mut paging = row![

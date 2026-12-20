@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+
+test("day history filters actual change rows, opens an item and keeps all-items history available", async ({ page }) => {
+  test.skip(process.env["SILLOK_EXAMPLE"] !== "1");
+  await page.goto("/");
+  await expect(page.getByText("Drink a glass of water").first()).toBeVisible();
+  const action = (name: string) => page.getByRole("button", { name, exact: true });
+  const title = "A new journal row";
+  await page.keyboard.press("Control+n");
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.keyboard.press("Control+Enter");
+  await action("Complete " + title).click();
+  await expect(action("Complete " + title)).toHaveCount(0);
+  await action("History").click();
+  const day = page.locator(".journal-list");
+  await expect(day.getByText("Completed · " + title, { exact: false })).toBeVisible();
+  const matches = day.getByRole("button").filter({ hasText: title });
+  await expect(matches).toHaveCount(2);
+  const filter = page.getByLabel("History archive");
+  await filter.selectOption({ label: "Work" });
+  await expect(matches).toHaveCount(0);
+  await filter.selectOption({ label: "Personal" });
+  await expect(matches).toHaveCount(2);
+  await action("Previous week").click();
+  await expect(matches).toHaveCount(0);
+  await action("Jump to today").click();
+  await matches.first().click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
+  await page.keyboard.press("Escape");
+  await action("All items").click();
+  await expect(page.locator(".row-open").filter({ hasText: title })).toHaveCount(1);
+  await action("By day").click();
+  await page.setViewportSize({ width: 320, height: 680 });
+  await expect(matches).toHaveCount(2);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320);
+});

@@ -17,6 +17,7 @@ pub enum PaneKind {
     Inbox,
     Upcoming,
     History,
+    Journal,
     Trash,
     Insights,
 }
@@ -76,7 +77,16 @@ pub struct TaskRow {
 }
 
 #[derive(uniffi::Record)]
+pub struct Activity {
+    pub operation: String,
+    pub author: String,
+    pub version: String,
+    pub conflict: bool,
+}
+
+#[derive(uniffi::Record)]
 pub struct Moment {
+    pub activity: Option<Activity>,
     pub can_undo: bool,
     pub actual_ms: Option<i64>,
     pub finished: Option<String>,
@@ -112,6 +122,7 @@ impl Browse {
             PaneKind::Inbox => Pane::Inbox,
             PaneKind::Upcoming => Pane::Upcoming,
             PaneKind::History => Pane::History,
+            PaneKind::Journal => Pane::Journal,
             PaneKind::Trash => Pane::Trash,
             PaneKind::Insights => Pane::Insights,
         };

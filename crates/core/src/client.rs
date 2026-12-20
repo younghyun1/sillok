@@ -35,6 +35,7 @@ pub enum Pane {
     Inbox,
     Upcoming,
     History,
+    Journal,
     Trash,
     Insights,
     All,
@@ -51,15 +52,7 @@ pub enum SearchArea {
     History,
 }
 
-/// The two UUIDs are the stable tie breaker in the combined view.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Cursor {
-    /// Stable section for scheduled, dated and undated items on calendar pages.
-    #[serde(default)]
-    pub lane: u8,
-    pub updated: i64,
-    pub key: Ref,
-}
+pub use crate::paging::{Activity, Cursor};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Query {
@@ -173,6 +166,8 @@ pub struct Travel {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Tick {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<Activity>,
     /// Derived from live rights and the winning action. Older pages default to read-only history.
     #[serde(default)]
     pub can_undo: bool,

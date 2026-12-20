@@ -135,6 +135,7 @@ mod tests {
         };
         let ticks: Vec<Tick> = (0..36)
             .map(|i| Tick {
+                activity: None,
                 key,
                 can_undo: false,
                 finished: None,

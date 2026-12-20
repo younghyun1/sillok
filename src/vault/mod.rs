@@ -49,6 +49,9 @@ mod integrity;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod integrity_tests;
 pub mod items;
+mod journal;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod journal_tests;
 pub mod ledger;
 mod lineage;
 #[cfg(not(target_arch = "wasm32"))]

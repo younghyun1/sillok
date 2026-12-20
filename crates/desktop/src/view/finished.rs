@@ -71,8 +71,10 @@ pub(super) fn view(app: &App) -> View<'_> {
             );
         }
         if page.condensed {
-            body = body.push(small(
-                "Showing recent activity. Narrow the filter for a busy day.",
+            body = body.push(small("Showing recent activity.")).push(labelled(
+                "View day history",
+                Ui::Journal(true),
+                Kind::Outline,
             ));
         }
     }

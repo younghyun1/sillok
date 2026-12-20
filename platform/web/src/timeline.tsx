@@ -80,5 +80,9 @@ export function Timeline(props: { close: () => void }) {
       </li>}</For>
     </ol>
     <Show when={app.page()?.condensed}><p class="muted">Partial timeline. Narrow the filter or open one day.</p></Show>
+    <Show when={activity()}><button class="quiet" onClick={() => {
+      props.close();
+      app.filter({ pane: "journal" });
+    }}>View day history</button></Show>
   </aside>;
 }

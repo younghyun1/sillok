@@ -113,6 +113,7 @@ pub enum Ui {
     SubmitGate,
     Keychain,
     Nav(Pane),
+    Journal(bool),
     Panel(Panel),
     Back,
     Date(Date),

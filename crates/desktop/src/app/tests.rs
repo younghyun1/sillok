@@ -137,7 +137,7 @@ fn escape_restores_the_filtered_list_after_global_search() {
     app.query.archive = Some(key.archive);
     app.query.parent = Some(key);
     app.query.pane = Pane::All;
-    app.query.after = Some(Cursor {
+    app.query.after = Some(Cursor::Item {
         lane: 0,
         updated: 12,
         key,
@@ -231,4 +231,34 @@ fn zoom_reflows_without_a_resize_and_retains_no_prior_selection() {
     assert_eq!(app.size, original);
     drop(app.update(zoom(Zoom::Out)));
     assert_eq!(app.size, original);
+}
+
+#[test]
+fn history_mode_and_day_changes_retain_filters_and_clear_cursors() {
+    use super::{events::Ui, model::App};
+    use sillok_core::client::{Cursor, Pane};
+    let (mut app, initial) = App::new(std::sync::Arc::from(std::path::Path::new("unused")));
+    drop(initial);
+    let archive = Uuid::from_u128(42);
+    app.query.archive = Some(archive);
+    app.query.text = "marker".into();
+    let date = jiff::civil::date(2026, 11, 1);
+    app.query.date = date;
+    drop(app.navigate(Ui::Journal(true)));
+    assert_eq!(app.query.pane, Pane::Journal);
+    app.query.after = Some(Cursor::Activity {
+        at: 0,
+        operation: Uuid::from_u128(19),
+        archive,
+    });
+    app.cursors.push(None);
+    drop(app.navigate(Ui::Day(-1)));
+    assert!(app.cursors.is_empty() && app.query.after.is_none());
+    drop(app.navigate(Ui::Date(date)));
+    assert_eq!(app.query.pane, Pane::Journal);
+    drop(app.navigate(Ui::Journal(false)));
+    assert_eq!(app.query.pane, Pane::History);
+    assert_eq!(app.query.date, date);
+    assert_eq!(app.query.text, "marker");
+    assert_eq!(app.query.archive, Some(archive));
 }
