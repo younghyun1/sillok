@@ -77,6 +77,7 @@ pub struct TaskRow {
 
 #[derive(uniffi::Record)]
 pub struct Moment {
+    pub finished: Option<String>,
     pub archive: String,
     pub item: String,
     pub when_ms: i64,
@@ -86,6 +87,7 @@ pub struct Moment {
 
 #[derive(uniffi::Record)]
 pub struct Occurrence {
+    pub amount: u32,
     pub token: String,
     pub when_ms: i64,
     pub available: bool,
@@ -200,6 +202,7 @@ pub(super) fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
         _ => "Planned",
     };
     Ok(Some(Occurrence {
+        amount: slot.amount,
         token,
         when_ms: millis(slot.list_time()),
         available: slot.open(),

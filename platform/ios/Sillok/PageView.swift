@@ -121,6 +121,25 @@ struct PageView: View {
                 TaskLine(model: model, row: row)
                     .listRowInsets(EdgeInsets(top: page.compact ? 1 : 5, leading: 8, bottom: page.compact ? 1 : 5, trailing: 6))
             }
+            let finished = page.timeline.reversed().filter { $0.finished != nil }
+            if !finished.isEmpty {
+                let title = model.query.date == dayString(Date()) ? "Done today" : "Done on this day"
+                DisclosureGroup("\(title) · \(finished.count)\(page.condensed ? "+" : "")") {
+                    ForEach(Array(finished.enumerated()), id: \.offset) { _, tick in
+                        if let version = tick.finished {
+                            Button {
+                                model.history = ItemRef(archive: tick.archive, item: tick.item, version: version)
+                            } label: {
+                                HStack {
+                                    Text(instant(tick.whenMs), style: .time).monospacedDigit().foregroundStyle(.secondary)
+                                    Text(tick.label).multilineTextAlignment(.leading)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+            }
             if page.condensed { Text("Limited timeline. Narrow your filters for more detail.").font(.footnote) }
             if let next = page.cursor { Button("Next page") { model.update { $0.cursor = next } } }
             if model.query.cursor != nil { Button("First page") { model.update { $0.cursor = nil } } }

@@ -41,6 +41,8 @@ export function Agenda() {
     ].filter(group => group.items.length > 0);
     return cards.length ? [{ title: app.query().pane === "trash" ? "Retracted items" : "Items", items: cards }] : [];
   });
+  const finished = createMemo(() =>
+    (app.page()?.timeline ?? []).filter(tick => tick.finished).reverse());
   const heading = createMemo(() => {
     const query = app.query();
     if (query.view) return app.state().catalog.views.find(([id, , v]) =>
@@ -159,6 +161,18 @@ export function Agenda() {
             </section>
           }</For>
         </Show>
+      </Show>
+      <Show when={finished().length}>
+        <details class="finished">
+          <summary>{day() === today() ? "Done today" : "Done on this day"} · {finished().length}{app.page()?.condensed ? "+" : ""}</summary>
+          <For each={finished()}>{tick =>
+            <button class="tick-item" onClick={() => void app.open(tick.key)}>
+              <time datetime={tick.when}>{displayClock(tick.when)}</time>
+              <Icon name={CircleCheckBig} size={16} />{tick.label}
+            </button>
+          }</For>
+          <Show when={app.page()?.condensed}><p class="muted">Showing recent activity. Narrow your filter for more detail.</p></Show>
+        </details>
       </Show>
       <div class="pager">
         <Show when={app.query().after}><button onClick={() => app.trail().length ? app.turn(false) : app.filter({})}>

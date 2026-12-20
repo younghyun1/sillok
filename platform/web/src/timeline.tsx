@@ -25,8 +25,6 @@ export function Timeline(props: { close: () => void }) {
     const prev = ticks()[i - 1];
     return preview() && (!prev || civil(new Date(prev.when)) !== civil(new Date(tick.when)));
   };
-  const amount = (tick: Tick) => app.page()?.items.find(row => row.key.item === tick.key.item &&
-    row.key.archive === tick.key.archive)?.amount ?? 1;
   const name = () => app.query().date === today() ? "Today" : displayDay(app.query().date);
 
   return <aside class="timeline" aria-label="Timeline">
@@ -57,7 +55,7 @@ export function Timeline(props: { close: () => void }) {
             <button onClick={() => void app.open(tick.key)}>Details</button>
             <Show when={!app.readonly && slot.eligible && !slot.slot.skipped && !slot.slot.paused}>
               <Show when={slot.outcome?.type === "done" || slot.outcome?.type === "skip"} fallback={<>
-                <button onClick={() => void app.act(slot, { type: "done", amount: amount(tick) })}><Icon name={Check} size={14} />Done</button>
+                <button onClick={() => void app.act(slot, { type: "done", amount: slot.amount })}><Icon name={Check} size={14} />Done</button>
                 <button onClick={() => app.setSnooze(slot)}>Snooze…</button>
                 <button onClick={() => void app.act(slot, { type: "skip" })}><Icon name={Forward} size={14} />Skip</button>
               </>}>

@@ -43,6 +43,16 @@ impl App {
             #[cfg(feature = "probe")]
             Message::EndProbe => return iced::exit(),
             Message::Ui(input) => return self.input(input),
+            Message::UndoShortcut => {
+                if self.panel == Panel::Main
+                    && self.search.is_none()
+                    && self.error.is_none()
+                    && self.banner.is_some()
+                {
+                    return self.input(Ui::Undo);
+                }
+                return Task::none();
+            }
             Message::Closing(id) => return self.close(Some(id)),
             Message::Shift(held) => self.shift = held,
             Message::Theme(mode) => self.mode = mode,

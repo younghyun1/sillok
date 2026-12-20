@@ -5,6 +5,7 @@ pub mod art;
 pub mod backups;
 pub mod criteria;
 pub mod details;
+pub mod finished;
 pub mod gate;
 pub mod heatmap;
 pub mod insights;

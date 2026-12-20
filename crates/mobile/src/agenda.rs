@@ -37,6 +37,7 @@ impl Mobile {
                 Err(error) => return Err(error),
             };
             timeline.push(Moment {
+                finished: tick.finished.map(|v| v.to_string()),
                 archive: tick.key.archive.to_string(),
                 item: tick.key.item.to_string(),
                 when_ms: millis(tick.when),

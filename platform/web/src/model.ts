@@ -28,6 +28,7 @@ export type Query = {
 };
 export type Outcome = { type: "done"; amount: number } | { type: "snooze"; until: string } | { type: "skip" | "undo" };
 export type Occasion = {
+  amount: number;
   key: { archive: string; series: string; revision: string; member: string | null; nominal: unknown };
   slot: { wall: string; when: string; paused: boolean; skipped: boolean; adjusted: boolean };
   outcome: Outcome | null; action: string | null; actor: string | null; actual: string | null; eligible: boolean;
@@ -42,7 +43,7 @@ export type Card = {
   amount: number; editable: boolean; next: Occasion | null; updated: number; alert: boolean; muted: boolean;
   parent: string | null; early: number; summary: Summary;
 };
-export type Tick = { key: Ref; when: string; planned: Occasion | null; label: string };
+export type Tick = { finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
   compact: boolean | null;

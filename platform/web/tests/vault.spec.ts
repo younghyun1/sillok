@@ -66,6 +66,26 @@ test("an offline change survives reload, recovery, export and read-only opening"
   await expect(action(page, "Add task")).toHaveCount(0);
 });
 
+test("completed tasks remain inspectable and keyboard undo restores the exact item", async ({page}) => {
+  test.skip(demo);
+  await create(page);
+  await capture(page);
+  const close = action(page, "Complete " + marker);
+  await close.click();
+  await expect(close).toHaveCount(0);
+  const summary = page.locator(".finished summary");
+  await expect(summary).toContainText("Done today · 1");
+  await summary.click();
+  await expect(page.locator(".finished button")).toContainText("Completed · " + marker);
+  await page.keyboard.press("Control+z");
+  await expect(close).toBeVisible();
+  await expect(summary).toHaveCount(0);
+  await close.click();
+  await summary.click();
+  await page.locator(".finished button").click();
+  await expect(page.getByLabel("Title", {exact:true})).toHaveValue(marker);
+});
+
 test("one writer holds the profile and another tab can lock it", async ({ page, context }) => {
   test.skip(demo);
   await create(page);

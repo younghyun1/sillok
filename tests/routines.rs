@@ -4,6 +4,8 @@
 mod delivery;
 #[path = "routines/filters.rs"]
 mod filters;
+#[path = "routines/finished.rs"]
+mod finished;
 #[path = "routines/mobile.rs"]
 mod mobile;
 #[path = "routines/paging.rs"]
@@ -124,6 +126,7 @@ fn create(vault: &mut Vault, now: Timestamp) -> Result<(Ref, Occasion), Error> {
         nominal: slot.nominal,
     };
     let occasion = Occasion {
+        amount: 1,
         key: id,
         slot,
         outcome: None,

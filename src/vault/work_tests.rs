@@ -170,3 +170,100 @@ fn missing_parent_and_crossed_moves_repair_both_cards() -> Result<(), Error> {
     }
     Ok(())
 }
+
+/// A partial legacy amendment has no status. It must not turn a title edit into a second completion.
+#[test]
+fn legacy_completion_survives_renames_and_reopens_once() -> Result<(), Error> {
+    use crate::domain::record::RecordStatus;
+    use sillok_core::client::Query;
+    let (_dir, vault, s) = match fixture() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let record_id = RecordId::from_bytes(*Uuid::from_u128(101).as_bytes());
+    let first = match cli(
+        s,
+        1,
+        EventKind::TaskRecorded {
+            record_id,
+            text: "Original".into(),
+            parent_id: None,
+            tags: Vec::new(),
+            purpose: None,
+            status: RecordStatus::Open,
+        },
+        1,
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let amend = |n: u128, text: Option<String>, status| {
+        cli(
+            s,
+            n,
+            EventKind::RecordAmended {
+                record_id,
+                text,
+                status,
+                purpose: None,
+                clear_purpose: false,
+                tags: None,
+                note: None,
+                clear_note: false,
+            },
+            n as i64,
+        )
+    };
+    let done = match amend(2, None, Some(RecordStatus::Completed)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let rename = match amend(3, Some("Renamed".into()), None) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let again = match amend(4, None, Some(RecordStatus::Completed)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    for event in [first, done, rename, again] {
+        match commit::apply(&vault.conn, &event, s) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let query = Query::today(jiff::civil::date(1970, 1, 1), "UTC".into());
+    let page = match vault.page(&query, jiff::Timestamp::UNIX_EPOCH) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let finished: Vec<_> = page
+        .timeline
+        .iter()
+        .filter(|t| t.finished.is_some())
+        .collect();
+    let [tick] = finished.as_slice() else {
+        return Err(sillok_core::Error::Reference.into());
+    };
+    assert_eq!(tick.when.as_millisecond(), 2);
+    assert_eq!(tick.label, "Completed · Renamed");
+    let open = match amend(5, None, Some(RecordStatus::Open)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match commit::apply(&vault.conn, &open, s) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let page = match vault.page(&query, jiff::Timestamp::UNIX_EPOCH) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(page.timeline.iter().all(|tick| tick.finished.is_none()));
+    assert!(
+        page.timeline
+            .iter()
+            .any(|t| t.label == "Reopened · Renamed")
+    );
+    Ok(())
+}

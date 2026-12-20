@@ -87,6 +87,7 @@ pub fn routine(a: &mut Vault, archive: Uuid, assignment: Assignment) -> Result<O
         member: None,
     };
     Ok(Occasion {
+        amount: 1,
         key,
         slot,
         action: None,

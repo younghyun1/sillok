@@ -78,6 +78,15 @@ export function Frame(props: { children: Element }) {
   function shortcuts(event: KeyboardEvent): void {
     if (event.isComposing || event.defaultPrevented || document.querySelector("dialog[open]")) return;
     const mod = event.metaKey || event.ctrlKey;
+    if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
+      const undo = app.toast()?.undo;
+      const editing = event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable]");
+      if (undo && !editing && !event.repeat && !app.busy()) {
+        event.preventDefault();
+        void app.mutate(undo, { text: "Undone" });
+      }
+      return;
+    }
     if (mod && ["n", "k", "f"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       if (event.key.toLowerCase() === "n") { if (!app.readonly) void app.open(); }

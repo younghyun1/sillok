@@ -22,6 +22,8 @@ import dev.cyh.sillok.nativecore.*
 @Composable
 fun TaskList(screen: Screen, page: Agenda) {
     val state = rememberLazyListState()
+    var expanded by remember(screen.query) { mutableStateOf(false) }
+    val finished = remember(page.timeline) { page.timeline.asReversed().filter { it.finished != null } }
     LaunchedEffect(screen.query) { state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(if (page.compact) 2.dp else 6.dp)) {
@@ -47,6 +49,26 @@ fun TaskList(screen: Screen, page: Agenda) {
         items(page.rows, key = { it.identity.archive + it.identity.item }) { row ->
             row.section?.let { Text(it, Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall) }
             TaskLine(screen, row, page.compact, Modifier.animateItem(fadeInSpec = tween(130), fadeOutSpec = tween(90)))
+        }
+        if (finished.isNotEmpty()) {
+            item(key = "completed") {
+                val date = java.time.LocalDate.now().toString()
+                val name = if (screen.query.date == date) "done today" else "done on this day"
+                val count = if (page.condensed) "${finished.size}+" else finished.size.toString()
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text((if (expanded) "Hide" else "Show") + " $count $name")
+                }
+            }
+            if (expanded) items(finished) { tick ->
+                tick.finished?.let { version ->
+                    TextButton(
+                        onClick = { screen.activity = ItemRef(tick.archive, tick.item, version) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(formatTime(tick.whenMs) + "   " + tick.label, Modifier.weight(1f))
+                    }
+                }
+            }
         }
         item {
             if (page.condensed) Caption("Showing a limited timeline. Narrow the archive or filter.")

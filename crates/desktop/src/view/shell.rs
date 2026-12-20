@@ -27,8 +27,6 @@ pub fn view(app: &App) -> View<'_> {
     let mut main = Column::new().width(Fill).height(Fill);
     if let Some(error) = app.error.as_deref() {
         main = main.push(feedback(app, error, true));
-    } else if let Some(label) = app.banner {
-        main = main.push(feedback(app, label, false));
     } else if app.panel == Panel::Main
         && let Some(travel) = app.page.as_ref().and_then(|p| p.travel.as_ref())
     {
@@ -37,6 +35,7 @@ pub fn view(app: &App) -> View<'_> {
     main = main.push(match app.panel {
         Panel::Menu => library::sidebar(app),
         Panel::Timeline => timeline::view(app),
+        Panel::Finished => sheet(app, super::finished::view(app), 620),
         Panel::Reminders => sheet(app, super::reviews::reminders(app), 640),
         Panel::Review => sheet(app, super::reviews::view(app), 640),
         Panel::Snooze => sheet(app, super::snooze::view(app), 500),
@@ -50,6 +49,12 @@ pub fn view(app: &App) -> View<'_> {
         Panel::Editor if app.size.width < 900. => details::view(app),
         _ => workspace(app),
     });
+    // Leave the toolbar and current pointer target in place while the Undo timer runs.
+    if app.error.is_none()
+        && let Some(label) = app.banner
+    {
+        main = main.push(feedback(app, label, false));
+    }
     if app.size.width < 1080. || app.panel == Panel::Menu {
         return main.into();
     }

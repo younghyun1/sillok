@@ -21,6 +21,11 @@ pub enum Outcome {
     Undo,
 }
 
+/// Older local replies carry no quantity for an individual planned time.
+pub(crate) const fn default_amount() -> u32 {
+    1
+}
+
 impl Occasion {
     /// One check-in must not close another nominal time.
     pub fn open(&self) -> bool {

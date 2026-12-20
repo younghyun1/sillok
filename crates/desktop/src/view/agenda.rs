@@ -44,6 +44,12 @@ pub fn view(app: &App) -> View<'_> {
     } else {
         body = body.push(summary(app, page)).push(list(app, page));
     }
+    if app.query.pane == Pane::Today
+        && app.bulk.is_empty()
+        && let Some(disclosure) = super::finished::link(app, page)
+    {
+        body = body.push(disclosure);
+    }
     if page.next.is_some() || app.query.after.is_some() {
         let mut pager = Row::new().align_y(Center).spacing(10);
         if app.query.after.is_some() {

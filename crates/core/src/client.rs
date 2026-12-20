@@ -83,6 +83,9 @@ pub struct Query {
 /// Authority and slot information needed to render one actionable timeline entry.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Occasion {
+    /// Default quantity from this rule revision, including when the next row uses another revision.
+    #[serde(default = "crate::action::default_amount")]
+    pub amount: u32,
     pub key: SlotKey,
     pub slot: Slot,
     pub outcome: Option<Outcome>,
@@ -170,6 +173,9 @@ pub struct Travel {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Tick {
+    /// A currently completed task transition or winning check-in at its actual time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<Uuid>,
     pub key: Ref,
     pub when: Timestamp,
     pub planned: Option<Occasion>,

@@ -86,3 +86,9 @@
 .journey { background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; margin-bottom: 1rem; }
 .journey p { margin: .375rem 0 .875rem; }
 .journey button { margin-right: .5rem; }
+.finished { margin-block: .75rem; }
+.finished summary { padding: .75rem .5rem; border-radius: .625rem; cursor: pointer; color: var(--soft); font-size: .875rem; font-weight: 590; }
+.finished summary:hover { background: var(--hover); }
+.finished summary:focus-visible { outline: 2px solid var(--accent); }
+.finished button { min-height: 2.75rem; overflow-wrap: anywhere; }
+.finished .icon { color: var(--accent); }

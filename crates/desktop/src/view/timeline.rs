@@ -140,7 +140,8 @@ fn marker(app: &App) -> View<'_> {
 fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
     let ink = app.ink();
     let (mark, status) = match tick.planned {
-        None => (icon::circle_check().color(ink.accent), ""),
+        None if tick.finished.is_some() => (icon::circle_check().color(ink.accent), ""),
+        None => (icon::history().color(ink.soft), ""),
         Some(v) if v.slot.paused => (icon::circle_dashed().color(ink.soft), "Paused"),
         Some(v) if v.slot.skipped || v.outcome == Some(Outcome::Skip) => {
             (icon::circle_dashed().color(ink.soft), "Skipped")

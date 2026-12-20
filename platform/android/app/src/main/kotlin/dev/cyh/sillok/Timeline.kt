@@ -37,9 +37,6 @@ fun Timeline(screen: Screen, page: Agenda) {
         if (page.timeline.isEmpty()) item { Caption("No times on this day.") }
         items(page.timeline) { moment ->
             val slot = moment.slot
-            val amount = page.rows.find {
-                it.identity.archive == moment.archive && it.identity.item == moment.item
-            }?.amount ?: 1u
             Panel {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(formatTime(moment.whenMs), color = MaterialTheme.colorScheme.primary)
@@ -49,12 +46,12 @@ fun Timeline(screen: Screen, page: Agenda) {
                     Caption(slot.status)
                     Row {
                         if (slot.available) {
-                            TextButton(onClick = { screen.check(slot, CheckIn.DONE, amount) }) { Text("Done") }
+                            TextButton(onClick = { screen.check(slot, CheckIn.DONE, slot.amount) }) { Text("Done") }
                             TextButton(onClick = { screen.chooseSnooze(slot) }) { Text("Snooze") }
-                            TextButton(onClick = { screen.check(slot, CheckIn.SKIP, amount) }) { Text("Skip") }
+                            TextButton(onClick = { screen.check(slot, CheckIn.SKIP, slot.amount) }) { Text("Skip") }
                         }
                         if (slot.recorded) TextButton(onClick = {
-                            screen.check(slot, CheckIn.UNDO, amount)
+                            screen.check(slot, CheckIn.UNDO, slot.amount)
                         }) { Text("Undo") }
                     }
                 }

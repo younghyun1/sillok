@@ -128,6 +128,15 @@ fn keypress(event: Event, status: Status, id: window::Id) -> Option<Message> {
         }
         Key::Named(Named::Escape) => Ui::Back,
         Key::Named(Named::Enter) if command && !repeat => Ui::Save,
+        Key::Character("z")
+            if command
+                && !modifiers.shift()
+                && !modifiers.alt()
+                && !repeat
+                && status == Status::Ignored =>
+        {
+            return Some(Message::UndoShortcut);
+        }
         Key::Character("k") if command => Ui::ToggleSearch(true),
         Key::Character("f") if command => Ui::ToggleSearch(false),
         Key::Character("n") if command && !repeat => Ui::New(Creation::Task),

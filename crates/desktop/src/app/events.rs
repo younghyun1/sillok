@@ -27,6 +27,7 @@ pub enum Message {
     EndProbe,
     Ui(Ui),
     Tab(bool),
+    UndoShortcut,
     Shift(bool),
     Closing(iced::window::Id),
     Received {
@@ -63,6 +64,7 @@ pub enum Panel {
     Main,
     Menu,
     Timeline,
+    Finished,
     Reminders,
     Review,
     Editor,

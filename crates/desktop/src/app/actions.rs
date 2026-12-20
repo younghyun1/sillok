@@ -95,10 +95,7 @@ impl App {
         }
         let (outcome, label) = match action {
             Action::Done => {
-                let mut amount = match self.card(key) {
-                    Some(c) => c.amount,
-                    None => 1,
-                };
+                let mut amount = slot.amount;
                 if let Some(form) = self
                     .editor
                     .as_ref()

@@ -193,6 +193,10 @@ fn occasion(
         member,
     };
     Occasion {
+        amount: match &revision.plan.measure {
+            Some(measure) => measure.amount,
+            None => 1,
+        },
         key: id,
         slot,
         outcome: action.map(|a| a.outcome),

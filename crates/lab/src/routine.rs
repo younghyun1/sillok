@@ -118,6 +118,7 @@ pub fn schedule(archive: Uuid) -> Result<(Request, Ref, Occasion)> {
         member: None,
     };
     let occasion = Occasion {
+        amount: 1,
         key,
         slot,
         outcome: None,

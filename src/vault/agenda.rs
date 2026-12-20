@@ -51,10 +51,6 @@ pub(super) fn build(
         };
         let mut count = 0;
         let goal = matches!(version.plan.rule.cadence, Cadence::Goal { .. });
-        let amount = match &version.plan.measure {
-            Some(m) => m.amount,
-            None => 1,
-        };
         let complete = match visit.run(card.key, &version, |sample| {
             let mut at = sample.at;
             card.summary += sample.counts;
@@ -80,11 +76,12 @@ pub(super) fn build(
                         at.outcome = None;
                     }
                     card.next = Some(at);
-                    card.amount = amount;
+                    card.amount = at.amount;
                 }
             }
             if timeline.len() < 512 && count < 64 {
                 timeline.push(Tick {
+                    finished: None,
                     key: card.key,
                     when: at.slot.when,
                     planned: Some(sample.at),
@@ -168,6 +165,7 @@ pub(crate) fn activity(
             Err(error) => return Err(error.into()),
         };
         timeline.push(Tick {
+            finished: None,
             key: card.key,
             when,
             planned: None,
@@ -207,23 +205,35 @@ pub(super) fn today(
         .args
         .extend([millis(span.from).into(), millis(span.until).into()]);
     let sql = format!(
-        "SELECT item_archive_id,item_id,ledger_activity_ms,ledger_label,substr(item_title,1,128){}",
-        select.sql
+        "SELECT item_archive_id,item_id,ledger_activity_ms,ledger_label,substr(item_title,1,128),item_version,
+        item_status='completed',{},{}{}",
+        super::completed::BEFORE, super::completed::AFTER, select.sql
     );
     let mut stmt = match vault.conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     let rows = match stmt.query_map(params_from_iter(&select.args), |r| {
-        <(Uuid, Uuid, i64, String, String)>::try_from(r)
+        <(
+            Uuid,
+            Uuid,
+            i64,
+            String,
+            String,
+            Uuid,
+            bool,
+            bool,
+            Option<bool>,
+        )>::try_from(r)
     }) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     let mut condensed = false;
     let mut recent = Vec::new();
+    let mut finished_items = std::collections::BTreeSet::new();
     for (idx, row) in rows.enumerate() {
-        let (archive, item, ms, action, title) = match row {
+        let (archive, item, ms, action, title, version, closed, before, after) = match row {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -235,10 +245,16 @@ pub(super) fn today(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
+        // Rows arrive newest first. Complete, reopen and complete again counts as one closed task.
+        let key = Ref { archive, item };
+        let (caption, candidate) = super::completed::caption(&action, before, after);
+        let finished = (candidate && (action == "Done" || (closed && finished_items.insert(key))))
+            .then_some(version);
         recent.push(Tick {
-            key: Ref { archive, item },
+            key,
+            finished,
             when,
-            label: format!("{action} · {title}"),
+            label: format!("{caption} · {title}"),
             planned: None,
         });
     }

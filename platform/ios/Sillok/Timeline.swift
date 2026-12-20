@@ -16,14 +16,13 @@ struct Timeline: View {
                         }
                         Spacer()
                         if let slot = tick.slot {
-                            let amount = page.rows.first { $0.identity.archive == tick.archive && $0.identity.item == tick.item }?.amount ?? 1
                             Menu {
                                 if slot.available {
-                                    Button("Done") { model.check(slot, .done, amount: amount) }
+                                    Button("Done") { model.check(slot, .done, amount: slot.amount) }
                                     Button("Snooze…") { snooze = SnoozeTarget(slot: slot) }
-                                    Button("Skip") { model.check(slot, .skip, amount: amount) }
+                                    Button("Skip") { model.check(slot, .skip, amount: slot.amount) }
                                 }
-                                if slot.recorded { Button("Undo") { model.check(slot, .undo, amount: amount) } }
+                                if slot.recorded { Button("Undo") { model.check(slot, .undo, amount: slot.amount) } }
                             } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
                             .accessibilityLabel("Actions for \(tick.label)")
                         }
