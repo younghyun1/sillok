@@ -1,6 +1,6 @@
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleCheckBig, Clock3, ListChecks, Plus, Repeat2 } from "lucide";
-import { dateOf, displayClock, displayDay, shift, startDay, today, week, weekday, zone } from "./calendar.ts";
+import { dateOf, displayClock, displayDay, shift, startDay, today, week, weekday } from "./calendar.ts";
 import type { Card, Pane } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { Icon } from "./ui.tsx";
@@ -18,7 +18,6 @@ const identity = (item: Card) => item.key.archive + "/" + item.key.item;
 export function Agenda() {
   const app = useWorkspace();
   const [timeline, setTimeline] = createSignal(false);
-  const [selecting, setSelecting] = createSignal(false);
   const day = () => app.query().date;
   const dayView = () => app.query().pane === "today";
   const archiveName = (id: string) => app.state().archives.find(a => a.scope.archive === id)?.name;
@@ -55,24 +54,15 @@ export function Agenda() {
     return dayView() && day() !== today() ? weekday(day(), "long") : titles[query.pane];
   });
 
-  onSettled(() => {
-    let previous = today();
-    let timer: ReturnType<typeof setTimeout>;
-    function rollover(): void {
-      clearTimeout(timer);
-      const here = today();
-      if (previous !== here || zone() !== app.query().zone) {
-        app.filter({ zone: zone(), date: day() === previous ? here : day() });
-        previous = here;
-      }
-      const next = new Date();
-      next.setHours(24, 0, 0, 0);
-      timer = setTimeout(rollover, Math.max(1000, next.getTime() - Date.now()));
-    }
-    rollover();
-    document.addEventListener("visibilitychange", rollover);
-    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", rollover); };
+  // The first item contributes to its section key. Completing it may replace the next button.
+  // Resolve focus in the committed view, without overriding a navigation or dialog in the meantime.
+  let follow: (() => void) | undefined;
+  createEffect(() => app.page(), () => {
+    const next = follow;
+    follow = undefined;
+    next?.();
   });
+  function settle(next: () => void): void { follow = next; }
 
   function select(card: Card, range: boolean): void {
     const old = app.selected();
@@ -85,9 +75,10 @@ export function Agenda() {
       const cards = groups().flatMap(group => group.items);
       const from = cards.findIndex(row => identity(row) === identity(last));
       const until = cards.findIndex(row => identity(row) === identity(card));
+      if (from < 0 || until < 0) return;
       const selected = new Map(old.map(row => [identity(row), row]));
       for (const row of cards.slice(Math.min(from, until), Math.max(from, until) + 1)) {
-        if (row.editable && row.key.archive === card.key.archive) selected.set(identity(row), row);
+        if (row.editable && !row.trashed && row.key.archive === card.key.archive) selected.set(identity(row), row);
       }
       app.setSelected([...selected.values()]);
     } else {
@@ -132,7 +123,7 @@ export function Agenda() {
           <button class="primary" onClick={() => void decide(true)}>Move future times</button>
         </article>;
       }}</Show>
-      <Show when={app.selected().length}><Bulk clear={() => setSelecting(false)} /></Show>
+      <Show when={app.selected().length}><Bulk /></Show>
       <Show when={app.page()} fallback={<p class="muted">{app.busy() ? "Reading local tasks…" : "Unable to load this view."}</p>}>
         <Show when={groups().length} fallback={
           <div class="empty">
@@ -146,8 +137,8 @@ export function Agenda() {
               <div class="group-title"><h2>{group().title}</h2><span class="count">{group().items.length}</span>
                 <div class="push" />
                 <Show when={!app.readonly && app.query().pane !== "trash"}>
-                  <button class="quiet" aria-pressed={selecting() ? "true" : "false"} onClick={() => { setSelecting(!selecting()); app.setSelected([]); }}>
-                    <Icon name={ListChecks} size={16} />{selecting() ? "Cancel" : "Select"}
+                  <button class="quiet" aria-pressed={app.selecting() ? "true" : "false"} onClick={() => app.choose(!app.selecting())}>
+                    <Icon name={ListChecks} size={16} />{app.selecting() ? "Cancel" : "Select"}
                   </button>
                   <Show when={group().create} keyed>{creation =>
                     <button class="square" aria-label={creation === "Chore" ? "Add a routine" : "New task"}
@@ -158,7 +149,7 @@ export function Agenda() {
               <ul class="task-list" aria-busy={app.busy() ? "true" : "false"}>
                 <For each={group().items} keyed={identity}>{row =>
                   <TaskRow card={row()} archive={archiveName(row().key.archive) ?? ""}
-                    select={select} selecting={selecting() || !!app.selected().length} />
+                    select={select} settle={settle} />
                 }</For>
               </ul>
             </section>
@@ -192,11 +183,12 @@ export function Agenda() {
   </div>;
 }
 
-function TaskRow(props: { card: Card; archive: string; selecting: boolean; select: (card: Card, range: boolean) => void }) {
+function TaskRow(props: { card: Card; archive: string; settle: (next: () => void) => void; select: (card: Card, range: boolean) => void }) {
   const app = useWorkspace();
   const row = () => props.card;
   const selected = () => app.selected().some(card => identity(card) === identity(row()));
   const canEdit = () => !app.readonly && row().editable && !row().trashed;
+  const sameArchive = () => !app.selected().length || app.selected()[0]?.key.archive === row().key.archive;
   const canAct = () => !app.readonly && !row().trashed && (row().scheduled ? !!row().next?.eligible : row().editable);
   const checked = () => row().scheduled ? !row().next && row().summary.done + row().early > 0 : row().completed;
   const description = () => row().scheduled ? checked() ? "Checked in" : "Check in" : checked() ? "Reopen" : "Complete";
@@ -204,20 +196,40 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
 
   function toggle(): void {
     const card = row();
-    if (!canAct()) return;
+    if (!canAct() || app.selecting() || app.busy()) return;
+    const before = app.page();
+    const query = app.query();
+    const source = container;
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".row-open"));
     const index = buttons.findIndex(button => container?.contains(button));
-    const target = buttons[index + 1] ?? buttons[index - 1];
+    const target = (buttons[index + 1] ?? buttons[index - 1])?.id;
+    function advance(): void {
+      const active = document.activeElement;
+      if (app.query() !== query || app.selecting() || document.querySelector("dialog[open]") ||
+        (active !== document.body && !source?.contains(active))) return;
+      const next = target ? document.getElementById(target) : null;
+      (next ?? document.querySelector<HTMLElement>(".finished summary, .add-row"))?.focus();
+    }
     const saving = card.scheduled && card.next ? app.act(card.next, { type: "done", amount: card.amount })
       : app.patch([card], { type: "status", value: card.completed ? "open" : "completed" });
     void saving.then(saved => {
-      if (saved && !document.querySelector("dialog[open]")) target?.focus({ preventScroll: true });
+      if (!saved) return;
+      if (before !== app.page()) advance();
+      else props.settle(advance);
     });
   }
 
   function move(event: KeyboardEvent): void {
-    if (event.isComposing) return;
-    if (event.key === " ") { event.preventDefault(); toggle(); }
+    if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "Enter" && event.repeat) { event.preventDefault(); return; }
+    if (event.key === " ") {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (app.selecting() || event.shiftKey) {
+        if (canEdit()) props.select(row(), event.shiftKey);
+      } else toggle();
+      return;
+    }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".row-open"));
@@ -226,15 +238,15 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
   }
 
   return <li class={["task", { selected: selected(), completed: checked() }]} ref={el => { container = el; }}>
-    <Show when={props.selecting} fallback={
+    <Show when={app.selecting()} fallback={
       <button class="tick" aria-label={description() + " " + row().title} disabled={!canAct()} onClick={toggle}>
         <span><Show when={checked()}><Icon name={Check} size={14} /></Show></span>
       </button>}>
-      <input type="checkbox" checked={selected()} disabled={!canEdit()} aria-label={"Select " + row().title}
+      <input type="checkbox" checked={selected()} disabled={!canEdit() || !sameArchive()} aria-label={"Select " + row().title}
         onClick={e => props.select(row(), e.shiftKey)} />
     </Show>
     <button class="row-open" id={`entry-${row().key.archive}-${row().key.item}`} title={row().title} onKeyDown={move}
-      onClick={e => (props.selecting || e.shiftKey) && canEdit() ? props.select(row(), e.shiftKey) : void app.open(row().key)}>
+      onClick={e => (app.selecting() || e.shiftKey) && canEdit() ? props.select(row(), e.shiftKey) : void app.open(row().key)}>
       <span class="title-line">
         <Show when={row().icon}><span class="glyph">{row().icon}</span></Show>
         <span class="ellipsis">{row().title}</span>
@@ -249,7 +261,7 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
           displayClock((slot().outcome as { until: string }).until) : displayClock(slot().slot.when)}</span>}</Show>
       </span>
     </button>
-    <Show when={canAct() && !props.selecting && row().next}>{slot =>
+    <Show when={canAct() && !app.selecting() && row().next}>{slot =>
       <button title="Snooze…" aria-label={"Snooze " + row().title} class="square snooze"
         onClick={() => app.setSnooze(slot())}>
         <Icon name={CalendarClock} size={16} />

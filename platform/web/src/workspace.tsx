@@ -45,15 +45,21 @@ function createWorkspace(props: SessionProps) {
   const [refresh, setRefresh] = createSignal(0);
   const [saved, setSaved] = createSignal<Draft>();
   const [selected, setSelected] = createSignal<Card[]>([]);
+  const [choosing, setChoosing] = createSignal(false);
+  const selecting = () => choosing() || selected().length > 0;
+  function choose(enabled: boolean): void {
+    setSelected([]);
+    setChoosing(enabled);
+  }
   const [trail, setTrail] = createSignal<Query["after"][]>([]);
-  type Position = { query: Query; trail: Query["after"][]; selected: Pick<Card, "key" | "version">[]; scroll: number; focus?: string };
+  type Position = { query: Query; choosing: boolean; trail: Query["after"][]; selected: Pick<Card, "key" | "version">[]; scroll: number; focus?: string };
   let pending: Position | undefined;
   function bookmark(scroll: number, focus?: string) {
-    const saved: Position = { query: query(), trail: trail(), selected: selected().map(({ key, version }) => ({ key, version })),
+    const saved: Position = { query: query(), choosing: choosing(), trail: trail(), selected: selected().map(({ key, version }) => ({ key, version })),
       scroll, ...(focus ? { focus } : {}) };
     return () => {
       pending = saved;
-      setSelected([]);
+      choose(saved.choosing);
       setTrail(saved.trail);
       setQuery({ ...saved.query });
     };
@@ -123,7 +129,7 @@ function createWorkspace(props: SessionProps) {
   function filter(input: Partial<Query>): void {
     pending = undefined;
     if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
-    setSelected([]);
+    choose(false);
     setTrail([]);
     setQuery(old => ({ ...old, ...input, after: null }));
   }
@@ -135,7 +141,7 @@ function createWorkspace(props: SessionProps) {
     const previous = query().after;
     setTrail(old => next ? [...old.slice(-31), previous] : old.slice(0, -1));
     setQuery(old => ({ ...old, after: cursor }));
-    setSelected([]);
+    choose(false);
   }
 
   async function open(key?: Ref, creation: Creation = "Task", archive?: string): Promise<void> {
@@ -244,7 +250,7 @@ function createWorkspace(props: SessionProps) {
   });
 
   return { client, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
-    query, filter, turn, trail, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
+    query, filter, turn, trail, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
     act, snooze, setSnooze, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
 

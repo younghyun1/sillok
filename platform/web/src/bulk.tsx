@@ -2,13 +2,13 @@ import { createSignal, For, Show } from "solid-js";
 import { useWorkspace } from "./workspace.tsx";
 import type { Patch } from "./model.ts";
 
-export function Bulk(props: { clear: () => void }) {
+export function Bulk() {
   const app = useWorkspace();
   const [operation, setOperation] = createSignal("complete");
   const [value, setValue] = createSignal("");
   const archive = () => app.selected()[0]?.key.archive;
   const parents = () => app.page()?.items.filter(card => card.key.archive === archive() && card.objective) ?? [];
-  function reset(): void { app.setSelected([]); props.clear(); }
+  function reset(): void { app.choose(false); }
   async function apply(): Promise<void> {
     const type = operation();
     let patch: Patch;

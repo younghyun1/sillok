@@ -25,11 +25,11 @@ async function finishCreation(page: Page): Promise<string> {
   return key;
 }
 
-async function capture(page: Page): Promise<void> {
+async function capture(page: Page, title = marker): Promise<void> {
   await page.keyboard.press("Control+n");
-  await page.getByLabel("Title", { exact: true }).fill(marker);
+  await page.getByLabel("Title", { exact: true }).fill(title);
   await page.keyboard.press("Control+Enter");
-  await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
 }
 
 test("an offline change survives reload, recovery, export and read-only opening", async ({ page, context }) => {
@@ -127,6 +127,34 @@ test("completed tasks remain inspectable and keyboard undo restores the exact it
   await summary.click();
   await page.locator(".finished button").click();
   await expect(page.getByLabel("Title", {exact:true})).toHaveValue(marker);
+});
+
+test("Space acts once, follows the next row after commit and only selects in bulk mode", async ({ page }) => {
+  test.skip(demo);
+  await create(page);
+  for (const title of ["First task", "Second task", "Third task"]) await capture(page, title);
+  const rows = page.locator(".task-list .row-open");
+  await expect(rows).toHaveCount(3);
+  await rows.first().focus();
+  const next = await rows.nth(1).getAttribute("id");
+  await page.keyboard.down("Space");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAttribute("id", String(next));
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await action(page, "Select").click();
+  await rows.first().focus();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".bulk strong")).toHaveText("1 selected");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+Space");
+  await expect(page.locator(".bulk strong")).toHaveText("2 selected");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".bulk")).toHaveCount(0);
+  await expect(page.locator(".task input")).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator(".finished summary")).toContainText("Done today · 1");
 });
 
 test("one writer holds the profile and another tab can lock it", async ({ page, context }) => {

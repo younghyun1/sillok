@@ -104,7 +104,7 @@ export function Frame(props: { children: Element }) {
       else find(event.key.toLowerCase() === "k");
     } else if (event.key === "Escape") {
       if (searching()) { cancelSearch(); }
-      else app.setSelected([]);
+      else app.choose(false);
     }
   }
 
