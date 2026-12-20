@@ -1,10 +1,11 @@
 //! One-off schedule changes preserve nominal identity.
 
-use super::{events::Message, jobs::Write, model::App, mutations::change};
+use super::{events::Message, jobs::Write, model::App};
 use iced::Task;
 use jiff::Timestamp;
 use sillok::local::api::Request;
 use sillok_core::task::Change;
+use sillok_forms::mutations::change;
 
 impl App {
     /// Moving one future slot is a new schedule revision preserving all other exceptions.

@@ -5,11 +5,7 @@ use super::{
     rules,
 };
 use crate::{
-    app::{
-        edit::{Creation, Editor, Field},
-        events::Ui,
-        model::App,
-    },
+    app::{events::Ui, model::App},
     controls::{
         parts::*,
         styles::{self, Kind},
@@ -22,6 +18,7 @@ use iced::{
     widget::{Column, Row, column, container, row, scrollable, space, text},
 };
 use sillok_core::{policy::Class, task::Status};
+use sillok_forms::edit::{Creation, Editor, Field};
 
 /// One editor doubles as an inspector and a narrow single-column screen.
 pub fn view(app: &App) -> View<'_> {

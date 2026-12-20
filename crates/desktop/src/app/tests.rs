@@ -1,10 +1,6 @@
 //! Form regression cases require no native window or notification service.
 
-use super::{
-    edit::{Creation, Editor},
-    gate::{Gate, Stage},
-    schedule::RuleField,
-};
+use super::gate::{Gate, Stage};
 use jiff::{
     Timestamp,
     civil::{date, time},
@@ -12,6 +8,10 @@ use jiff::{
 use sillok_core::{
     client::Detail,
     task::{Change, Item, Reminder},
+};
+use sillok_forms::{
+    edit::{Creation, Editor},
+    schedule::RuleField,
 };
 use uuid::Uuid;
 

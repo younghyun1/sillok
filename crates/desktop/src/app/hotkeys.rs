@@ -1,7 +1,6 @@
 //! Shortcuts are globally available without consuming IME events inside an editor.
 
 use super::{
-    edit::Creation,
     events::{Message, Panel, Ui},
     model::App,
 };
@@ -14,6 +13,7 @@ use iced::{
 };
 use jiff::Timestamp;
 use sillok_core::schedule::clock::resolve;
+use sillok_forms::edit::Creation;
 use std::time::Duration;
 
 impl App {

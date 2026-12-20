@@ -1,6 +1,6 @@
 //! Archive-scoped category trees and bounded, saved boolean predicates.
 
-use super::{events::Message, jobs::Write, model::App, mutations::change};
+use super::{events::Message, jobs::Write, model::App};
 use iced::Task;
 use sillok::local::api::Request;
 use sillok_core::{
@@ -8,6 +8,7 @@ use sillok_core::{
     task::{Category, Change, Label},
     view::{Grouping, Predicate, View},
 };
+use sillok_forms::mutations::change;
 use uuid::Uuid;
 
 /// Conditions remain typed from the selector to the replay engine.

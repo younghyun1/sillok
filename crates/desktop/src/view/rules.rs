@@ -1,16 +1,15 @@
 //! Presets expose the actual rule fields, resolved times, delivery policy and exceptions.
 
 use crate::{
-    app::{
-        edit::{Editor, Field},
-        events::Ui,
-        model::App,
-        schedule::{Preset, RuleField as F, Schedule},
-    },
+    app::{events::Ui, model::App},
     controls::{parts::*, styles::Kind},
     icon,
 };
 use iced::widget::{Row, column, row, rule};
+use sillok_forms::{
+    edit::{Editor, Field},
+    schedule::{Preset, RuleField as F, Schedule},
+};
 
 /// One independently validated part of a partially typed rule.
 fn value<'a>(schedule: &'a Schedule, key: F, label: &'static str, hint: &'static str) -> View<'a> {

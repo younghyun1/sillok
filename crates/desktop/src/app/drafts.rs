@@ -1,7 +1,6 @@
 //! Coalesce keystrokes, serialize writes and flush encrypted state on close or Lock Vault.
 
 use super::{
-    edit::Editor,
     events::{Message, Panel},
     jobs::{Job, later},
     model::App,
@@ -9,6 +8,7 @@ use super::{
 use iced::{Task, window};
 use sillok::local::api::Request;
 use sillok_core::client::{Draft, Ref};
+use sillok_forms::edit::Editor;
 use uuid::Uuid;
 
 impl App {

@@ -1,7 +1,6 @@
 //! Editor lifecycle, stable selection and validation before submission.
 
 use super::{
-    edit::{Creation, Editor, Field},
     events::{Message, Panel, Ui},
     jobs::{Job, Write},
     model::App,
@@ -13,6 +12,7 @@ use sillok_core::{
     client::{Detail, Ref},
     policy::Class,
 };
+use sillok_forms::edit::{Creation, Editor, Field};
 use uuid::Uuid;
 
 impl App {

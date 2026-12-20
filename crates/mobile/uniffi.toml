@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "dev.cyh.sillok.nativecore"
+cdylib_name = "sillok_mobile"
+
+[bindings.swift]
+module_name = "SillokCore"
+ffi_module_name = "SillokCoreFFI"

@@ -3,7 +3,6 @@
 use super::{agenda, details, gate, insights, library, organizer, preferences, timeline, tools};
 use crate::{
     app::{
-        edit::Creation,
         events::{Panel, Ui},
         model::App,
     },
@@ -18,6 +17,7 @@ use iced::{
     widget::{Column, Row, column, container, row, scrollable, text},
 };
 use sillok_core::client::Pane;
+use sillok_forms::edit::Creation;
 
 /// Select only the current screen. Locked views hold no dormant task widgets.
 pub fn view(app: &App) -> View<'_> {

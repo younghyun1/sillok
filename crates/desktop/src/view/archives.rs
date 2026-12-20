@@ -3,7 +3,6 @@
 use crate::{
     app::{
         catalog::CatalogEdit,
-        edit::Field,
         events::Ui::{self, Link as L},
         model::App,
         sharing::{Link::*, Operation},
@@ -14,6 +13,7 @@ use iced::widget::{column, row, rule};
 use jiff::Timestamp;
 use sillok::local::network::{Connections, Destination};
 use sillok_core::policy::Role;
+use sillok_forms::edit::Field;
 
 /// Private and shared scopes have distinct choices, even when viewed together.
 pub fn view<'a>(app: &'a App, c: &'a Connections) -> View<'a> {

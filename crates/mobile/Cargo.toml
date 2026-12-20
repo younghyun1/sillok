@@ -1,0 +1,32 @@
+[package]
+name = "sillok-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[features]
+quic = ["sillok-replica/quic"]
+
+[dependencies]
+sillok.workspace = true
+sillok-core.workspace = true
+sillok-forms.workspace = true
+sillok-wire.workspace = true
+sillok-replica.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid = { workspace = true, features = ["v7"] }
+tracing.workspace = true
+zeroize.workspace = true
+thiserror.workspace = true

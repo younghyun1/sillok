@@ -3,7 +3,6 @@
 use super::{
     bootstrap,
     catalog::Organizer,
-    edit::Editor,
     events::{Message, Panel},
     gate::Gate,
     jobs::{Job, Work},
@@ -21,6 +20,7 @@ use sillok::{
     vault::archive::Archive,
 };
 use sillok_core::client::{Card, Cursor, Entry, Page, Query, Ref, Report};
+use sillok_forms::edit::Editor;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 use uuid::Uuid;
 

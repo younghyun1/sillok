@@ -3,7 +3,6 @@
 use super::{library, rows::list};
 use crate::{
     app::{
-        edit::Creation,
         events::{Panel, Ui},
         model::App,
     },
@@ -19,6 +18,7 @@ use iced::{
 };
 use jiff::SignedDuration;
 use sillok_core::client::{Page, Pane};
+use sillok_forms::edit::Creation;
 
 /// Dates and actions remain fixed as the bounded result window scrolls.
 pub fn view(app: &App) -> View<'_> {

@@ -1,0 +1,17 @@
+[package]
+name = "sillok-forms"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Portable, lossless native and browser editor models for Sillok"
+
+[lints]
+workspace = true
+
+[dependencies]
+sillok-core.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid = { workspace = true, features = ["v7"] }

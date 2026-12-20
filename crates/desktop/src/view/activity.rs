@@ -3,7 +3,6 @@
 use super::library;
 use crate::{
     app::{
-        edit::{Editor, Field},
         events::{Action, Ui},
         model::App,
     },
@@ -11,6 +10,7 @@ use crate::{
 };
 use iced::widget::{Row, column, row, rule, text};
 use sillok_core::{client::Ref, policy::Class};
+use sillok_forms::edit::{Editor, Field};
 
 /// Recorded times and check-in actions refer to the selected series only.
 pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {

@@ -1,7 +1,6 @@
 //! Route widget intents to pure form edits or explicit helper commands.
 
 use super::{
-    edit::Field,
     events::{Action, Message, Panel, Setting, Ui},
     jobs::{Job, Work, Write},
     model::App,
@@ -10,6 +9,7 @@ use super::{
 use iced::{Task, widget::operation};
 use jiff::Timestamp;
 use sillok::local::api::Request;
+use sillok_forms::edit::Field;
 
 impl App {
     /// All asynchronous results carry a session epoch, generation, or originating record identity.

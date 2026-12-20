@@ -69,7 +69,7 @@ pub fn view(app: &App) -> View<'_> {
                 .push(action(
                     icon::plus(),
                     "Set a reminder",
-                    Ui::New(crate::app::edit::Creation::Chore),
+                    Ui::New(sillok_forms::edit::Creation::Chore),
                     Kind::Muted,
                 ));
         }

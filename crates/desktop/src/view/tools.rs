@@ -3,7 +3,6 @@
 use super::library;
 use crate::{
     app::{
-        edit::Field,
         events::{Bulk, Panel, Ui},
         model::App,
     },
@@ -12,6 +11,7 @@ use crate::{
 };
 use iced::widget::{Column, Row, column, row, rule};
 use sillok_core::client::Ref;
+use sillok_forms::edit::Field;
 
 /// A selection cannot silently span archives or change with pagination.
 pub fn bulk(app: &App) -> View<'_> {

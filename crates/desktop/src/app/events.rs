@@ -2,11 +2,9 @@
 
 use super::{
     catalog::CatalogEdit,
-    edit::{Creation, Field},
     gate::GateInput,
     jobs::{Job, Payload},
     preferences::Appearance,
-    schedule::{Preset, RuleField},
 };
 use iced::time::Instant;
 use jiff::civil::Date;
@@ -14,6 +12,10 @@ use sillok::error::SillokError;
 use sillok_core::{
     client::{Pane, Ref},
     task::Status,
+};
+use sillok_forms::{
+    edit::{Creation, Field},
+    schedule::{Preset, RuleField},
 };
 use uuid::Uuid;
 
