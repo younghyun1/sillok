@@ -74,6 +74,11 @@ export function Gate(props: Props) {
       setMessage("Choose a password with at least 15 characters and enter it twice.");
       return;
     }
+    const proof = String(data.get("proof") ?? "").trim().toUpperCase();
+    if (enroll() && (proof.length !== 8 || !kit().endsWith(proof))) {
+      setMessage("Enter the final eight characters of the new recovery kit.");
+      return;
+    }
     const backup = data.get("backup");
     if (file() && (!(backup instanceof File) || !backup.size)) {
       setMessage("Choose a Sillok browser export.");
@@ -97,7 +102,7 @@ export function Gate(props: Props) {
           <p>Keep tasks and routines together. Sign in later to sync or join a shared list.</p>
         </Match>
         <Match when={mode() === "recover"}>
-          <h1>Recover this vault</h1><p>Set a new password and replace your recovery kit.</p>
+          <h1>Recover this vault</h1><p>Recovery replaces the database key and signs this device out locally. Sign in again to end its old server sessions. Keep the old key for earlier backups.</p>
         </Match>
         <Match when={mode() === "import"}>
           <h1>Restore an export</h1><p>This transfers the original device identity. Retire the old copy before syncing.</p>
@@ -122,7 +127,7 @@ export function Gate(props: Props) {
             <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required /></label>
             <small>Use 15 characters or more. Keep the following recovery kit separate from this device.</small>
             <output class="secret" aria-label="New recovery kit">{kit()}</output>
-            <label class="check"><input type="checkbox" required />I saved the recovery kit.</label>
+            <label>Final eight characters<input name="proof" type="password" autocomplete="off" required /></label>
           </Show>
           <Show when={mode() === "create" || mode() === "import"}>
             <small>Development build. Use test data while the encryption and recovery flows await independent review. Browsers can evict offline data.</small>

@@ -20,5 +20,7 @@ mod local;
 mod round;
 #[cfg(target_arch = "wasm32")]
 mod service;
+#[cfg(any(target_arch = "wasm32", test))]
+mod snapshot;
 #[cfg(test)]
 mod tests;

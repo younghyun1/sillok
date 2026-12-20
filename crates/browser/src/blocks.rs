@@ -1,50 +1,13 @@
 //! A commit authenticates the exact ordered block list. Only changed ciphertext goes to IndexedDB.
 use crate::error::{Error, Result};
-use serde::{Deserialize, Serialize};
+pub(crate) use crate::snapshot::Root;
+use crate::snapshot::{BLOCK, Delta, Descriptor, MAX, Manifest, VERSION};
 use sillok_wire::{
     box_key::{Ciphertext, Cost, Key},
     local::{Header, Kit},
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
-
-const VERSION: u8 = 1;
-const BLOCK: usize = 16 * 1024;
-const MAX: usize = 32 * 1024 * 1024;
-
-/// Block digests and SQLite length are themselves encrypted. No task identifier or plaintext hash is public.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Manifest {
-    len: usize,
-    hashes: Vec<[u8; 32]>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Root {
-    pub version: u8,
-    pub revision: Uuid,
-    pub header: Header,
-    pub sealed: Ciphertext,
-}
-
-/// Repeated saves for the same root have no effect. Stale writers cannot publish a valid delta.
-#[derive(Serialize)]
-pub(crate) struct Delta<'a> {
-    pub base: Option<Uuid>,
-    pub root: Descriptor<'a>,
-    pub total: usize,
-    pub blocks: Vec<(usize, Ciphertext)>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Descriptor<'a> {
-    version: u8,
-    revision: Uuid,
-    header: &'a Header,
-    sealed: Ciphertext,
-}
 
 /// No decrypted image is shared with JavaScript. Dropping the worker releases all keys and heap pages.
 pub(crate) struct Index {
@@ -53,7 +16,7 @@ pub(crate) struct Index {
     saved: Option<Uuid>,
     manifest: Manifest,
     pending: Option<(Uuid, Manifest)>,
-    rewrap: bool,
+    rotating: bool,
 }
 
 /// Authenticate the root before allocating for any blocks, even when importing a backup.
@@ -61,6 +24,8 @@ pub(crate) struct Reader {
     pub index: Index,
     pub image: Zeroizing<Vec<u8>>,
     next: usize,
+    // Only retained until the final block authenticates.
+    pub prior: Option<Key>,
 }
 
 impl Reader {
@@ -113,30 +78,41 @@ impl Reader {
             return Err(Error::Limit);
         }
         let image = Zeroizing::new(Vec::with_capacity(manifest.len));
+        let mut prior = None;
+        let mut active = key;
         if let Some((_, fresh)) = recovery {
             let kit = match Kit::parse(fresh) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
-            let updated = match Header::create(header.profile, password, &kit, &key, Cost::PORTABLE)
-            {
+            if header.recover(&kit).is_ok() {
+                return Err(Error::Invalid);
+            }
+            prior = Some(active);
+            active = match Key::random() {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
+            let updated =
+                match Header::create(header.profile, password, &kit, &active, Cost::PORTABLE) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
             header = updated;
         }
         let index = Index {
             header,
-            key,
+            key: active,
             saved: Some(root.revision),
             manifest,
             pending: None,
-            rewrap: recovery.is_some(),
+            rotating: recovery.is_some(),
         };
         Ok(Self {
             index,
             image,
             next: 0,
+            prior,
         })
     }
 
@@ -160,7 +136,11 @@ impl Reader {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let data = match self.index.key.open(&context, packet) {
+        let key = match &self.prior {
+            Some(previous) => previous,
+            None => &self.index.key,
+        };
+        let data = match key.open(&context, packet) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -204,7 +184,7 @@ impl Index {
                 hashes: Vec::new(),
             },
             pending: None,
-            rewrap: false,
+            rotating: false,
         })
     }
 
@@ -226,7 +206,7 @@ impl Index {
         };
         self.manifest = manifest;
         self.saved = Some(id);
-        self.rewrap = false;
+        self.rotating = false;
         Ok(())
     }
 
@@ -243,7 +223,7 @@ impl Index {
         let mut blocks = Vec::new();
         for (position, part) in bytes.chunks(BLOCK).enumerate() {
             let hash = *blake3::hash(part).as_bytes();
-            if self.manifest.hashes.get(position) != Some(&hash) {
+            if self.rotating || self.manifest.hashes.get(position) != Some(&hash) {
                 let context = match context(self.profile(), position, &hash) {
                     Ok(value) => value,
                     Err(error) => return Err(error),
@@ -256,7 +236,7 @@ impl Index {
             }
             hashes.push(hash);
         }
-        if !self.rewrap && blocks.is_empty() && bytes.len() == self.manifest.len {
+        if !self.rotating && blocks.is_empty() && bytes.len() == self.manifest.len {
             return Ok(None);
         }
         let manifest = Manifest {

@@ -124,7 +124,7 @@ struct Gate: View {
     @State private var repeated = ""
     @State private var prior = ""
     @State private var kit = ""
-    @State private var confirmed = false
+    @State private var proof = ""
     @State private var remember = true
     private var fresh: Bool { recovering || model.enrolled == false }
 
@@ -138,6 +138,7 @@ struct Gate: View {
                         ProgressView("Opening local vault…")
                     } else {
                         Text(recovering ? "Recover this vault" : fresh ? "Create a local vault" : "Unlock your vault").font(.headline)
+                        if recovering { Text("Recovery replaces the database key and signs this device out locally. Sign in again to end its old server sessions. Keep the old key for earlier backups.").font(.footnote) }
                         if recovering { SecureField("Current recovery key", text: $prior) }
                         SecureField(fresh ? "New password, 15+ characters" : "Password", text: $password)
                         if fresh {
@@ -149,11 +150,11 @@ struct Gate: View {
                             } else {
                                 Text("Keep this key offline and separate from your device. It opens the local vault without a password.").font(.footnote)
                                 Text(kit).font(.body.monospaced()).textSelection(.enabled)
-                                Toggle("I saved the new key", isOn: $confirmed)
+                                SecureField("Final eight characters of the new key", text: $proof).textInputAutocapitalization(.characters)
                             }
                         }
                         Toggle("Allow background reminders", isOn: $remember)
-                        Text("After the first unlock, Keychain can reopen the vault for background actions. Lock Vault removes this access. Use synthetic data during evaluation.")
+                        Text("After the first unlock, Keychain can reopen the vault for background actions. Lock Vault removes this access. Use test data pending independent review.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button(recovering ? "Replace password and key" : fresh ? "Create vault" : "Unlock") {
                             model.unlock(password: password, fresh: fresh ? kit : nil, old: recovering ? prior : nil, remember: remember)
@@ -162,13 +163,13 @@ struct Gate: View {
                             prior = ""
                         }
                         .buttonStyle(.borderedProminent).controlSize(.large)
-                        .disabled(password.isEmpty || (fresh && (password.count < 15 || password != repeated || !confirmed)) ||
+                        .disabled(password.isEmpty || (fresh && (password.count < 15 || password != repeated || proof.count != 8 || !kit.hasSuffix(proof.uppercased()))) ||
                                   (recovering && prior.count < 52))
                         if model.enrolled == true {
                             Button(recovering ? "Back to password" : "Use recovery key") {
                                 recovering.toggle()
                                 prior = ""
-                                confirmed = false
+                                proof = ""
                                 kit = ""
                             }
                         }

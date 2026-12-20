@@ -57,7 +57,7 @@ pub fn screen(app: &App) -> View<'_> {
         ),
         Stage::Recover => (
             "Recover this vault",
-            "Enter your recovery key, then choose a new password. Your old recovery key will be replaced.",
+            "Recovery replaces the database key and signs this device out locally. Sign in again to end its old server sessions. Keep the old key for earlier backups.",
             "Replace recovery key",
         ),
         Stage::Kit => (
@@ -67,6 +67,9 @@ pub fn screen(app: &App) -> View<'_> {
         ),
     };
     fields = fields.push(column![heading(title, 27), small(description)].spacing(8));
+    if matches!(gate.stage, Stage::Create | Stage::Upgrade | Stage::Recover) {
+        fields=fields.push(small("Development build. Use test data until encryption and recovery have had independent review.").color(app.ink().warning));
+    }
     if let Some(error) = &app.error {
         fields = fields.push(text(error.as_str()).size(14).color(app.ink().danger));
     }

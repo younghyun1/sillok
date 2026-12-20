@@ -36,36 +36,7 @@ impl Vault {
 
     /// Remove bearer material immediately, retaining pinned scopes and queued encrypted work.
     pub fn forget_session(&mut self) -> Result<(), Error> {
-        let tx = match self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        match tx.execute("DELETE FROM credential", []) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        match tx.execute(
-            "UPDATE connection SET connection_online=0,connection_active_quic=0,connection_error='signed_out'",
-            [],
-        ) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        match tx.execute(
-            "UPDATE profile SET profile_generation=profile_generation+1",
-            [],
-        ) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        match tx.commit() {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        Ok(())
+        clear_credentials(&mut self.conn)
     }
 
     /// Status changes are only persisted when changed, so a keepalive never wakes a renderer.
@@ -174,4 +145,35 @@ impl Vault {
             Some((false, _, _)) => Service::Connecting,
         })
     }
+}
+
+/// Sign out only on the replacement database when rotating local storage keys.
+pub(crate) fn clear_credentials(conn: &mut rusqlite::Connection) -> Result<(), Error> {
+    let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match tx.execute("DELETE FROM credential", []) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match tx.execute(
+            "UPDATE connection SET connection_online=0,connection_active_quic=0,connection_error='signed_out'",
+            [],
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+    match tx.execute(
+        "UPDATE profile SET profile_generation=profile_generation+1",
+        [],
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match tx.commit() {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
 }

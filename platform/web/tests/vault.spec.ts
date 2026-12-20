@@ -13,7 +13,7 @@ async function create(page: Page): Promise<string> {
   const kit = page.getByLabel("New recovery kit");
   await expect(kit).toHaveText(/^[A-Z2-7]{52}$/);
   const key = await kit.innerText();
-  await page.getByRole("checkbox").check();
+  await page.getByLabel("Final eight characters").fill(key.slice(-8));
   await action(page, "Create vault").click();
   await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
   return key;
@@ -43,7 +43,7 @@ test("an offline change survives reload, recovery, export and read-only opening"
   await page.getByLabel("New local password").fill(secret + " changed");
   await page.getByLabel("Confirm password").fill(secret + " changed");
   await expect(page.getByLabel("New recovery kit")).toHaveText(/^[A-Z2-7]{52}$/);
-  await page.getByRole("checkbox").check();
+  await page.getByLabel("Final eight characters").fill((await page.getByLabel("New recovery kit").innerText()).slice(-8));
   await action(page, "Recover vault").click();
   await action(page, "Settings").click();
   const start = page.waitForEvent("download");

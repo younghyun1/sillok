@@ -91,13 +91,19 @@ impl Unlock {
         if !self.0.complete() {
             return Err(Error::Storage.into());
         }
-        let vault = match open(&self.0.index, Some(self.0.image.as_slice())) {
+        let mut vault = match open(&self.0.index, Some(self.0.image.as_slice())) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         match doctor(&vault) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
+        }
+        if self.0.prior.is_some() {
+            match vault.forget_session() {
+                Ok(()) => {}
+                Err(error) => return Err(Error::Vault(error).into()),
+            }
         }
         Ok(Browser::ready(self.0.index, vault))
     }

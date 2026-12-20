@@ -11,7 +11,9 @@ use tempfile::NamedTempFile;
 
 /// A marker takes precedence over SQLite sniffing, including interrupted upgrades.
 pub fn enrolled(path: &Path) -> bool {
-    with_suffix(path, ".keys").exists() || with_suffix(path, ".upgrade").exists()
+    with_suffix(path, ".keys").exists()
+        || with_suffix(path, ".key-change").exists()
+        || with_suffix(path, ".upgrade").exists()
 }
 
 /// All replacements use a temporary file in the target directory.

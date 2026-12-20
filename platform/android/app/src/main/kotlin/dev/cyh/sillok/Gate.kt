@@ -18,7 +18,7 @@ fun Gate(screen: Screen) {
     val enrolled = screen.enrolled
     var recovery by remember { mutableStateOf(false) }
     var kit by remember { mutableStateOf("") }
-    var confirmed by remember { mutableStateOf(false) }
+    var proof by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     var prior by remember { mutableStateOf("") }
@@ -34,6 +34,7 @@ fun Gate(screen: Screen) {
                 Caption("Opening local vault…")
             } else {
                 Heading(if (recovery) "Recover this vault" else if (fresh) "Create a local vault" else "Unlock your vault")
+                if (recovery) Caption("Recovery replaces the database key and signs this device out locally. Sign in again to end its old server sessions. Keep the old key for earlier backups.")
                 if (recovery) Field("Current recovery key", prior, secret = true) { prior = it }
                 Field(if (fresh) "New password · 15+ characters" else "Password", password, secret = true) { password = it }
                 if (fresh) {
@@ -45,18 +46,18 @@ fun Gate(screen: Screen) {
                     } else {
                         Caption("Keep this key offline and separate from this device. It opens your local vault without the password.")
                         SelectionContainer { Text(kit, style = MaterialTheme.typography.bodyLarge) }
-                        SwitchRow("I saved the new key", confirmed) { confirmed = it }
+                        Field("Final eight characters of the new key", proof, secret = true) { proof = it.trim().uppercase() }
                     }
                 }
                 SwitchRow("Allow background reminders", background) { background = it }
-                Caption("After the first device unlock, Android Keystore can reopen this vault. Lock Vault removes access. Use synthetic data during evaluation.")
+                Caption("After the first device unlock, Android Keystore can reopen this vault. Lock Vault removes access. Use test data pending independent review.")
                 Button(onClick = {
                     screen.unlock(password, if (fresh) kit else null, if (recovery) prior else null, background)
                     password = ""
                     repeat = ""
                     prior = ""
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                    enabled = password.isNotEmpty() && (!fresh || (password.trim().length >= 15 && password == repeat && confirmed && kit.isNotBlank())) &&
+                    enabled = password.isNotEmpty() && (!fresh || (password.trim().length >= 15 && password == repeat && proof.length == 8 && kit.endsWith(proof))) &&
                         (!recovery || prior.length >= 52)) {
                     Text(if (recovery) "Replace password and key" else if (fresh) "Create vault" else "Unlock")
                 }
@@ -64,7 +65,7 @@ fun Gate(screen: Screen) {
                     recovery = !recovery
                     prior = ""
                     kit = ""
-                    confirmed = false
+                    proof = ""
                 }) { Text(if (recovery) "Back to password" else "Use recovery key") }
             }
         }

@@ -46,6 +46,8 @@ pub mod profile;
 #[path = "volatile.rs"]
 pub mod profile;
 pub mod range;
+#[cfg(not(target_arch = "wasm32"))]
+mod rekey;
 pub mod replica;
 pub mod report;
 pub mod reservation;

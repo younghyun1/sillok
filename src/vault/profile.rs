@@ -10,11 +10,7 @@ use crate::{
     storage::{lock::FileLock, path::with_suffix},
 };
 use rusqlite::Connection;
-use sillok_wire::{
-    box_key::Key,
-    device::Device,
-    local::{Header, Kit},
-};
+use sillok_wire::{box_key::Key, device::Device, local::Header};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -25,10 +21,10 @@ pub struct Vault {
     pub(crate) account: Uuid,
     pub(crate) work: Uuid,
     pub(crate) personal: Uuid,
-    key: Key,
-    header: Header,
-    path: PathBuf,
-    _lock: FileLock,
+    pub(super) key: Key,
+    pub(super) header: Header,
+    pub(super) path: PathBuf,
+    pub(super) _lock: FileLock,
 }
 
 impl Vault {
@@ -84,53 +80,34 @@ impl Vault {
         files::write(&with_suffix(&self.path, ".trusted"), &sealed, true)
     }
 
-    /// Recovery rotates the password and kit. Neither old credential can unlock the new wrapper.
-    pub fn recover(
-        path: &Path,
-        kit: &Kit,
-        new_password: &str,
-        new_kit: &Kit,
-    ) -> Result<Self, Error> {
-        let header = match read_header(path) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let key = match header.recover(kit) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let mut vault = match Self::open(path, header, key) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let replacement = match Header::create(
-            vault.header.profile,
-            new_password,
-            new_kit,
-            &vault.key,
-            vault.header.cost,
-        ) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        match files::write(&with_suffix(path, ".keys"), &replacement, true) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        vault.header = replacement;
-        Ok(vault)
-    }
-
     /// A stale key file and a database with the wrong embedded identity both fail closed.
-    fn open(path: &Path, header: Header, key: Key) -> Result<Self, Error> {
+    pub(super) fn open(path: &Path, header: Header, key: Key) -> Result<Self, Error> {
         let lock = match ownership(path) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        Self::locked(path, header, key, lock)
+    }
+
+    /// Recheck the wrapper while holding the lease. Password derivation may span a credential change.
+    pub(super) fn locked(
+        path: &Path,
+        header: Header,
+        key: Key,
+        lock: FileLock,
+    ) -> Result<Self, Error> {
+        match super::rekey::current(path, &header) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         let mut conn = match cipher::connect(path, &key) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        match super::rekey::finish(path, &header) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         match super::accelerators::open(&mut conn, header.profile) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -186,6 +163,9 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        if next != self.header {
+            return Err(super::rekey::changed());
+        }
         match next.replace_password(new, &verified) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),

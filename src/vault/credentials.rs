@@ -1,6 +1,4 @@
 //! Profile credential access and exclusive ownership.
-#[cfg(not(target_arch = "wasm32"))]
-use super::files;
 use crate::error::SillokError as Error;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::storage::{lock::FileLock, path::with_suffix};
@@ -30,7 +28,7 @@ pub fn read_header(path: &Path) -> Result<Header, Error> {
             "resume the pending vault upgrade",
         ));
     }
-    files::header(&with_suffix(path, ".keys"))
+    super::rekey::select(path)
 }
 
 /// Borrow secrets directly from a single live SQLite row.

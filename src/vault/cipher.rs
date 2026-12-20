@@ -16,16 +16,10 @@ pub fn connect(path: &Path, key: &Key) -> Result<Connection, Error> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    // SQLCipher's raw key form avoids a second password derivation on a random key.
-    let mut raw = Zeroizing::new(String::with_capacity(67));
-    raw.push_str("x'");
-    HEXLOWER.encode_append(key.expose(), &mut raw);
-    raw.push('\'');
-    match conn.key(Some("main"), raw.as_bytes(), false) {
+    match set_key(&conn, key, false) {
         Ok(_) => {}
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     }
-    drop(raw);
     match require_cipher(&conn) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -127,5 +121,20 @@ pub fn checkpoint(conn: &Connection) -> Result<(), Error> {
     if busy != 0 {
         return Err(Error::Busy("another process is using the vault".into()));
     }
+    Ok(())
+}
+
+/// Supply a binary key through SQLCipher's API without generating or logging SQL.
+pub(super) fn set_key(conn: &Connection, key: &Key, rekey: bool) -> Result<(), Error> {
+    // SQLCipher's raw key form avoids a second password derivation on a random key.
+    let mut raw = Zeroizing::new(String::with_capacity(67));
+    raw.push_str("x'");
+    HEXLOWER.encode_append(key.expose(), &mut raw);
+    raw.push('\'');
+    match conn.key(Some("main"), raw.as_bytes(), rekey) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    drop(raw);
     Ok(())
 }
