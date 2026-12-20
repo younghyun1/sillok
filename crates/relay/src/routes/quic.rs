@@ -145,12 +145,10 @@ async fn authenticate(
         Ok(value) => value,
         Err(_) => return Err(Error::Unavailable),
     };
-    let mut ticket = Zeroizing::new([0; 43]);
-    if recv.read_exact(ticket.as_mut()).await.is_err() {
-        return Err(Error::Unauthorized);
-    }
-    let hash = *blake3::hash(ticket.as_ref()).as_bytes();
-    drop(ticket);
+    let hash = match ticket_digest(&mut recv).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let access = match app.tickets.0.lock().await.remove(&hash) {
         Some((deadline, access)) if deadline > Instant::now() => access,
         _ => return Err(Error::Unauthorized),
@@ -169,4 +167,52 @@ async fn authenticate(
         Err(error) => return Err(error),
     };
     Ok((connection, stream, feed))
+}
+/// Consume FIN as well as the 43 bytes. Dropping the reader before FIN can send
+/// STOP_SENDING while the peer is still closing its half of the stream.
+/// The enclosing authentication timeout also bounds a peer that withholds FIN.
+async fn ticket_digest(mut input: impl tokio::io::AsyncRead + Unpin) -> Result<[u8; 32]> {
+    use tokio::io::AsyncReadExt;
+    let mut ticket = Zeroizing::new([0; 43]);
+    if input.read_exact(ticket.as_mut()).await.is_err()
+        || !matches!(input.read(&mut [0u8; 1]).await, Ok(0))
+    {
+        return Err(Error::Unauthorized);
+    }
+    Ok(*blake3::hash(ticket.as_ref()).as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, ticket_digest};
+    use tokio::io::AsyncWriteExt;
+
+    #[tokio::test]
+    async fn authentication_requires_fin_after_exactly_one_ticket() -> std::io::Result<()> {
+        let bytes = [b'x'; 43];
+        let (mut writer, reader) = tokio::io::duplex(64);
+        match writer.write_all(&bytes).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let read = ticket_digest(reader);
+        tokio::pin!(read);
+        tokio::select! {
+            biased;
+            _ = &mut read => return Err(std::io::Error::other("accepted unterminated ticket")),
+            _ = tokio::task::yield_now() => {}
+        }
+        match writer.shutdown().await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        assert!(matches!(read.await, Ok(digest) if digest == *blake3::hash(&bytes).as_bytes()));
+        for input in [&bytes[..42], &[b'x'; 44][..]] {
+            assert!(matches!(
+                ticket_digest(input).await,
+                Err(Error::Unauthorized)
+            ));
+        }
+        Ok(())
+    }
 }

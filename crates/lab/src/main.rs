@@ -5,6 +5,7 @@
 mod alarms;
 mod auth;
 mod browser;
+mod connections;
 mod exercise;
 mod fixtures;
 mod handoff;

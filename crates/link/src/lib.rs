@@ -22,7 +22,7 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("service response exceeded its size limit")]
     Limit,
-    #[error("server rejected the operation")]
+    #[error("transport rejected the operation ({0})")]
     Rejected(u16),
     #[error("service authentication failed")]
     Authentication,

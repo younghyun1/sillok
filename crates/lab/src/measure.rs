@@ -29,6 +29,7 @@ pub(crate) struct Setup {
 struct Report {
     transport: &'static str,
     idle_seconds: u16,
+    retries: Vec<crate::connections::Retry>,
     quic_before: Option<crate::handshake::Metadata>,
     quic_after: Option<crate::handshake::Metadata>,
     before: Sample,
@@ -116,18 +117,15 @@ pub async fn client() -> Result<()> {
     if !origin.as_str().starts_with("https://127.0.0.1:") {
         return Err("loopback required".into());
     }
-    let report = {
-        let report = match observe(setup, origin).await {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-
-        match serde_json::to_string(&report) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        }
+    let report = match observe(setup, origin).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
     };
-    println!("{report}");
+    let raw = match serde_json::to_string(&report) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    println!("{raw}");
     Ok(())
 }
 
@@ -190,6 +188,7 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
     drop(relay);
     let (mut setup_us, mut read_us, mut hint_us, mut apply_us) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut attempts = crate::connections::Attempts::default();
     for index in 0..setup.samples {
         // Leave room for warm-up and idle feeds under the service's per-device subscription budget.
         if index > 0 && index % 20 == 0 {
@@ -201,7 +200,7 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
             Err(error) => return Err(error.into()),
         };
         let user = relay.user(&session);
-        let mut live = match user.subscribe(transport).await {
+        let mut live = match attempts.subscribe(&user, transport, index).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -216,7 +215,9 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         read_us.push(t.elapsed().as_micros() as u64);
         let (hint, apply) = match producer.round(&user, &mut live).await {
             Ok(value) => value,
-            Err(error) => return Err(error),
+            Err(error) => {
+                return Err(format!("{name} sample {} transfer: {error}", index + 1).into());
+            }
         };
         hint_us.push(hint);
         apply_us.push(apply);
@@ -275,6 +276,7 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
     Ok(Report {
         transport: name,
         idle_seconds: setup.idle,
+        retries: attempts.retries,
         before,
         after,
         quic_before,
