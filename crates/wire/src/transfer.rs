@@ -149,6 +149,8 @@ pub struct Follow {
 pub enum Notice {
     Ready,
     Changed(crate::protocol::Hint),
+    /// One or more peers durably applied new data. No identity is exposed.
+    Applied(Uuid),
     Reconcile,
     Revoked,
     Expired,

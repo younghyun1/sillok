@@ -3,7 +3,7 @@
 use crate::{
     error::{Error, Result},
     queue::{Message, Receiver},
-    runtime::{Clock, Event},
+    runtime::{Clock, Event, Receipts},
     session::{self, Active, Login},
     store::Store,
 };
@@ -23,7 +23,7 @@ pub struct Worker {
     login: Option<Login>,
     live: Option<Live>,
     clock: Clock,
-    receipts: bool,
+    receipts: Receipts,
 }
 
 impl Worker {
@@ -37,7 +37,7 @@ impl Worker {
             login: None,
             live: None,
             clock: Clock::default(),
-            receipts: true,
+            receipts: Receipts::All,
         }
     }
 
@@ -129,14 +129,14 @@ impl Worker {
                 Err(error) => return Err(error.into()),
             };
             self.live = Some(channel);
-            self.receipts = true;
+            self.receipts = Receipts::All;
         }
-        let more = match active.round(self.receipts).await {
+        let more = match active.round(&self.receipts).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let changed = self.receipts || self.clock.failures > 0;
-        self.receipts = false;
+        let changed = matches!(self.receipts, Receipts::All) || self.clock.failures > 0;
+        self.receipts = Receipts::None;
         self.clock.ready(active);
         if changed {
             self.status(true, None).await;
@@ -150,6 +150,13 @@ impl Worker {
     async fn hint(&mut self, hint: Result<Notice>) {
         match hint {
             Ok(Notice::Changed(_)) => self.clock.due = Some(Instant::now()),
+            Ok(Notice::Applied(id)) => {
+                self.receipts.invalidate(id);
+                let at = Instant::now() + std::time::Duration::from_millis(150);
+                if self.clock.due.is_none_or(|next| next > at) {
+                    self.clock.due = Some(at);
+                }
+            }
             Ok(Notice::Reconcile) => self.restart(),
             Ok(Notice::Expired) => self.clock.refresh = Some(Instant::now()),
             Ok(Notice::Revoked) => self.failure(&Error::Login).await,
@@ -160,7 +167,7 @@ impl Worker {
 
     fn restart(&mut self) {
         self.live = None;
-        self.receipts = true;
+        self.receipts = Receipts::All;
         self.clock.paused = false;
         self.clock.due = Some(Instant::now());
     }

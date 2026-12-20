@@ -1,0 +1,188 @@
+//! Simulated durable relay. Exercise serialized pages, receipt loss and replay without mock cryptography.
+
+use super::archive::{Result, pin};
+use jiff::Timestamp;
+use sillok::vault::{profile::Vault, replica::outbox::Route};
+use sillok_core::{
+    client::{Mutation, Ref},
+    task::{Change, Item},
+};
+use sillok_wire::{
+    protocol::Receipt,
+    transfer::{Accepted, Delivered, Delivery},
+};
+use uuid::Uuid;
+
+/// Keep the old version in an event, never in the replacement's title.
+pub fn edit(v: &mut Vault, key: Ref, base: Option<Uuid>, name: &str) -> Result<Uuid> {
+    let id = Uuid::now_v7();
+    let item = Box::new(Item {
+        id: key.item,
+        title: name.into(),
+        ..Default::default()
+    });
+    match v.commit(
+        key.archive,
+        vec![Mutation {
+            id,
+            change: Change::Save { base, item },
+        }],
+        Timestamp::now(),
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(id)
+}
+
+/// Freeze the outgoing object, re-stage after a lost reply, and commit through an authenticated echo.
+pub fn upload(v: &mut Vault, id: Uuid) -> Result<Vec<u8>> {
+    let prior = match pin(v, id) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let signer = match v.worker_device() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let work = match v.outgoing(id, Route::Service) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let Some(work) = work else {
+        return Err("missing pending edits".into());
+    };
+    let request = match work.seal(&signer) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (first, _) = match v.stage(request, Route::Service) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let work = match v.outgoing(id, Route::Service) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let Some(work) = work else {
+        return Err("pending edits lost before receipt".into());
+    };
+    let request = match work.seal(&signer) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (second, sent) = match v.stage(request, Route::Service) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let first = match serde_json::to_vec(&first.batch) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let retried = match serde_json::to_vec(&second.batch) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(first, retried);
+    match second.verify(
+        &signer.identity(),
+        prior.scope,
+        prior.role,
+        retried.len(),
+        false,
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let mut cursor = prior.cursor;
+    let mut receipts = Vec::new();
+    let mut entries = Vec::new();
+    for object in second.batch.changes {
+        cursor.position += 1;
+        receipts.push(Receipt {
+            operation: object.header.operation,
+            position: cursor.position,
+        });
+        entries.push(Delivered {
+            position: cursor.position,
+            object,
+            proof: 0,
+        });
+    }
+    let page = Delivery {
+        after: prior.cursor,
+        head: cursor.position,
+        entries,
+        proofs: vec![second.checkpoint],
+    };
+    let bytes = match serde_json::to_vec(&page) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match v.accepted(
+        sent,
+        Accepted { cursor, receipts },
+        Timestamp::now().as_millisecond(),
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let remaining = match v.outgoing(id, Route::Service) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(remaining.is_none());
+    match apply(v, id, &bytes) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    Ok(bytes)
+}
+
+/// A failed page cannot move the cursor. An identical page delivered twice has no effect.
+pub fn apply(v: &mut Vault, id: Uuid, bytes: &[u8]) -> Result<()> {
+    let prior = match pin(v, id) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let mut corrupt: Delivery = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let Some(first) = corrupt.entries.first_mut() else {
+        return Err("empty page".into());
+    };
+    first.object.signature.clear();
+    if let Ok(work) = v.incoming(prior, corrupt) {
+        assert!(work.verify().is_err());
+    }
+    let check = match pin(v, id) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(check, prior);
+    let page: Delivery = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let head = page.head;
+    let work = match v.incoming(prior, page) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let checked = match work.verify() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let updated = match v.receive(checked, Timestamp::now()) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(updated.cursor.position, head);
+    let duplicate = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(v.incoming(prior, duplicate).is_err());
+    Ok(())
+}

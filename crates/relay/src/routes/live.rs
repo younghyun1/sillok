@@ -80,7 +80,7 @@ impl Feed {
             Ok(value) => value,
             Err(_) => Notice::Expired,
         };
-        self.closed = !matches!(notice, Notice::Changed(_));
+        self.closed = !matches!(notice, Notice::Changed(_) | Notice::Applied(_));
         Some(notice)
     }
 
@@ -94,6 +94,16 @@ impl Feed {
                     return match current {
                         Ok(heads) if heads.first().is_some_and(|h| h.accepted) => {
                             Notice::Changed(hint)
+                        }
+                        _ => Notice::Reconcile,
+                    };
+                }
+                Ok(Wake::Applied { stream, source })
+                    if source != self.actor.device && self.known.contains(&stream) =>
+                {
+                    return match streams::list(&self.app.pool, self.actor, Some(stream)).await {
+                        Ok(heads) if heads.first().is_some_and(|h| h.accepted) => {
+                            Notice::Applied(stream)
                         }
                         _ => Notice::Reconcile,
                     };

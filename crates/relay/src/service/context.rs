@@ -12,6 +12,7 @@ use uuid::Uuid;
 #[derive(Clone, Copy)]
 pub enum Wake {
     Change(Hint),
+    Applied { stream: Uuid, source: Uuid },
     Roster(Uuid),
     Device(Uuid),
     Session(Uuid),

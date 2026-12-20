@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 impl Active {
     /// Continue processing other archives after a per-stream failure, but expose the exact failure state.
-    pub(crate) async fn round(&self, receipts: bool) -> Result<bool> {
+    pub(crate) async fn round(&self, receipts: &crate::runtime::Receipts) -> Result<bool> {
         let heads = match self.user().heads().await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -36,7 +36,7 @@ impl Active {
             if bindings.contains(&id) {
                 continue;
             }
-            let result = self.one(head, receipts).await;
+            let result = self.one(head, receipts.needs(head.scope.stream)).await;
             match result {
                 Ok(pending) => {
                     more |= pending;

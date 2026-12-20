@@ -246,9 +246,15 @@ pub async fn acknowledge(
     Path(id): Path<Uuid>,
     Body(cursor, _): Body<Cursor>,
 ) -> Result<Json<ReceiptState>> {
-    let result = match ack::acknowledge(&app.pool, actor, id, cursor).await {
+    let (result, advanced) = match ack::acknowledge(&app.pool, actor, id, cursor).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    if advanced && result.devices > 1 {
+        app.signal(Wake::Applied {
+            stream: id,
+            source: actor.device,
+        });
+    }
     Ok(Json(result))
 }

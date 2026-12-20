@@ -17,7 +17,7 @@ pub async fn acknowledge(
     actor: Principal,
     id: Uuid,
     cursor: Cursor,
-) -> Result<ReceiptState> {
+) -> Result<(ReceiptState, bool)> {
     let mut conn = match acquire(pool).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -45,16 +45,16 @@ pub async fn acknowledge(
                 a::ack_position.eq(excluded(a::ack_position)),
                 a::ack_updated.eq(now),
             ));
-        match diesel::query_dsl::methods::FilterDsl::filter(
+        let advanced = match diesel::query_dsl::methods::FilterDsl::filter(
             upsert,
             a::ack_position.lt(cursor.position),
         )
         .execute(cx)
         .await
         {
-            Ok(_) => {}
+            Ok(count) => count > 0,
             Err(error) => return Err(error.into()),
-        }
+        };
         let devices = i64::from(stream.stream_members);
         let applied: i64 = match a::table
             .filter(a::ack_stream_id.eq(id))
@@ -66,11 +66,14 @@ pub async fn acknowledge(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        Ok(ReceiptState {
-            position: cursor.position,
-            devices,
-            applied,
-        })
+        Ok((
+            ReceiptState {
+                position: cursor.position,
+                devices,
+                applied,
+            },
+            advanced,
+        ))
     })
     .await
 }

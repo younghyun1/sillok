@@ -102,9 +102,7 @@ pub fn view<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
             }
         } else if c.signed_in && owner {
             body = body
-                .push(small(
-                    "This archive has not been published to the service.",
-                ))
+                .push(small("This archive has not been published to the service."))
                 .push(labelled(
                     "Publish encrypted archive",
                     L(Ask(Operation::Publish)),

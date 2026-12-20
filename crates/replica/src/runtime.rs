@@ -144,3 +144,34 @@ async fn hint(live: &mut Option<Live>) -> Result<Notice> {
         None => std::future::pending().await,
     }
 }
+/// Bounded stream hints coalesce during a burst of peer acknowledgements.
+#[derive(Default)]
+pub(crate) enum Receipts {
+    All,
+    #[default]
+    None,
+    Streams(std::collections::BTreeSet<uuid::Uuid>),
+}
+
+impl Receipts {
+    /// Fall back to a single complete refresh if a server sends more than the profile limit.
+    pub fn invalidate(&mut self, id: uuid::Uuid) {
+        match self {
+            Self::All => {}
+            Self::None => *self = Self::Streams([id].into()),
+            Self::Streams(ids) if ids.len() < 256 => {
+                ids.insert(id);
+            }
+            Self::Streams(_) => *self = Self::All,
+        }
+    }
+
+    /// Only a stream with changed status needs a new summary.
+    pub fn needs(&self, id: uuid::Uuid) -> bool {
+        match self {
+            Self::All => true,
+            Self::None => false,
+            Self::Streams(ids) => ids.contains(&id),
+        }
+    }
+}
