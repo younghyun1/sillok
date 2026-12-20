@@ -70,7 +70,9 @@ pub struct Editor {
     pub quantity: String,
     pub dirty: bool,
     pub base: Option<Uuid>,
-    #[serde(skip)]
+    /// Keep the base only inside the encrypted single-editor draft. A resumed
+    /// change needs it for comparison even when just the reminder moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prior: Option<Box<Detail>>,
     #[serde(skip)]
     pub conflict: Option<Box<Detail>>,

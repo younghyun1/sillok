@@ -17,6 +17,7 @@ export default function Edit(props: { draft: Draft }) {
   const [detail, setDetail] = createSignal<Detail>();
   const [error, setError] = createSignal("");
   const [confirm, setConfirm] = createSignal<Action>("none");
+  const [review, setReview] = createSignal<{ overlap: boolean; changes: string[]; proposal: Draft }>();
   const [restore, setRestore] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const form = () => draft().editor;
@@ -33,6 +34,7 @@ export default function Edit(props: { draft: Draft }) {
   let closing = false;
 
   function update(value: Partial<Editor>): void {
+    setReview(undefined);
     setDraft(old => ({ ...old, editor: { ...old.editor, ...value, dirty: true } }));
   }
   function item(value: Partial<Item>): void { update({ item: { ...form().item, ...value } }); }
@@ -65,7 +67,7 @@ export default function Edit(props: { draft: Draft }) {
   createEffect(() => app.refresh(), () => {
     if (!existing()) return;
     let active = true;
-    void app.client.request("detail", form().key).then(value => { if (active) setDetail(value); })
+    void app.client.request("detail", form().key).then(value => { if (active) { setDetail(value); setReview(undefined); } })
       .catch(reason => { if (active) setError(explain(reason)); });
     return () => { active = false; };
   });
@@ -109,8 +111,19 @@ export default function Edit(props: { draft: Draft }) {
     }
   }
 
+  async function compare(): Promise<void> {
+    if (!stale() || busy()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const next = await app.client.call("compare",draft());
+      setReview(next);
+    } catch (reason) { setError(explain(reason)); }
+    finally { setBusy(false); }
+  }
+
   function submit(): void {
-    if (!controls() || confirm() !== "none") return;
+    if (!controls() || stale() || confirm() !== "none") return;
     if (draft().schedule && form().creation !== "Chore") setConfirm("stop");
     else if (shared() && !existing()) setConfirm("share");
     else void finish("none");
@@ -189,7 +202,17 @@ export default function Edit(props: { draft: Draft }) {
         </Show>
         <Show when={detail()?.reason}><p>Retraction reason · {detail()?.reason}</p></Show>
       </div>
-      <Show when={stale()}><div class="notice warning">New version · {detail()?.item.title}. Reopen to compare or keep a private copy.</div></Show>
+      <Show when={stale()}><div class="notice warning" role="status">
+        <strong>New version · {detail()?.item.title}</strong>
+        <Show when={!trash() && controls()}>
+          <button type="button" onClick={() => void compare()} disabled={busy()}>Compare changes</button>
+          <Show when={review()}>{value => <div class="stack">
+            <For each={value().changes}>{change => <span>{change}</span>}</For>
+            <p>{value().overlap ? "Keep your fields where both edits overlap and include other updates." : "Combine the separate edits."} Review the result before saving.</p>
+            <button type="button" disabled={busy()} onClick={() => { setDraft(value().proposal); setReview(undefined); }}>Apply to draft</button>
+          </div>}</Show>
+        </Show>
+      </div></Show>
       <Show when={error()}><p role="alert">{error()}</p></Show>
       <Show when={confirm() === "none"} fallback={
         <div class="confirmation" role="group" aria-label="Confirmation">

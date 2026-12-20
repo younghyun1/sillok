@@ -166,3 +166,44 @@ fn command_filter_is_not_content() {
     assert_eq!(commands("> new CH").next().map(|c| c.0), Some("New chore"));
     assert_eq!(commands("> not-a-command").count(), 0);
 }
+
+#[test]
+fn resumed_merge_keeps_draft_and_picks_up_an_independent_disable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut first = detail("Old", 1);
+    first.reminder.enabled = true;
+    first.alert_version = Some(Uuid::from_u128(12));
+    let mut draft = Editor::open(first, date(2026, 5, 1), "UTC", time(9, 0, 0, 0));
+    draft.item.title = "My title".into();
+    draft.schedule.enabled = true;
+    draft.dirty = true;
+    let bytes = match serde_json::to_vec(&draft) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut resumed: Editor = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut latest = detail("Their title", 2);
+    latest.item.note = Some("Their notes".into());
+    latest.alert_version = Some(Uuid::from_u128(13));
+    latest.reminder.enabled = false;
+    let (overlap, rows) = match resumed.review(latest) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(overlap && rows.iter().any(|s| s.contains("Their title")));
+    assert!(rows.iter().any(|s| s.contains("Off")));
+    assert_eq!(resumed.item.title, "My title");
+    assert_eq!(resumed.note, "Their notes");
+    assert!(!resumed.schedule.enabled);
+    let commands = match resumed.commands(Timestamp::UNIX_EPOCH, Uuid::now_v7(), false) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(
+        matches!(&commands[..],[one] if matches!(&one.change,Change::Save{base:Some(id),item} if *id==Uuid::from_u128(2) && item.title=="My title"))
+    );
+    Ok(())
+}

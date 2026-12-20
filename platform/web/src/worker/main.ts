@@ -40,9 +40,9 @@ async function local(call: Call): Promise<unknown> {
     case "qr":
       if (!active) throw new Error("vault_unavailable");
       return pairing(call.body);
-    case "request": case "open": case "preview": case "commit": case "copy": case "transport": case "forget": {
+    case "request": case "open": case "preview": case "compare": case "commit": case "copy": case "transport": case "forget": {
       const write = call.kind === "request" ? edits.has(call.body.request) :
-        call.kind !== "open" && call.kind !== "preview";
+        call.kind !== "open" && call.kind !== "preview" && call.kind !== "compare";
       if (session.readonly && write) throw new Error("read_only");
       const action = call.kind === "commit" ? "save" : call.kind;
       let result: unknown;

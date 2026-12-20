@@ -2,7 +2,7 @@
 
 use super::{
     edit::{Creation, Editor},
-    schedule::Schedule,
+    schedule::{RuleField, Schedule},
 };
 use jiff::Timestamp;
 use sillok_core::{
@@ -92,6 +92,12 @@ impl Editor {
 
     /// Merge disjoint field edits. A rule and its assignment always move together.
     pub fn reconcile(&mut self, latest: Box<Detail>, force: bool) -> bool {
+        if latest.archive != self.key.archive
+            || latest.item.id != self.key.item
+            || self.item.id != self.key.item
+        {
+            return false;
+        }
         if self.prior.is_none() {
             if !force && self.base != Some(latest.version) {
                 self.conflict = Some(latest);
@@ -108,26 +114,36 @@ impl Editor {
         let Some(prior) = &self.prior else {
             return false;
         };
+        let timing =
+            self.schedule.changed || (self.creation == Creation::Chore) != prior.plan.is_some();
         let mut overlap = latest.reason.is_some()
-            || prior.revision != latest.revision && self.schedule.changed
+            || prior.revision != latest.revision
+                && (timing || self.schedule.alerts_changed && latest.plan.is_none())
             || prior.alert_version != latest.alert_version && self.schedule.alerts_changed;
-        let mut merged = self.item.clone();
-        macro_rules! fields{
+        // Check every overlapping field before changing any of them.
+        macro_rules! conflicts{
             ($($field:ident),+) => {$(
-                if prior.item.$field!=latest.item.$field{
-                    if prior.item.$field==self.item.$field{merged.$field=latest.item.$field.clone();}
-                    else if latest.item.$field!=self.item.$field{overlap=true;}
-                }
+                overlap |= prior.item.$field!=latest.item.$field && prior.item.$field!=self.item.$field && latest.item.$field!=self.item.$field;
             )+}
         }
-        fields!(
+        conflicts!(
             title, due, note, purpose, parent, categories, tags, status, kind, icon, accent
         );
         if (!force && overlap) || latest.reason.is_some() {
             self.conflict = Some(latest);
             return false;
         }
-        if !self.schedule.changed && prior.revision != latest.revision {
+        macro_rules! merge{
+            ($($field:ident),+) => {$(
+                if prior.item.$field==self.item.$field && latest.item.$field!=self.item.$field{
+                    self.item.$field.clone_from(&latest.item.$field);
+                }
+            )+}
+        }
+        merge!(
+            title, due, note, purpose, parent, categories, tags, status, kind, icon, accent
+        );
+        if !timing && prior.revision != latest.revision {
             match latest.plan.as_ref() {
                 Some(plan) => {
                     let alerts = match self.schedule.reminder() {
@@ -142,7 +158,30 @@ impl Editor {
                 None => self.creation = Creation::Task,
             }
         }
-        self.item = merged;
+        if prior.alert_version != latest.alert_version && !self.schedule.alerts_changed {
+            let settings = &latest.reminder;
+            self.schedule.enabled = settings.enabled;
+            self.schedule.strong = settings.strong;
+            self.schedule.sensitive = settings.sensitive;
+            self.schedule.defer = settings.defer;
+            self.schedule.quiet = settings.quiet.is_some();
+            if let Some(hours) = settings.quiet {
+                self.schedule
+                    .fields
+                    .insert(RuleField::QuietFrom, super::schedule::clock(hours.start));
+                self.schedule
+                    .fields
+                    .insert(RuleField::QuietUntil, super::schedule::clock(hours.end));
+            }
+        }
+        if self.creation != Creation::Chore && self.creation != Creation::Log {
+            self.creation = match self.item.kind {
+                sillok_core::task::Kind::Task => Creation::Task,
+                sillok_core::task::Kind::Objective => Creation::Objective,
+            };
+        }
+        self.conflict = None;
+
         self.fields();
         self.base = Some(latest.version);
         self.prior = Some(latest);

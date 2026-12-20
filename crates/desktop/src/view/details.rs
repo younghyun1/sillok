@@ -44,11 +44,15 @@ pub fn view(app: &App) -> View<'_> {
     let mut layout = column![panel_title(title)].spacing(14).height(Fill);
     let mut fields = Column::new().width(Fill).spacing(13);
     if let Some(other) = &form.conflict {
-        fields=fields.push(heading("Current version",15)).push(text(other.item.title.as_str()).size(15))
-            .push(small(format!("{} · Due {} · {}",time::status(other.item.status),
-                match other.item.due{Some(d)=>d.to_string(),None=>"none".to_owned()},other.item.tags.join(", "))))
-            .push(small(match &other.item.note{Some(note)=>note.as_str(),None=>"No notes"}))
-            .push(small("The form below contains your proposed changes. Review any differences before deciding."))
+        fields = fields
+            .push(heading("Current version", 15))
+            .push(text(other.item.title.as_str()).size(15));
+        if let Some(prior) = form.prior.as_deref() {
+            for value in sillok_forms::review::changes(prior, other) {
+                fields = fields.push(small(value));
+            }
+        }
+        fields=fields.push(small("The form below contains your proposed changes. Review any differences before deciding."))
             .push(row![labelled("Use current",Ui::AcceptLatest,Kind::Outline),labelled("Keep proposed",Ui::KeepProposed,Kind::Active)].spacing(7).wrap());
     }
     if form.base.is_some() {

@@ -33,7 +33,33 @@ struct Draft {
     reminder: Option<Uuid>,
 }
 
+#[derive(Serialize)]
+struct Comparison {
+    overlap: bool,
+    changes: Vec<String>,
+    proposal: Draft,
+}
+
 impl Draft {
+    /// Comparison changes no local data. Save reloads all three versions again.
+    fn compare(mut self, vault: &Vault) -> Result<Comparison> {
+        let current = match vault.detail(self.editor.key) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        self.schedule = current.revision;
+        self.reminder = current.alert_version;
+        let (overlap, changes) = match self.editor.review(Box::new(current)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Comparison {
+            overlap,
+            changes,
+            proposal: self,
+        })
+    }
+
     /// Reconstruct the private original from local storage. Reject stale writes before editing.
     fn load(mut self, vault: &Vault) -> Result<Editor> {
         let editor = &mut self.editor;
@@ -50,16 +76,18 @@ impl Draft {
                 || self.reminder != current.alert_version
             {
                 return Err(Error::Form(
-                    "This item changed. Reopen it to compare, or save a separate copy.",
+                    "This item changed. Compare the latest version, or save a separate copy.",
                 ));
             }
             editor.prior = Some(Box::new(current));
+        } else {
+            editor.prior = None;
         }
         Ok(self.editor)
     }
 }
 
-/// Create a form from local state. Do not send the private original or its plan twice.
+/// Keep observed values with the form for encrypted draft recovery.
 fn open(vault: &Vault, input: Open) -> Result<String> {
     let editor = match input.item {
         Some(item) => {
@@ -152,6 +180,17 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 Err(error) => return Err(error),
             };
             open(vault, input)
+        }
+        "compare" => {
+            let draft: Draft = match decode(body) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            let result = match draft.compare(vault) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            encode(&result)
         }
         "preview" | "save" | "copy" => {
             let draft: Draft = match decode(body) {

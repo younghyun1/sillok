@@ -49,6 +49,7 @@ export interface Calls {
   qr: [string, Uint8Array];
   request: [{ [K in keyof Local]: { request: K; payload: Local[K][0] } }[keyof Local], unknown];
   open: [Open, Draft];
+  compare: [Draft, { overlap: boolean; changes: string[]; proposal: Draft }];
   preview: [Draft, string[]];
   commit: [Draft, Ref];
   copy: [Draft, Ref];
