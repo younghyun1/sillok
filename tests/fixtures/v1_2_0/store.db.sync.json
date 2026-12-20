@@ -1,0 +1,8 @@
+{
+  "schema_version": 2,
+  "url": "/tmp/sillok-fixture-lT8Hl1/mirror.git",
+  "branch": "main",
+  "dir": "old",
+  "legacy_path": "archive.slk.zst",
+  "auto_minutes": 75
+}

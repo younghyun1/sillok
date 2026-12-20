@@ -1,0 +1,9 @@
+# Sillok 1.2.0 compatibility data
+
+Produced with the unmodified crates.io `sillok 1.2.0` binary. The package records [782a0c5](https://github.com/younghyun1/sillok/tree/782a0c5025114a6583b47b14bced32dc53f9ec31) in `.cargo_vcs_info.json`. The isolated Linux host used TZ=UTC, tzdata 2026f, SILLOK_TZ=America/Denver, SILLOK_ACTOR=fixture, SILLOK_SESSION=offline, SILLOK_AUTOSYNC=0 and SILLOK_SKILL_AUTOUPDATE=0. All paths, users and repository metadata are synthetic. Never connect to the example remote.
+
+1. Make a temporary home, an empty Git repository on main with one empty commit and the origin shown in the events, a local bare mirror and a separate SILLOK_STORE path.
+2. Use `--at` for each event in events.jsonl. Create two objectives, submit the first two tasks together via `note --stdin`, add a blocked task, amend, move, retract and restore it. Retract a fourth active task. Configure the mirror with directory old, legacy path archive.slk.zst and auto interval 75. Run `sync --background`.
+3. Copy the closed store and sync configuration to a peer. Add “Remote only” there, sync the peer and archive the main tree into remote/. The snapshot contains one change missing locally. Initialize a new local repository from this tree for Git integration tests.
+4. Hold a SQLite read transaction open on the first store. Add “Pending on laptop” locally. While quiescent with the reader still connected, save the main file and committed WAL together, then release the reader. Preserve both sidecars. Open only disposable copies, including the WAL. The last event exists solely in that WAL.
+5. Record `export --events`, `day --date 2026-03-08` in JSON and human modes, `--full query --from 2026-03-07 --to 2026-03-09`, `tree` for the root and `status`. The recorded times, generated identifiers and temporary path vary between generations. SHA256SUMS binds this capture only.
