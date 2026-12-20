@@ -28,6 +28,7 @@ pub struct Owner {
     issues: VecDeque<&'static str>,
     armed: Deadline,
     generation: i64,
+    service: sillok::vault::replica::status::Service,
 }
 
 impl Owner {
@@ -41,6 +42,7 @@ impl Owner {
             vault,
             out,
             generation,
+            service: Default::default(),
             muted: false,
             hidden: false,
             issues: VecDeque::new(),
@@ -200,12 +202,18 @@ impl Owner {
             serial: self.armed.serial.wrapping_add(1),
         };
         self.out.timer.send_replace(self.armed);
+        self.platform_status();
+    }
+
+    /// Publish the last observed online state without changing any timer.
+    fn platform_status(&self) {
         if self
             .out
             .platform
             .try_send(Platform::State {
-                wake: at,
+                wake: self.armed.at,
                 muted: self.muted,
+                service: self.service,
             })
             .is_err()
         {
@@ -219,6 +227,13 @@ impl Owner {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let previous = self.service;
+        if generation != self.generation || reset {
+            self.service = match self.vault.service() {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+        }
         if generation != self.generation {
             self.generation = generation;
             self.notify();
@@ -248,6 +263,8 @@ impl Owner {
         };
         if reset || wake != self.armed.at {
             self.arm(wake);
+        } else if previous != self.service {
+            self.platform_status();
         }
         Ok(())
     }

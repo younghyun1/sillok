@@ -50,6 +50,7 @@ pub fn settings(app: &App) -> View<'_> {
         ),
         rule::horizontal(1),
         heading("Reminders on this device", 17),
+        startup(app),
         switch("Mute all reminders here", app.muted, Ui::Setting(S::Mute))
     ]
     .spacing(10);
@@ -74,4 +75,30 @@ pub fn settings(app: &App) -> View<'_> {
         .push(rule::horizontal(1)).push(heading("Keyboard",17))
         .push(small("Ctrl or ⌘ with N adds a task, K searches all archives, F filters this view, Enter saves, and L locks. Type > in search for commands. Arrows select rows. Space checks in. Shift-click selects a range."))
         .push(small(format!("Sillok {} · {}",env!("CARGO_PKG_VERSION"),app.query.zone))).into()
+}
+
+/// Registration opens the unlock prompt. No persisted vault material is passed to the OS.
+pub fn startup(app: &App) -> View<'_> {
+    use crate::login::startup::Startup::*;
+    let change = Ui::Setting(S::Startup);
+    match app.startup {
+        Enabled | Disabled => column![
+            switch("Open Sillok at sign-in", app.startup == Enabled, change),
+            small("Unlock once after sign-in to start reminders and sync.")
+        ]
+        .spacing(4)
+        .into(),
+        Pending => small("Checking sign-in settings…").into(),
+        CustomProfile => small("Sign-in startup is available in the default profile.").into(),
+        External | Unavailable => {
+            let note = if app.startup == External {
+                "Startup is managed by your system. Check Login Items or Startup Apps."
+            } else {
+                "Login registration is unavailable. Check your installation and permissions."
+            };
+            column![small(note), labelled("Check again", change, Kind::Outline)]
+                .spacing(4)
+                .into()
+        }
+    }
 }

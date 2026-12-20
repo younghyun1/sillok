@@ -90,9 +90,9 @@ async fn connected(
                     for id in live.keys(){close(&proxy,*id).await;}
                     return Ok(());
                 }
-                Some(Platform::State{wake,muted})=>{
+                Some(Platform::State{wake,muted,service})=>{
                     if let Some(handle)=tray{
-                        let result=handle.update(|menu|{menu.wake=wake;menu.muted=muted;}).await;
+                        let result=handle.update(|menu|{menu.wake=wake;menu.muted=muted;menu.service=service;}).await;
                         if result.is_none(){tracing::debug!("Tray disconnected");}
                     }
                 }

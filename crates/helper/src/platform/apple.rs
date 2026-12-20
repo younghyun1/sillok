@@ -101,7 +101,7 @@ async fn bridge(
                     Some(Platform::Send(alert))=>json!({"op":"send","handle":alert.handle,"strong":alert.strong}),
                     Some(Platform::Test)=>json!({"op":"test"}),
                     Some(Platform::Cancel(entry))=>json!({"op":"cancel","handle":entry.handle}),
-                    Some(Platform::State{wake,muted})=>json!({"op":"state","wake":wake,"muted":muted}),
+                    Some(Platform::State{wake,muted,service})=>json!({"op":"state","wake":wake,"muted":muted,"service":service.title()}),
                     Some(Platform::Close)|None=>json!({"op":"close"})
                 };
                 let mut bytes=match serde_json::to_vec(&value){Ok(value)=>value,Err(error)=>return Err(std::io::Error::other(error))};

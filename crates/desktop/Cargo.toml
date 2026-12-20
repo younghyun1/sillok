@@ -35,3 +35,13 @@ tikv-jemallocator.workspace = true
 
 [build-dependencies]
 iced_lucide = { version = "0.1.0", default-features = false }
+[target.'cfg(target_os = "linux")'.dependencies]
+directories = "6.0.0"
+tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["ApplicationModel", "Foundation", "Win32_System_WinRT"] }
+

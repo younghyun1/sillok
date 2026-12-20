@@ -26,6 +26,7 @@ impl App {
             }
             Message::Shift(held) => self.shift = held,
             Message::Theme(mode) => self.mode = mode,
+            Message::Startup(value) => self.startup = value,
             Message::Resize(size) => self.size = size,
             Message::Frame(now) => {
                 if self.motion.step(now) {
@@ -203,6 +204,7 @@ impl App {
             Setting::Forget => {
                 return self.write(Request::ForgetDevice, Write::simple("Device key removed"));
             }
+            Setting::Startup => return self.startup(true),
             Setting::Login => return self.panel(Panel::Share),
         }
         self.persist_preferences()

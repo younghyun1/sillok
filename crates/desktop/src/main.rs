@@ -8,6 +8,7 @@ static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 mod app;
 mod controls;
 mod icon;
+mod login;
 mod view;
 
 fn main() -> std::process::ExitCode {

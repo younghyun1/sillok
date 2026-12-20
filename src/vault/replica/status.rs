@@ -1,7 +1,7 @@
 //! Operator-visible authentication state is persisted under the vault key.
 
 use crate::{error::SillokError as Error, vault::profile::Vault};
-use rusqlite::{TransactionBehavior, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 impl Vault {
     /// Surface browser denial or timeout even if no session has succeeded for this profile yet.
@@ -114,5 +114,54 @@ impl Vault {
             return Err(sillok_core::Error::Reference.into());
         }
         self.connected(false, None)
+    }
+}
+
+/// A tray and lock-screen safe summary. No archive names, item counts, origin or account.
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
+pub enum Service {
+    #[default]
+    Local,
+    Connecting,
+    Online,
+    Queued,
+    Paused,
+}
+
+impl Service {
+    /// A connected service is not an acknowledgement from every member.
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Local => "Local only",
+            Self::Connecting => "Sync connecting",
+            Self::Online => "Sync connected",
+            Self::Queued => "Changes queued",
+            Self::Paused => "Sync paused",
+        }
+    }
+}
+
+impl Vault {
+    /// A single primary-key lookup on generation changes, independent of archive size.
+    pub fn service(&self) -> Result<Service, Error> {
+        let mut stmt=match self.conn.prepare_cached("SELECT connection_online,connection_error IS NOT NULL,
+        EXISTS(SELECT 1 FROM outbox WHERE outbox_kind='service') FROM connection WHERE connection_id=1") {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let row = match stmt
+            .query_row([], |r| <(bool, bool, bool)>::try_from(r))
+            .optional()
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(match row {
+            None => Service::Local,
+            Some((_, true, _)) => Service::Paused,
+            Some((_, _, true)) => Service::Queued,
+            Some((true, _, _)) => Service::Online,
+            Some((false, _, _)) => Service::Connecting,
+        })
     }
 }

@@ -27,6 +27,7 @@ use uuid::Uuid;
 /// All counters advance independently to suppress late replies and superseded drafts.
 pub struct App {
     pub path: Arc<Path>,
+    pub startup: crate::login::startup::Startup,
     pub mark: Option<Handle>,
     pub size: Size,
     pub mode: Mode,
@@ -92,7 +93,8 @@ impl App {
         let query = Query::today(zone.to_datetime(now).date(), name.into());
         let mark = bootstrap::mark(include_bytes!("../../../../assets/brand/sillok-128.png"))
             .map(|image| Handle::from_rgba(128, 128, image.into_raw()));
-        let app = Self {
+        let mut app = Self {
+            startup: Default::default(),
             path,
             mark,
             size: Size::new(1232., 782.),
@@ -146,10 +148,11 @@ impl App {
             draft_available: false,
             settings_ready: false,
         };
+        let login = app.startup(false);
         let task = app.run(Job::Inspect, Work::Inspect);
         (
             app,
-            Task::batch([task, iced::system::theme().map(Message::Theme)]),
+            Task::batch([task, login, iced::system::theme().map(Message::Theme)]),
         )
     }
 

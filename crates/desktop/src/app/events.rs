@@ -29,6 +29,7 @@ pub enum Message {
         job: Job,
         result: Result<Payload, SillokError>,
     },
+    Startup(crate::login::startup::Startup),
     Theme(iced::theme::Mode),
     Frame(Instant),
     Clock(u64),
@@ -76,6 +77,7 @@ pub enum Setting {
     Test,
     Mute,
     Forget,
+    Startup,
     Login,
 }
 

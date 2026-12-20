@@ -32,7 +32,11 @@ pub enum Event {
 pub enum Platform {
     Send(Alert),
     Cancel(Cancellation),
-    State { wake: Option<i64>, muted: bool },
+    State {
+        wake: Option<i64>,
+        muted: bool,
+        service: sillok::vault::replica::status::Service,
+    },
     Test,
     Close,
 }

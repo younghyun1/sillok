@@ -113,7 +113,7 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
         }
         form = form.push(preview);
     }
-    form = form.push(alarms(editor)).push(action(
+    form = form.push(alarms(app, editor)).push(action(
         icon::sliders_horizontal(),
         if s.advanced {
             "Fewer options"
@@ -130,12 +130,13 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
 }
 
 /// Native notification settings are distinct from the current device mute switch.
-fn alarms(editor: &Editor) -> View<'_> {
+fn alarms<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
     let s = &editor.schedule;
     let mut settings =
         column![switch("Reminders on all devices", s.enabled, Ui::Reminder)].spacing(6);
     if s.enabled {
         settings = settings
+            .push(super::preferences::startup(app))
             .push(switch("Stronger alert", s.strong, Ui::Strong))
             .push(switch("Always hide details", s.sensitive, Ui::Sensitive))
             .push(switch("Quiet hours", s.quiet, Ui::Quiet));

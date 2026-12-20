@@ -65,6 +65,7 @@ impl App {
         let (mut fresh, task) = Self::new(std::sync::Arc::clone(&self.path));
         fresh.size = self.size;
         fresh.mode = self.mode;
+        fresh.startup = self.startup;
         fresh.epoch = self.epoch + 1;
         fresh.gate.stage = super::gate::Stage::Unlock;
         fresh.gate.source = fresh.gate.stage;

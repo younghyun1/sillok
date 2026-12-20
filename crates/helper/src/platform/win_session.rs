@@ -1,6 +1,8 @@
 //! A windowless Win32 session loop for power, clock and lock changes and the tray menu.
 
 use crate::event::{Event, Inbox};
+use sillok::vault::replica::status::Service;
+use std::path::PathBuf;
 use std::sync::{
     OnceLock,
     atomic::{AtomicBool, AtomicI64, Ordering},
@@ -24,12 +26,17 @@ use windows::{
 };
 
 static OWNER: OnceLock<Inbox> = OnceLock::new();
+static STORE: OnceLock<PathBuf> = OnceLock::new();
+static CONNECTION: std::sync::RwLock<Service> = std::sync::RwLock::new(Service::Local);
 static MUTED: AtomicBool = AtomicBool::new(false);
 static NEXT: AtomicI64 = AtomicI64::new(0);
 const TRAY: u32 = WM_APP + 71;
 
 /// Publish only scheduling metadata to the window thread.
-pub fn status(wake: Option<i64>, muted: bool) {
+pub fn status(wake: Option<i64>, muted: bool, service: Service) {
+    if let Ok(mut value) = CONNECTION.write() {
+        *value = service;
+    }
     MUTED.store(muted, Ordering::Relaxed);
     let at = match wake {
         Some(at) => at,
@@ -39,8 +46,8 @@ pub fn status(wake: Option<i64>, muted: bool) {
 }
 
 /// Register exactly one message pump per helper process.
-pub fn start(inbox: Inbox) {
-    if OWNER.set(inbox).is_err() {
+pub fn start(inbox: Inbox, path: PathBuf) {
+    if OWNER.set(inbox).is_err() || STORE.set(path).is_err() {
         return;
     }
     let run = || {
@@ -197,6 +204,7 @@ fn menu(window: HWND) -> windows::core::Result<()> {
                 {
                     1 => send(Event::Mute),
                     2 => send(Event::Quit),
+                    3 => open(),
                     _ => {}
                 }
             }
@@ -217,6 +225,18 @@ fn populate(popup: HMENU, label: &HSTRING, muted: bool) -> windows::core::Result
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        let service = match CONNECTION.read() {
+            Ok(state) => state.title(),
+            Err(_) => "Sync unavailable",
+        };
+        match AppendMenuW(popup, MF_STRING | MF_DISABLED, 0, &HSTRING::from(service)) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match AppendMenuW(popup, MF_STRING, 3, w!("Open Today")) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         match AppendMenuW(
             popup,
             MF_STRING,
@@ -230,6 +250,30 @@ fn populate(popup: HMENU, label: &HSTRING, muted: bool) -> windows::core::Result
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        AppendMenuW(popup, MF_STRING, 2, w!("Lock vault and stop reminders"))
+        AppendMenuW(
+            popup,
+            MF_STRING,
+            2,
+            w!("Lock vault and quit helper (stops reminders)"),
+        )
+    }
+}
+
+/// The argument list goes directly to a known sibling executable.
+fn open() {
+    let Some(path) = STORE.get() else {
+        return;
+    };
+    let exe = match std::env::current_exe() {
+        Ok(value) => value,
+        Err(_) => return send(Event::Fault("Cannot locate desktop application.")),
+    };
+    if std::process::Command::new(exe.with_file_name("sillok-desktop.exe"))
+        .arg("--store")
+        .arg(path)
+        .spawn()
+        .is_err()
+    {
+        send(Event::Fault("Cannot open Today."));
     }
 }

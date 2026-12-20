@@ -8,6 +8,7 @@ struct Registration: Decodable, Sendable {
     var strong: Bool?
     var wake: Int64?
     var muted: Bool?
+    var service: String?
 }
 
 @main
@@ -16,6 +17,7 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
     private let center = UNUserNotificationCenter.current()
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var live = Set<String>()
+    private var service = "Local only"
     private var muted = false
     private var wake: Int64?
 
@@ -71,10 +73,11 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
             text = muted ? "Reminders muted" : "No pending reminders"
         }
         menu.addItem(withTitle: text, action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: service, action: nil, keyEquivalent: "")
         for (label, action) in [
             ("Open Today", #selector(open)),
             (muted ? "Resume reminders" : "Mute here", #selector(mute)),
-            ("Lock vault and stop reminders", #selector(lock))
+            ("Lock vault and quit helper (stops reminders)", #selector(lock))
         ] {
             menu.addItem(withTitle: label, action: action, keyEquivalent: "").target = self
         }
@@ -93,6 +96,7 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
         switch request.op {
         case "state":
             muted = request.muted ?? false
+            service = request.service ?? "Sync unavailable"
             wake = request.wake
             rebuildMenu()
         case "cancel":

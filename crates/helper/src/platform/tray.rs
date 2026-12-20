@@ -8,6 +8,7 @@ pub struct Menu {
     pub inbox: Inbox,
     pub path: PathBuf,
     pub muted: bool,
+    pub service: sillok::vault::replica::status::Service,
     pub wake: Option<i64>,
 }
 
@@ -86,6 +87,12 @@ impl Tray for Menu {
             }
             .into(),
             StandardItem {
+                label: self.service.title().into(),
+                enabled: false,
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
                 label: "Open Today".into(),
                 activate: Box::new(|menu: &mut Menu| menu.open()),
                 ..Default::default()
@@ -103,7 +110,7 @@ impl Tray for Menu {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Lock vault and stop reminders".into(),
+                label: "Lock vault and quit helper (stops reminders)".into(),
                 activate: Box::new(|menu: &mut Menu| menu.signal(Event::Quit)),
                 ..Default::default()
             }
@@ -119,6 +126,7 @@ pub async fn register(inbox: Inbox, path: PathBuf) -> Option<ksni::Handle<Menu>>
         path,
         wake: None,
         muted: false,
+        service: Default::default(),
     };
     match menu.spawn().await {
         Ok(handle) => Some(handle),

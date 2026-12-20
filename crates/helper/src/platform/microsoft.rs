@@ -18,7 +18,7 @@ pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: Pat
     use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
     // SAFETY: runtime is current-thread, with one matching uninitialization below.
     let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok();
-    super::win_session::start(inbox.clone());
+    super::win_session::start(inbox.clone(), path.clone());
     while let Some(command) = commands.recv().await {
         match command {
             Platform::Send(alert) => {
@@ -55,7 +55,11 @@ pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: Pat
                     .await;
                 }
             }
-            Platform::State { wake, muted } => super::win_session::status(wake, muted),
+            Platform::State {
+                wake,
+                muted,
+                service,
+            } => super::win_session::status(wake, muted, service),
             Platform::Close => break,
         }
     }
