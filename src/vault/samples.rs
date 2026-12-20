@@ -68,7 +68,11 @@ impl Visit<'_> {
             Cadence::Goal { period, target, .. } => Some((period, target)),
             _ => None,
         };
-        let zone = match plan.rule.validate() {
+        let mut slots = match plan.rule.expand(Window {
+            from,
+            until,
+            anchor: revision.anchor,
+        }) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -76,7 +80,7 @@ impl Visit<'_> {
         let mut seen = BTreeSet::new();
         if let Some((period, _)) = goal {
             if let Some((at, amount)) = revision.progress {
-                totals.insert(zone.to_datetime(at).date(), amount);
+                totals.insert(slots.zone().to_datetime(at).date(), amount);
             }
             for (op, amount) in revision.winners.values() {
                 let date = match calendar::period_start(op.slot.wall.date(), period) {
@@ -102,14 +106,6 @@ impl Visit<'_> {
                 goal_open: false,
             });
         }
-        let mut slots = match plan.rule.expand(Window {
-            from,
-            until,
-            anchor: revision.anchor,
-        }) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
         for _ in 0..512 {
             if self.budget == 0 {
                 return Ok(false);
@@ -147,7 +143,7 @@ impl Visit<'_> {
                         None => 0,
                     };
                     if seen.insert(start) {
-                        let (_, end) = match calendar::period_bounds(start, period, &zone) {
+                        let (_, end) = match calendar::period_bounds(start, period, slots.zone()) {
                             Ok(value) => value,
                             Err(error) => return Err(error.into()),
                         };

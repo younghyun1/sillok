@@ -69,13 +69,14 @@ fn matches_calendar(start: Date, date: Date, every: i64, pattern: Pattern) -> bo
                 && date.day() == date.days_in_month())
     };
     match pattern {
-        Pattern::Daily => days(start, date) % every == 0,
+        Pattern::Daily => every == 1 || days(start, date) % every == 0,
         Pattern::Weekly {
             days: mask,
             week_start,
         } => {
-            let weeks = (days(start, date) + weekday_index(start, week_start)) / 7;
-            weeks % every == 0 && mask & (1 << weekday(date)) != 0
+            mask & (1 << weekday(date)) != 0
+                && (every == 1
+                    || ((days(start, date) + weekday_index(start, week_start)) / 7) % every == 0)
         }
         Pattern::Monthly { day, missing } => months % every == 0 && selected(day, missing),
         Pattern::LastWeekday => {
@@ -159,7 +160,7 @@ pub(super) fn advance(rule: &Rule, date: Date) -> Result<Option<Date>> {
                 }
                 return Ok(None);
             }
-            Pattern::Daily => {
+            Pattern::Daily if every != 1 => {
                 let step = i64::from(every) - days(start, date).rem_euclid(i64::from(every));
                 if step > days(date, Date::MAX) {
                     return Ok(None);
@@ -170,7 +171,7 @@ pub(super) fn advance(rule: &Rule, date: Date) -> Result<Option<Date>> {
                 };
                 return Ok(Some(next));
             }
-            Pattern::Weekly { .. } => {}
+            Pattern::Daily | Pattern::Weekly { .. } => {}
         }
     }
     let tomorrow = match date.tomorrow() {

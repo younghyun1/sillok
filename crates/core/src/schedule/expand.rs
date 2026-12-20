@@ -22,7 +22,7 @@ pub struct Window {
 /// A cursor borrows the exact validated rule. No caller-provided unchecked offsets.
 pub struct Expansion<'r> {
     rule: &'r Rule,
-    zone: TimeZone,
+    clock: clock::Resolver,
     window: Window,
     day: Date,
     last: Date,
@@ -54,57 +54,13 @@ impl Rule {
             },
             None => window,
         };
-        let local_from = zone.to_datetime(window.from).date();
-        let mut day = match local_from.yesterday() {
+        let (day, last, ordinal) = match self.bounds(window, origin, &zone) {
             Ok(value) => value,
-            Err(_) => local_from,
-        };
-        let mut last = zone.to_datetime(window.until).date();
-        let mut earliest = window.from;
-        // A move into the visible interval can originate outside it.
-        for change in &self.exceptions {
-            if let Some(target) = change.moved_to {
-                let (when, _) = match clock::resolve(&zone, target) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                if when < window.from || when >= window.until {
-                    continue;
-                }
-                match change.original {
-                    Nominal::Wall(dt) => {
-                        let first = match dt.date().yesterday() {
-                            Ok(value) => value,
-                            Err(_) => dt.date(),
-                        };
-                        day = day.min(first);
-                        last = last.max(dt.date());
-                    }
-                    Nominal::Ordinal(_) => {
-                        earliest = origin;
-                        last = Date::MAX;
-                    }
-                    Nominal::After(_) => {}
-                }
-            }
-        }
-        if let Some(end) = self.through {
-            last = last.min(end);
-        }
-        if self.count.is_some() {
-            day = self.start.date();
-            earliest = origin;
-        }
-        day = day.max(self.start.date());
-        let ordinal = match self.cadence {
-            Cadence::Interval { minutes, .. } => {
-                origin.duration_until(earliest).as_mins().max(0) as u64 / u64::from(minutes)
-            }
-            _ => 0,
+            Err(error) => return Err(error),
         };
         Ok(Expansion {
             rule: self,
-            zone,
+            clock: clock::Resolver::new(zone),
             window,
             day,
             last,
@@ -118,6 +74,11 @@ impl Rule {
 }
 
 impl Expansion<'_> {
+    /// Borrow the validated zone for period and progress calculations.
+    pub fn zone(&self) -> &TimeZone {
+        self.clock.zone()
+    }
+
     /// A page can be empty if bounded search has not yet reached the next opportunity.
     pub fn finished(&self) -> bool {
         self.finished
@@ -160,12 +121,12 @@ impl Expansion<'_> {
                 match change.moved_to {
                     None => slot.skipped = true,
                     Some(target) => {
-                        let (when, adjusted) = match clock::resolve(&self.zone, target) {
+                        let (when, adjusted, offset) = match self.clock.resolve(target) {
                             Ok(value) => value,
                             Err(error) => return Err(error),
                         };
                         slot.when = when;
-                        slot.offset_seconds = self.zone.to_offset(when).seconds();
+                        slot.offset_seconds = offset.seconds();
                         slot.adjusted = adjusted;
                         slot.moved = true;
                     }
@@ -181,7 +142,7 @@ impl Expansion<'_> {
 
     /// Evaluate just one candidate. Even filtered intervals consume a work unit.
     fn next_candidate(&mut self) -> Result<Option<Slot>> {
-        let (nominal, wall, when, adjusted) = match self.rule.cadence {
+        let (nominal, wall, when, adjusted, offset) = match self.rule.cadence {
             Cadence::Interval { minutes, within } => {
                 let ordinal = self.ordinal;
                 let offset = match i64::try_from(ordinal)
@@ -203,7 +164,8 @@ impl Expansion<'_> {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),
                 };
-                let wall = self.zone.to_datetime(when);
+                let offset = self.clock.zone().to_offset(when);
+                let wall = offset.to_datetime(when);
                 if when >= self.window.until && !self.rule.has_later_move(ordinal)
                     || wall.date() > self.last
                 {
@@ -213,7 +175,7 @@ impl Expansion<'_> {
                 if within.is_some_and(|hours| !hours.contains(wall.time())) {
                     return Ok(None);
                 }
-                (Nominal::Ordinal(ordinal), wall, when, false)
+                (Nominal::Ordinal(ordinal), wall, when, false, offset)
             }
             Cadence::After { minutes } => {
                 self.finished = true;
@@ -237,11 +199,13 @@ impl Expansion<'_> {
                         (Some(previous.action), next)
                     }
                 };
+                let offset = self.clock.zone().to_offset(when);
                 (
                     Nominal::After(key),
-                    self.zone.to_datetime(when),
+                    offset.to_datetime(when),
                     when,
                     false,
+                    offset,
                 )
             }
             _ => {
@@ -249,7 +213,7 @@ impl Expansion<'_> {
                     self.finished = true;
                     return Ok(None);
                 }
-                let candidate = if calendar::includes(self.rule, self.day) {
+                let candidate = if self.index != 0 || calendar::includes(self.rule, self.day) {
                     match calendar::candidate(self.rule, self.day, self.index) {
                         Ok(value) => value,
                         Err(error) => return Err(error),
@@ -273,11 +237,11 @@ impl Expansion<'_> {
                 if wall < self.rule.start {
                     return Ok(None);
                 }
-                let (when, adjusted) = match clock::resolve(&self.zone, wall) {
+                let (when, adjusted, offset) = match self.clock.resolve(wall) {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
-                (Nominal::Wall(wall), wall, when, adjusted)
+                (Nominal::Wall(wall), wall, when, adjusted, offset)
             }
         };
         let paused = self
@@ -291,7 +255,7 @@ impl Expansion<'_> {
             when,
             adjusted,
             paused,
-            offset_seconds: self.zone.to_offset(when).seconds(),
+            offset_seconds: offset.seconds(),
             skipped: false,
             moved: false,
         }))
