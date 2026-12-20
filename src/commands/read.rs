@@ -8,7 +8,7 @@ use crate::cli::args::read::{DayArgs, QueryArgs, TreeArgs};
 use crate::cli::args::record::ObjectiveListArgs;
 use crate::cli::human::records as human;
 use crate::cli::output::outcome::{Mode, Outcome};
-use crate::cli::output::{rows, views};
+use crate::cli::output::{forest, rows, views};
 use crate::commands::ctx::Ctx;
 use crate::domain::record::RecordKind;
 use crate::domain::text;
@@ -85,17 +85,20 @@ pub fn day(ctx: &mut Ctx, args: DayArgs) -> Result<Outcome, SillokError> {
         Ok(None) => (Vec::new(), HashMap::new()),
         Err(error) => return Err(error),
     };
-    let forest = build_forest(records, activity);
-    rows::result(
-        "day",
+    let nodes = match build_forest(&records, activity) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    forest::result(
         ctx.mode,
         std::mem::take(&mut ctx.warnings),
-        &rows::Day {
+        &nodes,
+        ctx.full,
+        Some(forest::Day {
             date,
             tz: ctx.zone.name(),
-            records: rows::Forest(&forest, ctx.full),
-        },
-        || human::forest(&format!("{date} ({})", ctx.zone.name()), &forest, &ctx.zone),
+        }),
+        || human::forest(&format!("{date} ({})", ctx.zone.name()), &nodes, &ctx.zone),
     )
 }
 
@@ -126,15 +129,17 @@ pub fn tree(ctx: &mut Ctx, args: TreeArgs) -> Result<Outcome, SillokError> {
         Err(error) => return Err(error),
     };
     drop(store);
-    let forest = build_forest(records, HashMap::new());
-    rows::result(
-        "tree",
+    let nodes = match build_forest(&records, HashMap::new()) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    forest::result(
         ctx.mode,
         std::mem::take(&mut ctx.warnings),
-        &rows::Rows {
-            records: rows::Forest(&forest, ctx.full),
-        },
-        || human::forest(&format!("Tree {record_id}"), &forest, &ctx.zone),
+        &nodes,
+        ctx.full,
+        None,
+        || human::forest(&format!("Tree {record_id}"), &nodes, &ctx.zone),
     )
 }
 

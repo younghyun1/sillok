@@ -37,14 +37,14 @@ fn push_line(out: &mut String, record: &Record, zone: &Zone) {
 }
 
 /// Indented forest; activity follows each touched record.
-pub fn forest(title: &str, nodes: &[TreeNode], zone: &Zone) -> String {
+pub fn forest(title: &str, nodes: &[TreeNode<'_>], zone: &Zone) -> String {
     let mut out = format!("{title}\n");
     if nodes.is_empty() {
         out.push_str("No records.");
         return out;
     }
     for node in nodes {
-        push_node(&mut out, node, 0, zone);
+        push_node(&mut out, node, zone);
     }
     trim(out)
 }
@@ -98,12 +98,18 @@ pub fn show(record: &Record, events: &[Event], zone: &Zone) -> String {
     trim(out)
 }
 
-fn push_node(out: &mut String, node: &TreeNode, depth: usize, zone: &Zone) {
-    for _ in 0..depth {
+/// Bound indentation for deep imports. Include the exact level even past the terminal width.
+fn push_node(out: &mut String, node: &TreeNode<'_>, zone: &Zone) {
+    for _ in 0..node.depth.min(32) {
         out.push_str("  ");
     }
+    if node.depth > 32 {
+        out.push_str("[depth ");
+        out.push_str(&node.depth.to_string());
+        out.push_str("] ");
+    }
     out.push_str("- ");
-    push_line(out, &node.record, zone);
+    push_line(out, node.record, zone);
     if let Some((first, rest)) = node.activity.split_first() {
         out.push_str("  <");
         out.push_str(first);
@@ -114,9 +120,6 @@ fn push_node(out: &mut String, node: &TreeNode, depth: usize, zone: &Zone) {
         out.push('>');
     }
     out.push('\n');
-    for child in &node.children {
-        push_node(out, child, depth + 1, zone);
-    }
 }
 
 fn trim(mut value: String) -> String {

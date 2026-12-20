@@ -1,70 +1,68 @@
-//! Builds display forests from a set of records.
+//! Ordered, borrowed display rows. Parent depth never becomes Rust call depth.
+use crate::{
+    domain::{id::RecordId, record::Record},
+    error::SillokError,
+};
+use std::{cmp::Reverse, collections::HashMap};
 
-use std::collections::{HashMap, HashSet};
-
-use crate::domain::id::RecordId;
-use crate::domain::record::Record;
-
-/// One record with the children shown beneath it.
-#[derive(Debug, Clone)]
-pub struct TreeNode {
-    pub record: Record,
-    /// What happened to the record in the viewed window; empty when the
-    /// record is only present to give its descendants a place in the tree.
+/// A preorder row. A parent always precedes its contiguous block of descendants.
+#[derive(Debug)]
+pub struct TreeNode<'a> {
+    pub record: &'a Record,
+    /// A context-only ancestor has no activity in the selected window.
     pub activity: Vec<&'static str>,
-    pub children: Vec<TreeNode>,
+    pub depth: usize,
 }
 
-/// Arranges records into a forest. A record is a root when it has no parent
-/// or its parent is not in the set. Siblings are ordered by creation time.
-pub fn build_forest(
-    records: Vec<Record>,
+/// Missing parents start a visible branch. Reject duplicate records or parent cycles rather than
+/// silently omitting unreachable work. All indices borrow the projection until formatting finishes.
+pub fn build_forest<'a>(
+    records: &'a [Record],
     mut activity: HashMap<RecordId, Vec<&'static str>>,
-) -> Vec<TreeNode> {
-    let present: HashSet<RecordId> = records.iter().map(|record| record.id).collect();
-    let mut children: HashMap<RecordId, Vec<Record>> = HashMap::new();
-    let mut roots = Vec::new();
+) -> Result<Vec<TreeNode<'a>>, SillokError> {
+    let mut children = HashMap::with_capacity(records.len());
     for record in records {
-        match record.parent {
-            Some(parent) if present.contains(&parent) && parent != record.id => {
-                children.entry(parent).or_default().push(record);
-            }
-            _ => roots.push(record),
+        if children.insert(record.id, Vec::new()).is_some() {
+            return Err(SillokError::datashape(
+                "invalid_datashape",
+                "duplicate record in Work projection",
+            ));
         }
     }
-    roots.sort_by_key(|record| (record.created_at, record.id));
-    let mut visiting = HashSet::new();
-    roots
-        .into_iter()
-        .map(|record| attach(record, &mut children, &mut activity, &mut visiting))
-        .collect()
-}
-
-fn attach(
-    record: Record,
-    children: &mut HashMap<RecordId, Vec<Record>>,
-    activity: &mut HashMap<RecordId, Vec<&'static str>>,
-    visiting: &mut HashSet<RecordId>,
-) -> TreeNode {
-    visiting.insert(record.id);
-    let mut kids = match children.remove(&record.id) {
-        Some(value) => value,
-        None => Vec::new(),
-    };
-    kids.sort_by_key(|child| (child.created_at, child.id));
-    let mut nodes = Vec::with_capacity(kids.len());
-    for child in kids {
-        if !visiting.contains(&child.id) {
-            nodes.push(attach(child, children, activity, visiting));
+    let mut pending = Vec::new();
+    for record in records {
+        match record.parent.and_then(|parent| children.get_mut(&parent)) {
+            Some(siblings) => siblings.push(record),
+            None => pending.push((record, 0usize)),
         }
     }
-    let labels = match activity.remove(&record.id) {
-        Some(value) => value,
-        None => Vec::new(),
-    };
-    TreeNode {
-        record,
-        activity: labels,
-        children: nodes,
+    // Pop from the end, oldest sibling first, with a deterministic tie break for equal times.
+    pending.sort_unstable_by_key(|(record, _)| Reverse((record.created_at, record.id)));
+    let mut rows = Vec::with_capacity(records.len());
+    while let Some((record, depth)) = pending.pop() {
+        let labels = match activity.remove(&record.id) {
+            Some(labels) => labels,
+            None => Vec::new(),
+        };
+        rows.push(TreeNode {
+            record,
+            activity: labels,
+            depth,
+        });
+        let Some(mut next) = children.remove(&record.id) else {
+            return Err(SillokError::datashape(
+                "invalid_datashape",
+                "repeated Work branch",
+            ));
+        };
+        next.sort_unstable_by_key(|child| Reverse((child.created_at, child.id)));
+        pending.extend(next.into_iter().map(|child| (child, depth + 1)));
     }
+    if !children.is_empty() {
+        return Err(SillokError::datashape(
+            "invalid_datashape",
+            "parent cycle in Work projection",
+        ));
+    }
+    Ok(rows)
 }

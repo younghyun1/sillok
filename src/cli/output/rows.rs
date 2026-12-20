@@ -4,10 +4,9 @@ use super::{
     render,
 };
 use crate::{
-    domain::{event::context::WorkContext, record::Record, tree::TreeNode},
+    domain::{event::context::WorkContext, record::Record},
     error::SillokError,
 };
-use jiff::civil::Date;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
@@ -25,31 +24,18 @@ pub(crate) struct Rows<T> {
     pub records: T,
 }
 
-/// The requested local date remains independent of the client's clock.
-#[derive(Serialize)]
-pub(crate) struct Day<'a> {
-    pub date: Date,
-    pub tz: &'a str,
-    pub records: Forest<'a>,
-}
-
 /// A flat query result and the caller's context preference.
 pub(crate) struct List<'a>(pub &'a [Record], pub bool);
 
-/// Ordered children and the caller's context preference.
-pub(crate) struct Forest<'a>(pub &'a [TreeNode], pub bool);
-
 /// Reuse the record schema. Never leak work context on a compact read without --full.
 #[derive(Serialize)]
-struct Row<'a> {
+pub(super) struct Row<'a> {
     #[serde(flatten)]
-    record: &'a Record,
+    pub(super) record: &'a Record,
     #[serde(skip_serializing_if = "Option::is_none")]
-    context: Option<&'a WorkContext>,
+    pub(super) context: Option<&'a WorkContext>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    activity: &'a [&'static str],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    children: Option<Forest<'a>>,
+    pub(super) activity: &'a [&'static str],
 }
 
 impl Serialize for List<'_> {
@@ -58,18 +44,6 @@ impl Serialize for List<'_> {
             record,
             context: self.1.then_some(&record.context),
             activity: &[],
-            children: None,
-        }))
-    }
-}
-
-impl Serialize for Forest<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.iter().map(|node| Row {
-            record: &node.record,
-            context: self.1.then_some(&node.record.context),
-            activity: &node.activity,
-            children: (!node.children.is_empty()).then_some(Forest(&node.children, self.1)),
         }))
     }
 }

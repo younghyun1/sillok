@@ -12,11 +12,27 @@ use crate::cli::output::outcome::{Mode, Outcome, Shape};
 use crate::domain::time::Timestamp;
 use crate::error::SillokError;
 
+/// Both the iterative tree writer and ordinary envelopes share the same metadata and ordering.
 #[derive(Serialize)]
-struct Envelope<'a, T> {
+pub(super) struct Header<'a> {
     ok: bool,
     command: &'a str,
     generated_at: Timestamp,
+}
+impl<'a> Header<'a> {
+    pub(super) fn new(command: &'a str) -> Self {
+        Self {
+            ok: true,
+            command,
+            generated_at: Timestamp::now(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Envelope<'a, T> {
+    #[serde(flatten)]
+    header: Header<'a>,
     data: &'a T,
     warnings: &'a [String],
 }
@@ -28,9 +44,7 @@ pub(super) fn envelope(
     warnings: &[String],
 ) -> Result<String, SillokError> {
     let envelope = Envelope {
-        ok: true,
-        command,
-        generated_at: Timestamp::now(),
+        header: Header::new(command),
         data,
         warnings,
     };
