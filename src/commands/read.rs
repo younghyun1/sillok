@@ -117,18 +117,23 @@ pub fn tree(ctx: &mut Ctx, args: TreeArgs) -> Result<Outcome, SillokError> {
         Ok(None) => return Err(SillokError::RecordNotFound(raw)),
         Err(error) => return Err(error),
     };
-    let mut root = match store.record(record_id) {
-        Ok(Some(value)) => value,
-        Ok(None) => return Err(SillokError::RecordNotFound(raw)),
-        Err(error) => return Err(error),
-    };
-    // Keep the selected root even if its parent is outside the projection.
-    root.parent = None;
-    let records = match store.subtree(root) {
+    let mut records = match store.subtree(record_id) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     drop(store);
+    let Some(root) = records.iter_mut().find(|row| row.id == record_id) else {
+        return Err(SillokError::RecordNotFound(raw));
+    };
+    // The selected root omits an external parent. A parent inside this branch is a cycle.
+    if let Some(parent) = root.parent.take()
+        && records.iter().any(|row| row.id == parent)
+    {
+        return Err(SillokError::datashape(
+            "invalid_datashape",
+            "parent cycle in Work subtree",
+        ));
+    }
     let nodes = match build_forest(&records, HashMap::new()) {
         Ok(value) => value,
         Err(error) => return Err(error),

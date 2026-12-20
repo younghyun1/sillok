@@ -111,17 +111,29 @@ impl EventKind {
 
     /// What happened, in the words day views use.
     pub fn activity(&self) -> &'static str {
-        match self {
-            Self::ObjectiveAdded { .. } | Self::TaskRecorded { .. } => "recorded",
-            Self::RecordAmended {
-                status: Some(RecordStatus::Completed),
-                ..
-            } => "completed",
-            Self::RecordAmended { .. } => "amended",
-            Self::RecordMoved { .. } => "moved",
-            Self::RecordRetracted { .. } => "retracted",
-            Self::RecordRestored { .. } => "restored",
-            Self::Unknown => "unknown",
+        Self::stored_activity(
+            self.label(),
+            matches!(
+                self,
+                Self::RecordAmended {
+                    status: Some(RecordStatus::Completed),
+                    ..
+                }
+            ),
+        )
+    }
+
+    /// The day query already has the kind from the indexed projection. Only an amendment
+    /// needs its status decoded. Creation with a completed status is still a recording.
+    pub(crate) fn stored_activity(label: &str, completed: bool) -> &'static str {
+        match label {
+            "objective_added" | "task_recorded" => "recorded",
+            "record_amended" if completed => "completed",
+            "record_amended" => "amended",
+            "record_moved" => "moved",
+            "record_retracted" => "retracted",
+            "record_restored" => "restored",
+            _ => "unknown",
         }
     }
 }

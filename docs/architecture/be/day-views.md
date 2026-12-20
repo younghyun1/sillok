@@ -1,20 +1,26 @@
 # Day views and trees
 
-Sillok stores no days. A day is a half-open instant window between two local midnights in the zone chosen at query time: `--tz`, then `SILLOK_TZ`, then the system IANA zone (UTC with a warning when the system zone is unknown). Zones that skip midnight for daylight saving start the day at the first valid hour.
+Sillok stores instants and dated schedule rules. The Work CLI uses `--tz`, `SILLOK_TZ`, then the system IANA zone. An unknown system zone selects UTC and adds a warning. A compact read has a `warnings` field only when needed. In `--json` mode warnings travel in the outer envelope. Human warnings go to stderr.
 
-## `day`
+## Work day
 
-1. Compute `[start, end)` for the date.
-2. Read events with `event_at` in the window (`event_occurred_idx`) and collect an activity list per record: `recorded`, `amended`, `completed` (an amend to `completed`), `moved`, `retracted`, `restored`, each once, in time order.
-3. Load those records, drop retracted ones, and add ancestors one level per query (bounded depth). A retracted ancestor stops the walk; its descendants appear as roots.
-4. Build the forest: roots are records without a parent in the set; siblings are ordered by `(created_at, id)`.
+1. [Jiff](../../../src/domain/zone.rs) resolves a half-open window from the selected local date to the next. The Work compatibility path chooses the earliest occurrence of the first valid clock hour, including midnight when it exists. A missing civil date fails explicitly. A timestamp in a fold requires an offset.
+2. [The activity query](../../../src/storage/sqlite/events.rs) uses `event_occurred_at_ms` and then insertion sequence for ties. It reads record ID and kind directly, extracting `kind.status` only on amendments. The first occurrence of each label wins. A completed creation counts as `recorded`. A later transition to completed counts as `completed`. Other labels are `amended`, `moved`, `retracted` and `restored`.
+3. [The record query](../../../src/storage/sqlite/reads.rs) reads the same window and follows visible parents by ID in a recursive common table expression. `UNION` deduplicates shared paths. Retraction stops an ascent. Context rows have no activity field. All labels, records and batches of up to 500 tag lookups share a read snapshot.
+4. [The display projection](../../../src/domain/tree.rs) borrows the records and orders roots and siblings by creation time then ID. A missing parent makes a displayed root. Cycles and duplicate rows produce `invalid_datashape`. [The iterative JSON writer](../../../src/cli/output/forest.rs) retains nested `children` arrays without a recursive object graph. The terminal shows the numeric depth beyond 32 indentation levels. `--full` includes the recorded working context.
 
-Records present only as ancestors carry no `activity`, which is how a reader tells context from work done that day. A long-running objective therefore appears on every day something under it happened.
+`day` shows the current visible state of records with activity in the selected interval. A later edit can therefore affect the title seen on an earlier day. `export --events` preserves the historical bytes.
 
-## `tree`
+## Work tree
 
-`tree <id>` loads the root and its visible descendants breadth-first, one query per level (`record_parent_idx`), and renders the same node shape without activity.
+`tree <id>` selects the specified root and follows visible descendants through `record_parent_idx` in a single recursive query. The selected root can be retracted, and a hidden descendant stops its branch. The output omits the selected root's external parent and the entire activity field. A missing ID returns `record_not_found`. The local helper still limits individual responses to 8 MiB. Use narrower queries or an event export for a large history.
 
 ## `status`
 
-`status` resolves the current repository with two parallel Git queries: its root (else the working directory), the main checkout when the root is a linked worktree, and the sanitized `origin` URL. A context belongs to the repository when it was recorded under either root, in the same directory outside Git, or in any checkout with the same remote. Remotes are compared by `remote_key` (`host/path`, without scheme, login, port, or `.git`), so `status` first collects every stored spelling of the current remote with a loose scan of the remote index and matches all of them, so work from other worktrees, other clones, and other machines is included. `status` lists the most recently touched records with events in those contexts, and the open objectives that were created there or are parents of that recent work. `--all` drops the filter.
+The caller resolves its repository root (else the working directory), the main checkout when the root is a linked worktree, and the sanitized `origin` URL. A context belongs to the repository when it was recorded under either root, in the same directory outside Git, or in any checkout with the same remote. Remotes are compared by `remote_key` (`host/path`, omitting the scheme, login, port and `.git`), so `status` first collects every stored spelling of the current remote with a loose scan of the remote index and matches all of them, so work from other worktrees, other clones, and other machines is included. `status` lists the most recently touched records with events in those contexts, and the open objectives that were created there or are parents of that recent work. `--all` drops the filter.
+
+## Today, timeline and reports
+
+The CLI reads the Work archive. [The application page](../../../src/vault/page.rs) combines permitted Work, personal and shared rows under one local generation. It applies archive, category, search and saved filters before taking a page, then reads one extra row to detect continuation. [The activity rail](../../../src/vault/agenda.rs) queries the selected civil day independently of that page, so a completed entry can still appear after leaving the open list. A local save, a relay receipt and another device's acknowledgment have different meanings.
+
+[Reports](../../../src/vault/report.rs) use civil boundaries in the selected zone. Schedule revisions preserve earlier history. The planned and actual day can differ. Continuations bind the local generation, and partial results stay marked until complete. [Work counts](../../../src/vault/statistics.rs) reuse one authorized unfiltered calendar window. A newly recorded backfill advances the event sequence and invalidates the window even when the event happened long ago. Text, category and item-specific filters use their own queries.

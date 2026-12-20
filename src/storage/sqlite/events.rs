@@ -6,6 +6,7 @@ use rusqlite::{Connection, params};
 
 use crate::domain::event::context::WorkContext;
 use crate::domain::event::envelope::Event;
+use crate::domain::event::kind::EventKind;
 use crate::domain::id::{EventId, RecordId};
 use crate::domain::time::Timestamp;
 use crate::error::SillokError;
@@ -157,24 +158,53 @@ pub fn activity(
     start: Timestamp,
     end: Timestamp,
 ) -> Result<HashMap<RecordId, Vec<&'static str>>, SillokError> {
-    let events = match load(
-        conn,
-        "SELECT event_json FROM event
+    // Stream a narrow ordered projection. CASE avoids decoding large payloads for non-amendments.
+    let mut statement=match conn.prepare_cached(
+        "SELECT event_record_id, event_kind, CASE WHEN event_kind='record_amended'
+                THEN json_extract(event_json,'$.kind.status') IS 'completed' ELSE 0 END
+         FROM event
          WHERE event_occurred_at_ms >= ?1 AND event_occurred_at_ms < ?2 AND event_record_id IS NOT NULL
-         ORDER BY event_occurred_at_ms, event_seq",
-        &[&start.as_millis(), &end.as_millis()],
+         ORDER BY event_occurred_at_ms, event_seq"
     ) {
         Ok(value) => value,
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.into()),
+    };
+    let mut rows = match statement.query([start.as_millis(), end.as_millis()]) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
     };
     let mut labels: HashMap<RecordId, Vec<&'static str>> = HashMap::new();
-    for event in events {
-        if let Some(id) = event.body.kind.record_id() {
-            let entry = labels.entry(id).or_default();
-            let label = event.body.kind.activity();
-            if !entry.contains(&label) {
-                entry.push(label);
+    loop {
+        let row = match rows.next() {
+            Ok(Some(row)) => row,
+            Ok(None) => break,
+            Err(error) => return Err(error.into()),
+        };
+        let id = match row.get::<_, RecordId>(0) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let kind = match row.get_ref(1) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let name = match kind.as_str() {
+            Ok(name) => name,
+            Err(_) => {
+                return Err(SillokError::datashape(
+                    "invalid_datashape",
+                    "invalid event kind",
+                ));
             }
+        };
+        let completed = match row.get::<_, bool>(2) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let label = EventKind::stored_activity(name, completed);
+        let entry = labels.entry(id).or_default();
+        if !entry.contains(&label) {
+            entry.push(label);
         }
     }
     Ok(labels)

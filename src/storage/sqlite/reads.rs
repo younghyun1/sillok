@@ -1,8 +1,8 @@
 //! Read queries over the projection.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use rusqlite::{ToSql, types::ValueRef};
+use rusqlite::{Connection, ToSql, types::ValueRef};
 
 use crate::domain::event::context::Scope;
 use crate::domain::event::envelope::Event;
@@ -16,9 +16,6 @@ use crate::storage::sqlite::{events, records};
 
 /// Activity labels per touched record.
 pub type Activity = HashMap<RecordId, Vec<&'static str>>;
-
-/// Longest parent chain walked when adding ancestors for context.
-const MAX_ANCESTOR_DEPTH: i64 = 64;
 
 /// Filters for `query` and the listing commands.
 #[derive(Debug, Clone, Default)]
@@ -163,84 +160,79 @@ impl Store<'_> {
         Ok(out)
     }
 
-    /// Walk visible descendants by index. UNION deduplicates IDs, including a malformed cycle.
-    pub fn subtree(&self, root: Record) -> Result<Vec<Record>, SillokError> {
-        let mut children = match records::load(
-            &self.conn,
-            "WHERE r.record_id IN (
-            WITH RECURSIVE branch(node) AS (
-                SELECT ?1 UNION
-                SELECT record_id FROM branch JOIN record ON record_parent_record_id=node
-                WHERE record_status!='retracted'
-            ) SELECT node FROM branch WHERE node<>?1
-        ) ORDER BY r.record_created_at_ms,r.record_id",
-            &[&root.id],
-        ) {
+    /// Keep event labels, records and tag batches in a common read snapshot. An enclosing
+    /// transaction already guarantees this when a command runs on the owner connection.
+    fn snapshot<T>(
+        &self,
+        read: impl FnOnce(&Connection) -> Result<T, SillokError>,
+    ) -> Result<T, SillokError> {
+        if !self.conn.is_autocommit() {
+            return read(&self.conn);
+        }
+        let tx = match self.conn.unchecked_transaction() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let value = match read(&tx) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        children.insert(0, root);
-        Ok(children)
-    }
-
-    /// Resolve all missing parent chains for a bounded batch. A retracted ancestor ends its branch.
-    pub fn with_ancestors(&self, mut found: Vec<Record>) -> Result<Vec<Record>, SillokError> {
-        let mut present: HashSet<RecordId> = found.iter().map(|r| r.id).collect();
-        let mut wanted: Vec<_> = found
-            .iter()
-            .filter_map(|r| r.parent)
-            .filter(|p| !present.contains(p))
-            .collect();
-        wanted.sort_unstable();
-        wanted.dedup();
-        for batch in wanted.chunks(500) {
-            let mut args: Vec<&dyn ToSql> = batch.iter().map(|id| id as &dyn ToSql).collect();
-            args.push(&MAX_ANCESTOR_DEPTH);
-            let sql = format!(
-                "WHERE r.record_id IN (
-                WITH RECURSIVE ancestors(node,parent,depth) AS (
-                    SELECT record_id,record_parent_record_id,1 FROM record
-                    WHERE record_id IN ({}) AND record_status!='retracted'
-                    UNION
-                    SELECT record_id,record_parent_record_id,depth+1
-                    FROM ancestors JOIN record ON record_id=parent
-                    WHERE depth<? AND record_status!='retracted'
-                ) SELECT node FROM ancestors
-            )",
-                records::placeholders(batch.len())
-            );
-            let ancestors = match records::load(&self.conn, &sql, &args) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            found.extend(ancestors.into_iter().filter(|r| present.insert(r.id)));
+        match tx.commit() {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
         }
-        Ok(found)
+        Ok(value)
     }
 
-    /// Records with events in `[start, end)` plus their ancestors, and the
-    /// activity labels of the touched ones.
+    /// Include the selected root even when retracted. A hidden child stops that branch.
+    /// UNION visits a given ID at most once. Display order is applied after tag expansion.
+    pub fn subtree(&self, root: RecordId) -> Result<Vec<Record>, SillokError> {
+        self.snapshot(|conn| {
+            records::load(
+                conn,
+                "WHERE r.record_id IN (
+                WITH RECURSIVE branch(node) AS (
+                    SELECT record_id FROM record WHERE record_id=?1
+                    UNION
+                    SELECT record_id FROM branch JOIN record ON record_parent_record_id=node
+                    WHERE record_status!='retracted'
+                ) SELECT node FROM branch
+            )",
+                &[&root],
+            )
+        })
+    }
+
+    /// Find every visible ancestor without repeated loads. Deduplicate by ID alone so unrelated
+    /// leaves share one traversal and malformed cycles terminate before rendering.
     pub fn day(
         &self,
         start: Timestamp,
         end: Timestamp,
     ) -> Result<(Vec<Record>, Activity), SillokError> {
-        let activity = match events::activity(&self.conn, start, end) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let ids: Vec<RecordId> = activity.keys().copied().collect();
-        let touched = match records::fetch_many(&self.conn, &ids) {
-            Ok(value) => value
-                .into_iter()
-                .filter(|record| record.status != RecordStatus::Retracted)
-                .collect(),
-            Err(error) => return Err(error),
-        };
-        match self.with_ancestors(touched) {
-            Ok(all) => Ok((all, activity)),
-            Err(error) => Err(error),
-        }
+        self.snapshot(|conn|{
+            let activity=match events::activity(conn,start,end) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            if activity.is_empty(){return Ok((Vec::new(),activity));}
+            let rows=match records::load(conn,
+                "WHERE r.record_status!='retracted' AND r.record_id IN (
+                    WITH RECURSIVE ancestors(node) AS (
+                        SELECT event_record_id FROM event
+                        WHERE event_occurred_at_ms>=?1 AND event_occurred_at_ms<?2 AND event_record_id IS NOT NULL
+                        UNION
+                        SELECT record_parent_record_id FROM ancestors JOIN record ON record_id=node
+                        WHERE record_parent_record_id IS NOT NULL AND record_status!='retracted'
+                    ) SELECT node FROM ancestors
+                )",
+                &[&start.as_millis(),&end.as_millis()]
+            ) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            Ok((rows,activity))
+        })
     }
 }
 
