@@ -2,7 +2,7 @@ import SwiftUI
 
 struct DraftMenu: View {
     let model: Model
-    let library: Library
+    let library: LibraryState
     @State private var rows: [SavedEdit] = []
     @State private var remove: SavedEdit?
 

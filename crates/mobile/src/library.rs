@@ -11,7 +11,7 @@ use sillok_core::client::Ref;
 use uuid::Uuid;
 
 #[derive(uniffi::Record)]
-pub struct Library {
+pub struct LibraryState {
     pub personal: String,
     pub work: String,
     pub account: String,
@@ -77,7 +77,7 @@ impl Mobile {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Mobile {
-    pub async fn library(&self) -> Result<Library> {
+    pub async fn library(&self) -> Result<LibraryState> {
         let state = match self.state().await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -116,7 +116,7 @@ impl Mobile {
                 name: f.name.to_string(),
             })
             .collect();
-        Ok(Library {
+        Ok(LibraryState {
             personal: state.personal.to_string(),
             work: state.work.to_string(),
             account: state.account.to_string(),

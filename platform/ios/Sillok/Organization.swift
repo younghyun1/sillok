@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NewItem: View {
     let model: Model
-    let library: Library
+    let library: LibraryState
     @State private var archive = ""
     var body: some View {
         NavigationStack {
@@ -28,7 +28,7 @@ struct NewItem: View {
 
 struct Organization: View {
     let model: Model
-    let library: Library
+    let library: LibraryState
     @Environment(\.dismiss) private var dismiss
     @State private var type = 0
     @State private var archive = ""
@@ -147,7 +147,7 @@ struct Organization: View {
 
 private struct DefinitionFields: View {
     let model: Model
-    let library: Library
+    let library: LibraryState
     @Binding var form: Definition
     private var groups: [Choice] {
         library.categories.filter { $0.archive == form.archive && $0.key != form.original?.item }

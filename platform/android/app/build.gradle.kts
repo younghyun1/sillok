@@ -50,9 +50,9 @@ android {
         }
     }
     sourceSets.named("main") {
-        kotlin.srcDir(bridge.resolve("kotlin"))
-        jniLibs.srcDir(bridge.resolve("jniLibs"))
-        res.srcDir(layout.buildDirectory.dir("generated/brand"))
+        kotlin.directories.add(bridge.resolve("kotlin").path)
+        jniLibs.directories.add(bridge.resolve("jniLibs").path)
+        res.directories.add(layout.buildDirectory.dir("generated/brand").get().asFile.path)
     }
     packaging {
         resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1")

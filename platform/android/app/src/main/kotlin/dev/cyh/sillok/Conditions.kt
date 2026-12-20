@@ -21,7 +21,7 @@ private fun choices(field: MatchField): List<String> = when (field) {
 }
 
 @Composable
-fun Conditions(screen: Screen, library: Library, form: Definition, change: (Definition) -> Unit) {
+fun Conditions(screen: Screen, library: LibraryState, form: Definition, change: (Definition) -> Unit) {
     var clause by remember { mutableStateOf(Clause.ALL) }
     var field by remember { mutableStateOf(MatchField.RECURRING) }
     val options = choices(field)

@@ -24,7 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @Composable
-fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
+fun EditorScreen(screen: Screen, library: LibraryState, draft: Composer) {
     var changed by rememberSaveable { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var approval by remember { mutableStateOf<String?>(null) }

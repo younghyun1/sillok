@@ -2,7 +2,7 @@ import SwiftUI
 
 struct EditorView: View {
     let model: Model
-    let library: Library
+    let library: LibraryState
     @State var draft: Composer
     @State private var discard = false
     @State private var saving = false
@@ -13,7 +13,7 @@ struct EditorView: View {
     @Environment(\.dismiss) private var dismiss
     private var changed: Bool { model.editor != draft }
 
-    init(model: Model, library: Library, draft: Composer) {
+    init(model: Model, library: LibraryState, draft: Composer) {
         self.model = model
         self.library = library
         _draft = State(initialValue: draft)

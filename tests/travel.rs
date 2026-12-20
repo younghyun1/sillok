@@ -41,7 +41,7 @@ fn fixture(dir: &std::path::Path, here: bool) -> Result<(Vault, Ref)> {
             times: vec![at.time()],
         },
     );
-    let from = match "2026-03-04T07:00:00Z".parse() {
+    let from = match "2026-03-04T07:00:00Z".parse::<Timestamp>() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

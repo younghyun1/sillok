@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import dev.cyh.sillok.nativecore.*
 
 @Composable
-fun ListTools(screen: Screen, library: Library) {
+fun ListTools(screen: Screen, library: LibraryState) {
     val query = screen.query
     val books = library.archives
     val groups = library.categories.filter { query.archive.isEmpty() || query.archive == it.archive }
@@ -57,7 +57,7 @@ fun ListTools(screen: Screen, library: Library) {
 }
 
 @Composable
-fun BatchBar(screen: Screen, library: Library) {
+fun BatchBar(screen: Screen, library: LibraryState) {
     val groups = library.categories.filter { it.archive == screen.selected.firstOrNull()?.archive }
     var finish by remember { mutableStateOf(false) }
     Surface {

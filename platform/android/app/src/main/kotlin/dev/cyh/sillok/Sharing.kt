@@ -9,7 +9,7 @@ import dev.cyh.sillok.nativecore.*
 import kotlinx.coroutines.CancellationException
 
 @Composable
-fun Sharing(screen: Screen, account: AccountState, library: Library) {
+fun Sharing(screen: Screen, account: AccountState, library: LibraryState) {
     var archive by remember { mutableStateOf(screen.query.archive.ifEmpty { library.personal }) }
     var enrollment by remember { mutableStateOf("") }
     var invite by remember { mutableStateOf(false) }
@@ -42,7 +42,7 @@ fun Sharing(screen: Screen, account: AccountState, library: Library) {
 private data class Decision(val title: String, val detail: String, val apply: suspend () -> Unit)
 
 @Composable
-private fun Manage(screen: Screen, book: Book, destination: Destination?, library: Library) {
+private fun Manage(screen: Screen, book: Book, destination: Destination?, library: LibraryState) {
     val id = book.archive
     var confirm by remember { mutableStateOf<Decision?>(null) }
     var members by remember { mutableStateOf(emptyList<Participant>()) }

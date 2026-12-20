@@ -24,7 +24,7 @@ private extension Clause {
 
 struct Conditions: View {
     let model: Model
-    let library: Library
+    let library: LibraryState
     @Binding var form: Definition
     @State private var field = MatchField.recurring
     @State private var clause = Clause.all

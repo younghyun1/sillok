@@ -33,7 +33,7 @@ struct AlertAccess: View {
 
 struct SettingsView: View {
     @Bindable var model: Model
-    let library: Library
+    let library: LibraryState
     @State private var layers: [String] = []
     @Environment(\.dismiss) private var dismiss
 

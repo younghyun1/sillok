@@ -43,7 +43,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
     private var pendingCallback: String? = null
     var enrolled by mutableStateOf<Boolean?>(null)
     var opening by mutableStateOf(false)
-    var library by mutableStateOf<Library?>(null)
+    var library by mutableStateOf<LibraryState?>(null)
     var account by mutableStateOf<AccountState?>(null)
     var page by mutableStateOf<Agenda?>(null)
     var stats by mutableStateOf<Stats?>(null)
@@ -114,7 +114,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
     }
 
     // Discard obsolete screen jobs and transient controls without dropping the background key.
-    private fun restricted(current: Library): Boolean {
+    private fun restricted(current: LibraryState): Boolean {
         val prior = library ?: return false
         if (prior.account == current.account && prior.device == current.device &&
             prior.archives.all { book -> current.archives.any { it.archive == book.archive && it.role == book.role } }) {

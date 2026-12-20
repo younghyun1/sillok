@@ -11,13 +11,14 @@ use sillok_core::{
 };
 use uuid::Uuid;
 
-/// JSON aggregation is limited to the already bounded links on the selected records.
+/// Reassert the JSON type after each scalar subquery. SQLite returns text across
+/// this boundary, so an unmarked array would be encoded as a quoted string.
 const SELECT:&str=") SELECT idx,json_object('id',lower(hex(item_id)),'kind',item_kind,'title',item_title,
     'purpose',item_purpose,'note',item_note,'status',item_status,'due',item_due,'icon',item_icon,'accent',item_accent,
     'parent',CASE WHEN item_parent_id IS NOT NULL THEN lower(hex(item_parent_id)) END,
-    'tags',(SELECT json_group_array(item_tag_name ORDER BY item_tag_name) FROM item_tag WHERE item_tag_archive_id=? AND item_tag_item_id=item_id),
-    'categories',(SELECT json_group_array(lower(hex(item_category_category_id)) ORDER BY item_category_category_id)
-        FROM item_category WHERE item_category_archive_id=? AND item_category_item_id=item_id))
+    'tags',json((SELECT json_group_array(item_tag_name ORDER BY item_tag_name) FROM item_tag WHERE item_tag_archive_id=? AND item_tag_item_id=item_id)),
+    'categories',json((SELECT json_group_array(lower(hex(item_category_category_id)) ORDER BY item_category_category_id)
+        FROM item_category WHERE item_category_archive_id=? AND item_category_item_id=item_id)))
     FROM batch JOIN item ON item_archive_id=? AND item_id=target AND item_reason IS NULL ORDER BY idx";
 
 impl Vault {

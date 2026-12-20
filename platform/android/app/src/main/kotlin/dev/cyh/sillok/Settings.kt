@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.cyh.sillok.nativecore.AccountState
-import dev.cyh.sillok.nativecore.Library
+import dev.cyh.sillok.nativecore.LibraryState
 
 @Composable
 fun AlertAccess(screen: Screen) {
@@ -52,7 +52,7 @@ fun AlertAccess(screen: Screen) {
 }
 
 @Composable
-fun Settings(screen: Screen, library: Library, openBrowser: (String) -> Unit) {
+fun Settings(screen: Screen, library: LibraryState, openBrowser: (String) -> Unit) {
     var layers by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(screen.account) {
         try {

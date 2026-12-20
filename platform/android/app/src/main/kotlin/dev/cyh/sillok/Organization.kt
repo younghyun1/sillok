@@ -11,7 +11,7 @@ import dev.cyh.sillok.nativecore.*
 import kotlinx.coroutines.CancellationException
 
 @Composable
-fun Organization(screen: Screen, library: Library, close: () -> Unit) {
+fun Organization(screen: Screen, library: LibraryState, close: () -> Unit) {
     val choices = listOf("Category", "Saved view", "Archive")
     val destinations = library.archives.filter { it.role in listOf("owner", "editor") }
     var type by remember { mutableIntStateOf(0) }
@@ -106,7 +106,7 @@ fun Organization(screen: Screen, library: Library, close: () -> Unit) {
 }
 
 @Composable
-private fun DefinitionFields(screen: Screen, library: Library, form: Definition, change: (Definition) -> Unit) {
+private fun DefinitionFields(screen: Screen, library: LibraryState, form: Definition, change: (Definition) -> Unit) {
     val groups = library.categories.filter { it.archive == form.archive && it.key != form.original?.item }
     Field("Name", form.name) { change(form.copy(name = it)) }
     Field("Sort order", form.position) { change(form.copy(position = it)) }

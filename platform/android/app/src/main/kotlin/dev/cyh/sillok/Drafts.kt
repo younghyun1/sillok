@@ -42,7 +42,7 @@ fun Screen.dismissEdit(keep: Boolean) {
 }
 
 @Composable
-fun DraftMenu(screen: Screen, library: Library, close: () -> Unit) {
+fun DraftMenu(screen: Screen, library: LibraryState, close: () -> Unit) {
     var rows by remember { mutableStateOf<List<SavedEdit>>(emptyList()) }
     var remove by remember { mutableStateOf<SavedEdit?>(null) }
     LaunchedEffect(library.generation) {

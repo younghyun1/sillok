@@ -42,7 +42,7 @@ fun Root(screen: Screen, openBrowser: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Home(screen: Screen, library: Library) {
+private fun Home(screen: Screen, library: LibraryState) {
     val snacks = remember { SnackbarHostState() }
     val query = screen.query
     val current = panes.indexOf(query.section).let { if (it < 0) 1 else it }

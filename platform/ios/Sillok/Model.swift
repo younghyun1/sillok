@@ -21,7 +21,7 @@ final class Model {
     var busy = false
     var trusted = false
     var foreground = false
-    var library: Library?
+    var library: LibraryState?
     var account: AccountState?
     var page: Agenda?
     var stats: Stats?
@@ -126,7 +126,7 @@ final class Model {
     }
 
     /// Invalidate pending reads and presentation state before any view sees a changed role.
-    private func restricted(_ current: Library) -> Bool {
+    private func restricted(_ current: LibraryState) -> Bool {
         guard let prior = library else { return false }
         if prior.account == current.account && prior.device == current.device &&
             prior.archives.allSatisfy({ book in current.archives.contains { $0.archive == book.archive && $0.role == book.role } }) {

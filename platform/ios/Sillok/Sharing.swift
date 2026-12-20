@@ -9,7 +9,7 @@ private struct Decision {
 struct Sharing: View {
     let model: Model
     let account: AccountState
-    let library: Library
+    let library: LibraryState
     @State private var selected = ""
     @State private var subject = ""
     @State private var enrollment = ""
@@ -45,7 +45,7 @@ struct Sharing: View {
 private struct Access: View {
     let model: Model
     let book: Book
-    let library: Library
+    let library: LibraryState
     let destination: Destination?
     @State private var peers: [Participant] = []
     @State private var code = ""

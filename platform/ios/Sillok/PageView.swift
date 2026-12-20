@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PageView: View {
     @Bindable var model: Model
-    let library: Library
+    let library: LibraryState
     let tab: Int
     @Environment(\.horizontalSizeClass) private var size
     @State private var complete = false

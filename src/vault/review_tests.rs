@@ -2,6 +2,7 @@
 use super::{ledger, profile::Vault};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
+use sillok_core::task::Change;
 use uuid::Uuid;
 /// Acknowledgement affects the local list only. History remains inspectable.
 #[test]
