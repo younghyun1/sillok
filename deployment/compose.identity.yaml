@@ -2,8 +2,13 @@
 x-identity-db: &identity-db postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
 services:
   issuer:
-    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
-    command: ["--config-file=/run/secrets/issuer_config", "start", "--import-realm"]
+    image: sillok-issuer:${SILLOK_TAG:-2.0.0-alpha.1}
+    build:
+      context: ./keycloak
+      dockerfile: Containerfile
+    environment:
+      JAVA_OPTS_APPEND: "-Djdk.tls.namedGroups=X25519MLKEM768,SecP384r1MLKEM1024,SecP256r1MLKEM768"
+    command: ["--config-file=/run/secrets/issuer.conf", "start", "--optimized", "--import-realm"]
     depends_on:
       identity-db:
         condition: service_healthy
@@ -14,7 +19,8 @@ services:
     cap_drop: [ALL]
     networks: [default, identity]
     secrets:
-      - issuer_config
+      - source: issuer_config
+        target: issuer.conf
       - issuer_key
       - issuer_chain
       - identity_ca
@@ -29,7 +35,7 @@ services:
     secrets: [identity_key]
   identity-db:
     image: *identity-db
-    command: [postgres, "-c", "ssl=on", "-c", "ssl_min_protocol_version=TLSv1.3", "-c", "ssl_cert_file=/run/secrets/identity_ca", "-c", "ssl_key_file=/certs/identity.key"]
+    command: [postgres, "-c", "ssl=on", "-c", "ssl_min_protocol_version=TLSv1.3", "-c", "ssl_groups=SecP384r1MLKEM1024:X25519MLKEM768:SecP256r1MLKEM768", "-c", "ssl_cert_file=/run/secrets/identity_ca", "-c", "ssl_key_file=/certs/identity.key"]
     depends_on:
       identity-key:
         condition: service_completed_successfully
