@@ -23,6 +23,8 @@ pub struct Sample {
     anonymous_kib: Option<u64>,
     anon_huge_kib: Option<u64>,
     rss_kib: Option<u64>,
+    swap_kib: Option<u64>,
+    swap_pss_kib: Option<u64>,
     voluntary_switches: Option<u64>,
     involuntary_switches: Option<u64>,
     user_system_ticks: Option<u64>,
@@ -57,6 +59,8 @@ impl Sample {
             anonymous_kib: mem.and_then(|m| m.anon),
             anon_huge_kib: mem.and_then(|m| m.huge),
             rss_kib: mem.map(|m| m.rss),
+            swap_kib: mem.and_then(|m| m.swap),
+            swap_pss_kib: mem.and_then(|m| m.swap_pss),
             voluntary_switches,
             involuntary_switches,
             user_system_ticks: cpu(path),
@@ -84,6 +88,8 @@ struct Memory {
     dirty: u64,
     anon: Option<u64>,
     huge: Option<u64>,
+    swap: Option<u64>,
+    swap_pss: Option<u64>,
 }
 
 fn memory(path: &Path) -> Option<Memory> {
@@ -91,17 +97,24 @@ fn memory(path: &Path) -> Option<Memory> {
         Ok(v) => v,
         Err(_) => return None,
     };
+    counters(&raw)
+}
+
+/// Keep swapped pages distinct from the resident working set, especially after long idle periods.
+fn counters(raw: &str) -> Option<Memory> {
     match (
-        value(&raw, "Rss:"),
-        value(&raw, "Private_Clean:"),
-        value(&raw, "Private_Dirty:"),
+        value(raw, "Rss:"),
+        value(raw, "Private_Clean:"),
+        value(raw, "Private_Dirty:"),
     ) {
         (Some(rss), Some(clean), Some(dirty)) => Some(Memory {
             rss,
             clean,
             dirty,
-            anon: value(&raw, "Anonymous:"),
-            huge: value(&raw, "AnonHugePages:"),
+            anon: value(raw, "Anonymous:"),
+            huge: value(raw, "AnonHugePages:"),
+            swap: value(raw, "Swap:"),
+            swap_pss: value(raw, "SwapPss:"),
         }),
         _ => None,
     }
@@ -190,4 +203,27 @@ fn battery() -> Option<u64> {
         }
     }
     (total > 0).then_some(total)
+}
+
+/// A missing proportional swap counter differs from a supported counter showing zero.
+#[test]
+fn distinguish_swapped_pages_from_freed_memory() {
+    let base = "Rss: 64 kB\nPrivate_Clean: 4 kB\nPrivate_Dirty: 12 kB\nSwap: 36 kB\n";
+    assert!(matches!(
+        counters(base),
+        Some(Memory {
+            rss: 64,
+            swap: Some(36),
+            swap_pss: None,
+            ..
+        })
+    ));
+    let none = format!("{base}SwapPss: 0 kB\n");
+    assert!(matches!(
+        counters(&none),
+        Some(Memory {
+            swap_pss: Some(0),
+            ..
+        })
+    ));
 }

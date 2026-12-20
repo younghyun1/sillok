@@ -34,6 +34,8 @@ mod postgres;
 mod privacy;
 mod process;
 mod process_cli;
+#[cfg(target_os = "linux")]
+mod process_cold;
 mod process_ui;
 mod recovery;
 #[cfg(unix)]

@@ -8,11 +8,27 @@ use crate::{
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader},
+    path::Path,
     process::Stdio,
     sync::mpsc::{self, Receiver},
     thread,
     time::{Duration, Instant},
 };
+
+/// Timing knobs specific to windowed trials.
+#[derive(clap::Args)]
+pub(super) struct WindowTrial {
+    #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(1..=1000))]
+    launches: u16,
+    #[arg(long,default_value_t=1000,value_parser=clap::value_parser!(u16).range(0..=10000))]
+    turns: u16,
+    #[arg(long,default_value_t=300,value_parser=clap::value_parser!(u32).range(0..=86400))]
+    idle: u32,
+    /// Additional Linux launches with only the private executable evicted. Requires fincore and a disk-backed --parent.
+    #[cfg(target_os = "linux")]
+    #[arg(long,default_value_t=0,requires="desktop",value_parser=clap::value_parser!(u16).range(0..=100))]
+    cold_images: u16,
+}
 
 /// Receive feedback while the main thread waits with a finite timeout.
 fn read(receiver: &Receiver<(Instant, String)>, deadline: u64) -> Result<(Instant, String)> {
@@ -22,8 +38,15 @@ fn read(receiver: &Receiver<(Instant, String)>, deadline: u64) -> Result<(Instan
     }
 }
 
-fn window(programs: &Programs<'_>, helper: u32, turns: u16, idle: u32) -> Result<(u64, Value)> {
-    let mut command = programs.command(&programs.sibling("sillok-desktop"), &programs.profile);
+/// Start the clock after any cache preparation, immediately before spawning the process.
+fn window(
+    programs: &Programs<'_>,
+    executable: &Path,
+    helper: u32,
+    turns: u16,
+    idle: u32,
+) -> Result<(u64, Value)> {
+    let mut command = programs.command(executable, &programs.profile);
     command
         .env("SILLOK_PROBE_TURNS", turns.to_string())
         .env("SILLOK_PROBE_IDLE", idle.to_string())
@@ -98,28 +121,45 @@ fn window(programs: &Programs<'_>, helper: u32, turns: u16, idle: u32) -> Result
 }
 
 /// A first process after seeding a database is still likely to have a warm filesystem cache.
-pub fn collect(
-    programs: &Programs<'_>,
-    helper: u32,
-    launches: u16,
-    turns: u16,
-    idle: u32,
-) -> Result<Value> {
-    let (first, _) = match window(programs, helper, 0, 0) {
+pub fn collect(programs: &Programs<'_>, helper: u32, trial: WindowTrial) -> Result<Value> {
+    let executable = programs.sibling("sillok-desktop");
+    let (first, _) = match window(programs, &executable, helper, 0, 0) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let mut timings = Vec::with_capacity(launches.into());
-    for _ in 0..launches {
-        let (launch, _) = match window(programs, helper, 0, 0) {
+    let mut timings = Vec::with_capacity(trial.launches.into());
+    for _ in 0..trial.launches {
+        let (launch, _) = match window(programs, &executable, helper, 0, 0) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
         timings.push(launch);
     }
-    let (_, last) = match window(programs, helper, turns, idle) {
+    #[cfg(target_os = "linux")]
+    let cold =
+        match super::process_cold::collect(&executable, programs.home, trial.cold_images, |path| {
+            match window(programs, path, helper, 0, 0) {
+                Ok((time, _)) => Ok(time),
+                Err(error) => Err(error),
+            }
+        }) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+    #[cfg(not(target_os = "linux"))]
+    let cold = Value::Null;
+    let (_, last) = match window(programs, &executable, helper, trial.turns, trial.idle) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    Ok(json!({"first_us":first,"warm":Distribution::report(timings),"navigation":last}))
+    Ok(
+        json!({"first_us":first,"warm":Distribution::report(timings),"navigation":last,"cold_executable":cold}),
+    )
+}
+
+/// Validate the full command tree. Flattened argument groups must have unique names.
+#[test]
+fn command_groups_are_distinct() {
+    use clap::CommandFactory;
+    crate::Arguments::command().debug_assert();
 }

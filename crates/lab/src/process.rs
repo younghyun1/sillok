@@ -34,12 +34,8 @@ pub struct Trial {
     /// Use the desktop binary compiled with the probe feature.
     #[arg(long)]
     desktop: bool,
-    #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(1..=1000))]
-    launches: u16,
-    #[arg(long,default_value_t=1000,value_parser=clap::value_parser!(u16).range(0..=10000))]
-    turns: u16,
-    #[arg(long,default_value_t=300,value_parser=clap::value_parser!(u32).range(0..=86400))]
-    idle: u32,
+    #[command(flatten)]
+    windows: process_ui::WindowTrial,
     #[arg(long,default_value_t=12500,value_parser=clap::value_parser!(u32).range(12500..=1000000))]
     events: u32,
     #[arg(long)]
@@ -272,13 +268,7 @@ pub fn run(options: Trial) -> Result<()> {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let report = match process_ui::collect(
-            &programs,
-            helper.0.id(),
-            options.launches,
-            options.turns,
-            options.idle,
-        ) {
+        let report = match process_ui::collect(&programs, helper.0.id(), options.windows) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
