@@ -29,7 +29,7 @@ pub struct Owner {
     #[cfg(target_os = "macos")]
     requests: requests::Requests,
     muted: bool,
-    hidden: bool,
+    screens: crate::privacy::Screens,
     issues: VecDeque<&'static str>,
     armed: Deadline,
     generation: i64,
@@ -38,7 +38,11 @@ pub struct Owner {
 
 impl Owner {
     /// Restore the durable deadline index once. Normal operations refresh only affected rows.
-    pub fn new(vault: Vault, out: Outputs) -> Result<Self, Error> {
+    pub fn new(
+        vault: Vault,
+        out: Outputs,
+        screens: crate::privacy::Screens,
+    ) -> Result<Self, Error> {
         let generation = match vault.generation() {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -51,7 +55,7 @@ impl Owner {
             #[cfg(target_os = "macos")]
             requests: Default::default(),
             muted: false,
-            hidden: false,
+            screens,
             issues: VecDeque::new(),
             waiters: Vec::new(),
             pending: HashSet::new(),
@@ -127,7 +131,9 @@ impl Owner {
     /// A notification action remains available after screen lock. Private content does not.
     fn local(&mut self, request: Request, responder: Responder) {
         let result = match request {
-            Request::Wait { generation } if generation == self.generation && !self.hidden => {
+            Request::Wait { generation }
+                if generation == self.generation && !self.screens.hidden() =>
+            {
                 self.waiters.retain(Responder::waiting);
                 if self.waiters.len() < 16 {
                     self.waiters.push(responder);
@@ -138,7 +144,7 @@ impl Owner {
             Request::Click { handle, click } => self
                 .vault
                 .handle(Request::Click { handle, click }, Timestamp::now()),
-            _ if self.hidden => Err(Error::operation(
+            _ if self.screens.hidden() => Err(Error::operation(
                 "screen_locked",
                 "Unlock your desktop to view this profile.",
             )),
@@ -222,7 +228,7 @@ impl Owner {
 
     /// Schedule removal of registered banners before withdrawing the endpoint.
     pub fn stop(&mut self) {
-        self.hidden = true;
+        self.screens.update(crate::privacy::Source::Session, true);
         self.muted = true;
         self.notify();
         if let Err(error) = self.vault.cancel_all() {

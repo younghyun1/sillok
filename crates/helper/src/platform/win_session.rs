@@ -155,8 +155,12 @@ fn listen() -> windows::core::Result<()> {
 /// WM_WTSSESSION_CHANGE uses numeric reason codes, never pointers supplied by other applications.
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
-        WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_LOCK => send(Event::Screen(true)),
-        WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_UNLOCK => send(Event::Screen(false)),
+        WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_LOCK => {
+            send(Event::Screen(crate::privacy::Source::Session, true))
+        }
+        WM_WTSSESSION_CHANGE if w.0 as u32 == WTS_SESSION_UNLOCK => {
+            send(Event::Screen(crate::privacy::Source::Session, false))
+        }
         WM_TIMECHANGE | WM_POWERBROADCAST => send(Event::Reconcile),
         TRAY if matches!(l.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => {
             if menu(hwnd).is_err() {

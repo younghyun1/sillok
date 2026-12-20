@@ -25,7 +25,7 @@ pub enum Event {
     Withdrawn(Uuid),
     #[cfg(unix)]
     Action(Uuid, sillok::vault::delivery::Click),
-    Screen(bool),
+    Screen(crate::privacy::Source, bool),
     Mute,
     Quit,
     Fault(&'static str),

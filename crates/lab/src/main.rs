@@ -43,6 +43,8 @@ mod repositories;
 mod resources;
 mod retirement;
 mod routine;
+#[cfg(target_os = "linux")]
+mod screens;
 mod server;
 #[cfg(unix)]
 mod valkey;

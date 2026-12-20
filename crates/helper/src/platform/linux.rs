@@ -19,16 +19,6 @@ const PATH: &str = "/org/freedesktop/Notifications";
 pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: PathBuf) {
     tokio::spawn(session::power(inbox.clone()));
     tokio::spawn(session::timezone(inbox.clone()));
-    tokio::spawn(session::screen(
-        inbox.clone(),
-        "org.freedesktop.ScreenSaver",
-        "/org/freedesktop/ScreenSaver",
-    ));
-    tokio::spawn(session::screen(
-        inbox.clone(),
-        "org.gnome.ScreenSaver",
-        "/org/gnome/ScreenSaver",
-    ));
     let tray = tray::register(inbox.clone(), path).await;
     loop {
         match connected(&mut commands, &inbox, tray.as_ref()).await {

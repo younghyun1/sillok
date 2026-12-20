@@ -67,9 +67,10 @@ impl Owner {
                 Ok(_) => self.notify(),
                 Err(error) => return Err(error),
             },
-            Event::Screen(locked) => {
-                self.hidden = locked;
-                self.notify();
+            Event::Screen(source, locked) => {
+                if self.screens.update(source, locked) {
+                    self.notify();
+                }
             }
             Event::Mute => return self.toggle(),
             Event::Fault(message) => self.issue(message),
@@ -104,7 +105,7 @@ impl Owner {
     /// A fresh generation signals subscribers, who reload only their active view.
     pub(super) fn notify(&mut self) {
         for stream in self.waiters.drain(..) {
-            let result = if self.hidden {
+            let result = if self.screens.hidden() {
                 Reply::Locked
             } else {
                 Reply::Changed(self.generation)

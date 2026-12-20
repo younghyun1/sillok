@@ -5,7 +5,7 @@ pub mod linux;
 #[cfg(windows)]
 pub mod microsoft;
 #[cfg(target_os = "linux")]
-mod session;
+pub(crate) mod session;
 #[cfg(target_os = "linux")]
 mod tray;
 #[cfg(windows)]

@@ -81,7 +81,8 @@ impl Service {
 /// Each helper has an independent bus and notification ID space.
 pub struct Bus {
     pub address: String,
-    conn: Connection,
+    pub(super) conn: Connection,
+    pub(super) screens: std::sync::Arc<crate::screens::Screens>,
     events: mpsc::Receiver<Event>,
     _daemon: Child,
 }
@@ -131,9 +132,13 @@ impl Bus {
         }
         drop(config);
         let (tx, events) = mpsc::channel(16);
-        let conn = match Builder::address(address.as_str())
-            .name(SERVICE)
-            .serve_at(PATH, Service { tx, last: 0 })
+        let screens = std::sync::Arc::new(crate::screens::Screens::default());
+        let conn = match screens
+            .serve(
+                Builder::address(address.as_str())
+                    .name(SERVICE)
+                    .serve_at(PATH, Service { tx, last: 0 }),
+            )
             .build()
             .await
         {
@@ -143,6 +148,7 @@ impl Bus {
         Ok(Self {
             address,
             conn,
+            screens,
             events,
             _daemon: daemon,
         })

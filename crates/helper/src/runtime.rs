@@ -57,6 +57,22 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Err(error) => return Err(error),
     };
     let (inbox, incoming) = crossbeam_channel::bounded(64);
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(6)
+        .thread_name("sillok-io")
+        .build()
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    #[cfg(target_os = "linux")]
+    let screens = match runtime.block_on(platform::session::observe(&inbox)) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    #[cfg(not(target_os = "linux"))]
+    let screens = crate::privacy::Screens::default();
     let replies = match ipc::start(server, inbox.clone()) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -81,18 +97,9 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         timer,
         replies,
     };
-    let mut owner = match Owner::new(vault, outputs) {
+    let mut owner = match Owner::new(vault, outputs, screens) {
         Ok(value) => value,
         Err(error) => return Err(error),
-    };
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .max_blocking_threads(6)
-        .thread_name("sillok-io")
-        .build()
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
     };
     let (finished, done) = crossbeam_channel::bounded(1);
     let driver = move || {
@@ -183,10 +190,16 @@ pub async fn send(inbox: &Inbox, value: Event) {
         Err(crossbeam_channel::TrySendError::Full(value)) => {
             let channel = inbox.clone();
             let result = tokio::task::spawn_blocking(move || {
-                channel.send_timeout(value, Duration::from_secs(5))
+                // Dropping the last lock transition could leave private reads exposed.
+                // The owner drops its receiver on exit, releasing any blocked sender.
+                if matches!(value, Event::Screen(..)) {
+                    channel.send(value).is_ok()
+                } else {
+                    channel.send_timeout(value, Duration::from_secs(5)).is_ok()
+                }
             })
             .await;
-            if !matches!(result, Ok(Ok(()))) {
+            if !matches!(result, Ok(true)) {
                 tracing::warn!("Local event queue saturated");
             }
         }

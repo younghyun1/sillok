@@ -4,6 +4,7 @@ mod event;
 mod ipc;
 mod owner;
 mod platform;
+mod privacy;
 mod runtime;
 mod scheduler;
 

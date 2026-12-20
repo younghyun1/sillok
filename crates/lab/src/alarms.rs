@@ -34,7 +34,7 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
     let mut remote = Vec::with_capacity(samples.into());
     let mut seen = Vec::with_capacity(samples.into());
     for i in 1..=samples {
-        let trial = sample(&mut a, &mut b, archive, quic).await;
+        let trial = sample(&mut a, &mut b, archive, quic, i == 1).await;
         match trial {
             Ok((wake, elapsed, key)) => {
                 delivery.push(wake);
@@ -72,7 +72,7 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
     }
     let report = json!({"live":if quic{"quic"}else{"sse"},"path":network,
         "snooze_due_to_notify_us":Distribution::report(delivery),
-        "button_to_peer_close_us":Distribution::report(remote),"identical_histories":samples});
+        "button_to_peer_close_us":Distribution::report(remote),"identical_histories":samples,"screen_privacy":true});
     println!("{report}");
     Ok(())
 }
@@ -84,6 +84,7 @@ async fn sample(
     b: &mut Participant,
     archive: Uuid,
     quic: bool,
+    privacy: bool,
 ) -> Result<(u64, u64, Ref)> {
     let (save, key, occurrence) = match routine::schedule(archive) {
         Ok(value) => value,
@@ -136,6 +137,12 @@ async fn sample(
     if delay < 0 {
         return Err(anyhow::anyhow!("premature delivery"));
     }
+    if privacy {
+        match crate::screens::lock(a).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
     let started = match a.bus.done(id).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -154,6 +161,12 @@ async fn sample(
     match a.bus.done(id).await {
         Ok(_) => {}
         Err(error) => return Err(error),
+    }
+    if privacy {
+        match crate::screens::unlock(a).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
     let elapsed = match u64::try_from(latency.as_micros()) {
         Ok(value) => value,

@@ -142,7 +142,7 @@ async fn bridge(
                     Message::Withdrawn{handle}=>Event::Withdrawn(handle),
                     Message::Submitted{handle,ok}=>{if !ok{forget(handle).await;}Event::Submitted{handle,platform:ok.then(||handle.to_string())}},
                     Message::Mute=>Event::Mute,Message::Quit=>Event::Quit,
-                    Message::Screen{locked}=>Event::Screen(locked),Message::Reconcile=>Event::Reconcile,
+                    Message::Screen{locked}=>Event::Screen(crate::privacy::Source::Session, locked),Message::Reconcile=>Event::Reconcile,
                     Message::Fault=>Event::Fault("Check macOS notification permissions."),
                     Message::Open=>{
                         if let Ok(mut child)=Command::new(current.with_file_name("sillok-desktop")).arg("--store").arg(path.as_ref()).spawn(){

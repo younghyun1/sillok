@@ -141,6 +141,7 @@ impl Participant {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        bus.screens.initially_locked();
         let address = bus.address.clone();
         let home = home.to_path_buf();
         let profile = home.join(format!("{name}.db"));
@@ -179,11 +180,17 @@ impl Participant {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        Ok(Self {
+        let participant = Self {
             process,
             client,
             bus,
-        })
+        };
+        // The very first request must observe the preexisting session lock.
+        match crate::screens::unlock(&participant).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(participant)
     }
 
     /// Keep the isolated daemon and relay responsive while IPC blocks.
