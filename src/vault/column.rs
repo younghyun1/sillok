@@ -1,4 +1,4 @@
-//! Read values for the lifetime of a SQLite row. Only decoded records and
+//! Borrow values for the lifetime of a SQLite row. Only decoded records and
 //! protected key material may outlive the statement that supplied them.
 use crate::{error::SillokError as Error, vault::archive};
 use rusqlite::Row;

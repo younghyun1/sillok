@@ -1,9 +1,9 @@
 //! Set-based loading of visible schedule revisions, goal contributions and historical evidence.
 
-use super::{evidence, ledger, report::Span, selection::id};
+use super::{column, evidence, ledger, report::Span};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
-use rusqlite::{Connection, params_from_iter, types::Value};
+use rusqlite::{Connection, params_from_iter, types::ValueRef};
 use sillok_core::{
     Error as Domain,
     action::Action,
@@ -18,8 +18,9 @@ use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 /// Only authorized page identities may enter the CTE. PostgreSQL never sees these values.
-pub(crate) fn selected(cards: &[Card]) -> (String, Vec<Value>) {
-    let mut sql = String::from("WITH selected(idx,a,i) AS (VALUES ");
+pub(crate) fn selected(cards: &[Card]) -> (String, Vec<ValueRef<'_>>) {
+    let mut sql = String::with_capacity(768 + cards.len() * 8);
+    sql.push_str("WITH selected(idx,a,i) AS (VALUES ");
     let mut args = Vec::with_capacity(3 * cards.len() + 4);
     for (n, card) in cards.iter().enumerate() {
         if n > 0 {
@@ -27,9 +28,9 @@ pub(crate) fn selected(cards: &[Card]) -> (String, Vec<Value>) {
         }
         sql.push_str("(?,?,?)");
         args.extend([
-            Value::Integer(n as i64),
-            id(card.key.archive),
-            id(card.key.item),
+            ValueRef::Integer(n as i64),
+            ValueRef::Blob(card.key.archive.as_bytes()),
+            ValueRef::Blob(card.key.item.as_bytes()),
         ]);
     }
     sql.push_str(") ");
@@ -70,15 +71,15 @@ pub(crate) fn fetch(
         WHERE schedule_enabled=1 AND schedule_boundary_ms<? AND (last IS NULL OR last>?)
         ORDER BY idx,schedule_boundary_ms LIMIT 1025");
     args.extend([
-        id(account),
-        millis(span.until).into(),
-        millis(span.from).into(),
+        ValueRef::Blob(account.as_bytes()),
+        ValueRef::Integer(millis(span.until)),
+        ValueRef::Integer(millis(span.from)),
     ]);
     let mut stmt = match conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut rows = match stmt.query(params_from_iter(&args)) {
+    let mut rows = match stmt.query(params_from_iter(args)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -110,15 +111,15 @@ pub(crate) fn fetch(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let bytes: Vec<u8> = match r.get(2) {
+        let bytes = match column::blob(r, 2) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         budget = match budget.checked_sub(bytes.len()) {
             Some(value) => value,
             None => return Err(Domain::Limit.into()),
         };
-        let event = match ledger::decode(&bytes) {
+        let event = match ledger::decode(bytes) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -154,13 +155,13 @@ pub(crate) fn fetch(
         if !active {
             continue;
         }
-        let pivot = match r.get::<_, Option<Vec<u8>>>(6) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let anchor = match pivot.as_deref().map(serde_json::from_slice).transpose() {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
+        let anchor = match column::optional(r, 6) {
+            Ok(Some(bytes)) => match serde_json::from_slice(bytes) {
+                Ok(value) => Some(value),
+                Err(error) => return Err(error.into()),
+            },
+            Ok(None) => None,
+            Err(error) => return Err(error),
         };
         let start = match r.get::<_, Option<i64>>(7) {
             Ok(value) => value,
@@ -225,16 +226,16 @@ fn winners(
           WHERE o.outcome_archive_id=a AND o.outcome_revision=schedule_revision AND o.outcome_member=outcome.outcome_member
             AND o.outcome_winner=1 AND o.outcome_closed=1 ORDER BY o.outcome_depth DESC LIMIT 1))) LIMIT 16385");
     args.extend([
-        id(account),
-        id(Uuid::nil()),
-        (millis(span.from) - 691200000).into(),
-        (millis(span.until) + 691200000).into(),
+        ValueRef::Blob(account.as_bytes()),
+        ValueRef::Blob(&[0; 16]),
+        ValueRef::Integer(millis(span.from) - 691200000),
+        ValueRef::Integer(millis(span.until) + 691200000),
     ]);
     let mut stmt = match conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut rows = match stmt.query(params_from_iter(&args)) {
+    let mut rows = match stmt.query(params_from_iter(args)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -262,11 +263,11 @@ fn winners(
             Some(value) => value,
             None => continue,
         };
-        let bytes: Vec<u8> = match row.get(2) {
+        let bytes = match column::blob(row, 2) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
-        let op = match evidence::action(&bytes) {
+        let op = match evidence::action(bytes) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

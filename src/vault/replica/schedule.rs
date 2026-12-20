@@ -1,6 +1,9 @@
 //! Select work once per authenticated directory. No network wait holds the SQLCipher writer.
-use super::{column, keys::Pinned};
-use crate::{error::SillokError as Error, vault::profile::Vault};
+use super::keys::Pinned;
+use crate::{
+    error::SillokError as Error,
+    vault::{column, profile::Vault},
+};
 use jiff::Timestamp;
 use rusqlite::Row;
 use sillok_core::policy::Scope;

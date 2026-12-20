@@ -1,10 +1,10 @@
 //! Authenticate an entire contiguous delivery against durable epoch credentials off the writer.
 
-use super::{
-    column,
-    keys::{self, Pinned},
+use super::keys::{self, Pinned};
+use crate::{
+    error::SillokError as Error,
+    vault::{column, profile::Vault},
 };
-use crate::{error::SillokError as Error, vault::profile::Vault};
 use rusqlite::{Row, params_from_iter, types::ValueRef};
 use sillok_core::{Error as Domain, policy::Role, task::Event};
 use sillok_wire::{

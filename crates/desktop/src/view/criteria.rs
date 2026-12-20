@@ -23,23 +23,23 @@ pub(super) fn filters(app: &App, archive: Uuid) -> View<'_> {
             Ui::Organize(Edit::Clause(n as u8)),
         ));
         for (index, test) in form.terms[n].iter().enumerate() {
-            let name = match test {
-                P::Archive(id) => library::archive(app, *id).to_string(),
+            let caption = match test {
+                P::Archive(id) => format!("{label} · {}", library::archive(app, *id)),
                 P::Category(id) => match app.session.as_ref().and_then(|s| {
                     s.catalog
                         .groups
                         .iter()
                         .find(|g| g.0 == archive && g.2.id == *id)
                 }) {
-                    Some((_, _, category)) => category.name.to_string(),
-                    None => "Removed category".into(),
+                    Some((_, _, category)) => format!("{label} · {}", category.name),
+                    None => format!("{label} · Removed category"),
                 },
-                P::Tag(tag) => format!("#{tag}"),
-                _ => format!("{test:?}"),
+                P::Tag(tag) => format!("{label} · #{tag}"),
+                _ => format!("{label} · {test:?}"),
             };
             conditions = conditions.push(action(
                 icon::x(),
-                format!("{label} · {name}"),
+                caption,
                 Ui::Organize(Edit::Remove(n as u8, index)),
                 Kind::Muted,
             ));

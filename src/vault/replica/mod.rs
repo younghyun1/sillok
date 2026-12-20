@@ -2,7 +2,6 @@ pub mod accept;
 pub mod account;
 pub mod advance;
 pub mod catalog;
-mod column;
 pub mod install;
 pub mod isolation;
 pub mod item;

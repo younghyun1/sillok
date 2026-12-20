@@ -9,6 +9,7 @@ use super::{
 use crate::{
     error::SillokError as Error,
     vault::{
+        column,
         commit::{self, Session},
         profile::Vault,
     },
@@ -169,7 +170,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let bytes = match super::column::blob(row, 1) {
+        let bytes = match column::blob(row, 1) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

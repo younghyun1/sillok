@@ -7,7 +7,7 @@ use super::{
 };
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
-use rusqlite::{Connection, params_from_iter};
+use rusqlite::{Connection, params_from_iter, types::ValueRef};
 use sillok_core::{
     Error as Domain,
     action::Outcome,
@@ -126,12 +126,15 @@ pub(crate) fn activity(
             WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
         ORDER BY 2 DESC,ledger_id DESC,ledger_archive_id DESC LIMIT 257",
     );
-    args.extend([millis(span.from).into(), millis(span.until).into()]);
+    args.extend([
+        ValueRef::Integer(millis(span.from)),
+        ValueRef::Integer(millis(span.until)),
+    ]);
     let mut stmt = match conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut rows = match stmt.query(params_from_iter(&args)) {
+    let mut rows = match stmt.query(params_from_iter(args)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

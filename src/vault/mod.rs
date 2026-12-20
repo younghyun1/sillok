@@ -21,6 +21,7 @@ pub mod catalog;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cipher;
 pub mod claims;
+mod column;
 pub mod commit;
 mod completed;
 #[cfg(not(target_arch = "wasm32"))]

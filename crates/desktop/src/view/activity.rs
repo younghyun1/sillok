@@ -98,27 +98,22 @@ pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
 pub(super) fn history(app: &App) -> View<'_> {
     let mut items = column![rule::horizontal(1), heading("Activity", 16)].spacing(10);
     for (_, entry) in &app.history {
-        let actor = if app
+        let at = time::history(app, entry.at);
+        let byline = if app
             .session
             .as_ref()
             .is_some_and(|s| s.account == entry.author)
         {
-            "You".into()
+            format!("You · {at}")
         } else {
-            entry.author.to_string()
+            format!("{} · {at}", entry.author)
         };
         let label = if entry.conflict {
-            format!("{} · conflict", entry.label)
+            text(format!("{} · conflict", entry.label))
         } else {
-            entry.label.clone()
+            text(entry.label.as_str())
         };
-        items = items.push(
-            column![
-                text(label).size(14),
-                small(format!("{actor} · {}", time::history(app, entry.at)))
-            ]
-            .spacing(3),
-        );
+        items = items.push(column![label.size(14), small(byline)].spacing(3));
     }
     if app.more_history {
         items = items.push(labelled("Earlier activity", Ui::MoreHistory, Kind::Outline));

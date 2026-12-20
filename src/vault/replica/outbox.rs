@@ -1,9 +1,9 @@
 //! Read a bounded ordered page from durable intent. Urgency controls wake-up, never dependency order.
 
-use super::{column, keys};
+use super::keys;
 use crate::{
     error::SillokError as Error,
-    vault::{archive, ledger, profile::Vault},
+    vault::{archive, column, ledger, profile::Vault},
 };
 use jiff::Timestamp;
 use rusqlite::{Row, params};
