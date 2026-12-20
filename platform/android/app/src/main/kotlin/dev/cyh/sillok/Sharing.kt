@@ -92,6 +92,29 @@ private fun Manage(screen: Screen, book: Book, destination: Destination?, librar
             }) { Text("Remote logout") }
         }
     }
+    if (shared && published && book.role == "owner") {
+        for ((account, peers) in members.groupBy { it.account }) {
+            if (account == library.account) continue
+            val full = peers.all { it.full }
+            val current = peers.first().role
+            Caption("Account · $account · ${peers.size} devices")
+            val choices = Permission.entries.filter { it.name.lowercase() != current.lowercase() && (it != Permission.OWNER || full) }
+            Menu("Change role", choices.map { it.name.lowercase() }) { index ->
+                val next = choices[index]
+                confirm = Decision("Set role to ${next.name.lowercase()}?",
+                    "Rotate keys for $account on all devices in ${book.name}. History access stays unchanged.") {
+                    screen.core.changeAccess(id, book.epoch, account, next, false)
+                }
+            }
+            if (full) TextButton(onClick = {
+                confirm = Decision("Transfer ownership of ${book.name}?",
+                    "Give $account ownership. Your account becomes an editor and keys rotate.") {
+                    screen.core.changeAccess(id, book.epoch, account, Permission.OWNER, true)
+                }
+            }) { Text("Transfer ownership") }
+            else Caption("Ownership requires full history on every device.")
+        }
+    }
     if (published && book.role == "owner") {
         TextButton(onClick = {
             confirm = Decision("Rotate keys?", "Issue a new archive key to the current membership.") {
@@ -125,7 +148,7 @@ private fun Manage(screen: Screen, book: Book, destination: Destination?, librar
             Caption(details)
             Button(onClick = {
                 val target = code
-                val role = if (shared) permission else Permission.OWN_DEVICE
+                val role = if (shared) permission else Permission.OWNER
                 val past = if (shared) history else GrantHistory.FULL
                 confirm = Decision("Grant access to ${book.name}?",
                     "$verified · ${role.name} · ${members.size} current devices. $details Previously shared history cannot be recalled.") {

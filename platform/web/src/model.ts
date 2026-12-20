@@ -108,6 +108,7 @@ export type Control = { action: "publish" | "rotate"; archive: string }
   | { action: "invite_account"; subject: string | null }
   | { action: "invite"; address: Address; archive: string; fingerprint: string; role: Role; history: Access }
   | { action: "accept"; stream: string; name: string; kind: Kind; issuer: string; pin: string }
+  | { action: "access"; archive: string; epoch: number; account: string; role: Role; transfer: boolean }
   | { action: "remove"; archive: string; address: Address }
   | { action: "revoke"; device: string }
   | { action: "push"; registration: null | { service: "browser"; token: string } }

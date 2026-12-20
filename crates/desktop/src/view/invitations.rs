@@ -58,6 +58,13 @@ pub fn grant(app: &App, shared: bool) -> View<'_> {
     } else {
         body=body.push(small("Only another device on your account may join. This grants owner access and the entire archive history."));
     }
+    if shared && form.role == Level::Owner && form.history == Access::Current {
+        return body
+            .push(small(
+                "Owners need full history. Choose Full history or create a new empty list.",
+            ))
+            .into();
+    }
     body.push(labelled(
         "Review invitation",
         L(Ask(Operation::Grant)),

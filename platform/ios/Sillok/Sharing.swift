@@ -109,6 +109,9 @@ private struct Access: View {
                 Text(peer.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
                 if peer.device != library.device {
                     if book.role == "owner" {
+                        if peer.account != library.account && shared {
+                            access(peer)
+                        }
                         Button("Remove device", role: .destructive) {
                             decision = Decision(title: "Remove device?", detail: "Rotate future access. The device keeps past copies.") {
                                 try await model.core.remove(archive: id, account: peer.account, device: peer.device)
@@ -123,6 +126,29 @@ private struct Access: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @ViewBuilder private func access(_ peer: Participant) -> some View {
+        let full = peers.filter { $0.account == peer.account }.allSatisfy(\.full)
+        Menu("Account role on all devices") {
+            if peer.role != "Viewer" { accessAction("Viewer", .viewer, peer) }
+            if peer.role != "Participant" { accessAction("Participant", .participant, peer) }
+            if peer.role != "Editor" { accessAction("Editor", .editor, peer) }
+            if full && peer.role != "Owner" { accessAction("Owner", .owner, peer) }
+            if full { accessAction("Transfer ownership", .owner, peer, transfer: true) }
+        }
+        if !full { Text("Ownership requires full history on every device.").font(.caption) }
+    }
+
+    private func accessAction(_ label: String, _ next: Permission, _ peer: Participant, transfer: Bool = false) -> some View {
+        Button(label) {
+            let detail = transfer ? "Your account becomes an editor." : "History access stays unchanged."
+            let epoch = book.epoch
+            decision = Decision(title: "\(label) · \(book.name)?",
+                                detail: "Rotate keys and change access for \(peer.account) on all devices. \(detail)") {
+                try await model.core.changeAccess(archive: id, epoch: epoch, account: peer.account, permission: next, transfer: transfer)
             }
         }
     }
@@ -161,7 +187,7 @@ private struct Access: View {
             Text(detail).font(.footnote)
             Button("Review grant") {
                 let recipient = code
-                let role = shared ? permission : .ownDevice
+                let role = shared ? permission : .owner
                 let past = shared ? history : .full
                 decision = Decision(title: "Grant access to \(book.name)?",
                     detail: "\(verified) · \(role) · \(peers.count) current devices. \(detail) Past shares cannot be recalled.") {

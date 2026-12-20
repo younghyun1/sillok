@@ -57,6 +57,24 @@ impl Active {
                 )
                 .await
             }
+            Control::Access {
+                archive,
+                epoch,
+                account,
+                role,
+                transfer,
+            } => {
+                self.rotate(
+                    archive,
+                    Policy::Access {
+                        epoch,
+                        account,
+                        role,
+                        transfer,
+                    },
+                )
+                .await
+            }
             Control::Remove { archive, address } => {
                 self.rotate(archive, Policy::Remove(address)).await
             }

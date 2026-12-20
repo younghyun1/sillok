@@ -34,6 +34,7 @@ pub fn view(app: &App) -> View<'_> {
                 Operation::Grant
                     | Operation::Publish
                     | Operation::Rotate
+                    | Operation::Access { .. }
                     | Operation::Remove(_)
                     | Operation::DisableGit
             )

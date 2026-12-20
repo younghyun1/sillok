@@ -143,6 +143,12 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+        if prior.role == Role::Viewer && member.role != Role::Viewer {
+            match withdraw::enable(&tx, id, self.account, now) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
         match withdraw::fence(&tx, id, member.role, now) {
             Ok(_) => {}
             Err(error) => return Err(error),

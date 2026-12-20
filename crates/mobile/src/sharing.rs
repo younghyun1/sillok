@@ -19,6 +19,7 @@ pub struct Participant {
     pub device: String,
     pub role: String,
     pub fingerprint: String,
+    pub full: bool,
 }
 
 #[derive(uniffi::Enum)]
@@ -26,7 +27,19 @@ pub enum Permission {
     Viewer,
     Participant,
     Editor,
-    OwnDevice,
+    Owner,
+}
+
+impl Permission {
+    /// Map only the closed set exposed by both native forms.
+    fn role(self) -> Role {
+        match self {
+            Self::Viewer => Role::Viewer,
+            Self::Participant => Role::Participant,
+            Self::Editor => Role::Editor,
+            Self::Owner => Role::Owner,
+        }
+    }
 }
 
 #[derive(uniffi::Enum)]
@@ -88,6 +101,7 @@ impl Mobile {
                 device: p.address.device.to_string(),
                 role: format!("{:?}", p.role),
                 fingerprint: p.fingerprint,
+                full: p.since == 1,
             })
             .collect())
     }
@@ -110,6 +124,39 @@ impl Mobile {
             Err(error) => return Err(error),
         };
         match self.publish_change(Control::Rotate { archive }).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    /// Membership changes apply to every device on the selected account at one known epoch.
+    pub async fn change_access(
+        &self,
+        archive: String,
+        epoch: i64,
+        account: String,
+        permission: Permission,
+        transfer: bool,
+    ) -> Result<()> {
+        let archive = match id(&archive) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let account = match id(&account) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match self
+            .publish_change(Control::Access {
+                archive,
+                epoch,
+                account,
+                role: permission.role(),
+                transfer,
+            })
+            .await
+        {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
@@ -187,12 +234,7 @@ impl Mobile {
             Ok(value) => value,
             Err(_) => return Err(Fault::Trust),
         };
-        let role = match permission {
-            Permission::Viewer => Role::Viewer,
-            Permission::Participant => Role::Participant,
-            Permission::Editor => Role::Editor,
-            Permission::OwnDevice => Role::Owner,
-        };
+        let role = permission.role();
         let history = match history {
             GrantHistory::Full => History::Full,
             GrantHistory::Current => History::Current,

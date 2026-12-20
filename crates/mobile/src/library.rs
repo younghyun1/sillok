@@ -29,6 +29,7 @@ pub struct Book {
     pub kind: String,
     pub role: String,
     pub partial: bool,
+    pub epoch: i64,
 }
 
 #[derive(uniffi::Record)]
@@ -90,6 +91,7 @@ impl Mobile {
                 kind: a.kind,
                 role: role_name(a.role).into(),
                 partial: a.partial,
+                epoch: a.scope.epoch,
             })
             .collect();
         let categories = state

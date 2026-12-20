@@ -101,6 +101,40 @@ pub(super) async fn install(cx: &mut Pg, change: &Prepared, owner: Uuid, same: b
         .map(|entry| entry.identity.device)
         .collect();
     if same {
+        // Pending invitations are signed for a fixed role. Require acceptance or explicit removal first.
+        let pending = match m::table
+            .filter(m::member_stream_id.eq(id))
+            .filter(m::member_accepted.eq(false))
+            .filter(m::member_device_id.eq_any(&keep))
+            .select((m::member_device_id, m::member_role))
+            .limit(sillok_wire::membership::DEVICE_LIMIT as i64)
+            .load::<(Uuid, Membership)>(cx)
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        for (device, role) in pending {
+            if !doc
+                .members
+                .iter()
+                .any(|m| m.identity.device == device && Membership::from(m.role) == role)
+            {
+                return Err(Error::Conflict);
+            }
+        }
+        // Delete stale key packets even when the same device may receive a new invitation later.
+        match diesel::delete(
+            p::table
+                .filter(p::parcel_stream_id.eq(id))
+                .filter(p::parcel_device_id.ne_all(&keep)),
+        )
+        .execute(cx)
+        .await
+        {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
         match diesel::delete(
             m::table
                 .filter(m::member_stream_id.eq(id))
@@ -155,18 +189,23 @@ pub(super) async fn install(cx: &mut Pg, change: &Prepared, owner: Uuid, same: b
         Err(error) => return Err(error.into()),
     }
     use super::schema::stream as s;
-    let count: i64 = match m::table
+    let roles = match m::table
         .filter(m::member_stream_id.eq(id))
         .filter(m::member_accepted)
-        .count()
-        .get_result(cx)
+        .select(m::member_role)
+        .limit(sillok_wire::membership::DEVICE_LIMIT as i64)
+        .load::<Membership>(cx)
         .await
     {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    // A pending invitation cannot inherit sole control. Abort the complete stream transition.
+    if !roles.contains(&Membership::Owner) {
+        return Err(Error::Forbidden);
+    }
     match diesel::update(s::table.find(id))
-        .set(s::stream_members.eq(count as i32))
+        .set(s::stream_members.eq(roles.len() as i32))
         .execute(cx)
         .await
     {

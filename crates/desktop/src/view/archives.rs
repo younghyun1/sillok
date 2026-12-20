@@ -55,7 +55,7 @@ pub fn view<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
             ));
         if let Some(d) = dest.filter(|d| d.service.is_some()) {
             body = body.push(receipts(app, d));
-            for p in &form.peers {
+            for (index, p) in form.peers.iter().enumerate() {
                 let mine = p.address.device == state.device;
                 let label = if mine {
                     "This device"
@@ -88,6 +88,44 @@ pub fn view<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
                         ));
                     }
                     body = body.push(actions.wrap());
+                    let account = p.address.account;
+                    if owner
+                        && shared
+                        && account != state.account
+                        && !form.peers[..index]
+                            .iter()
+                            .any(|entry| entry.address.account == account)
+                    {
+                        let full = form
+                            .peers
+                            .iter()
+                            .filter(|entry| entry.address.account == account)
+                            .all(|entry| entry.since == 1);
+                        body = body.push(small(format!("Account {account} · all devices")));
+                        let mut levels = row![].spacing(5);
+                        for (label, role, transfer) in [
+                            ("View", Role::Viewer, false),
+                            ("Check in", Role::Participant, false),
+                            ("Edit", Role::Editor, false),
+                            ("Owner", Role::Owner, false),
+                            ("Transfer ownership", Role::Owner, true),
+                        ] {
+                            if role == Role::Owner && !full || role == p.role && !transfer {
+                                continue;
+                            }
+                            levels = levels.push(labelled(
+                                label,
+                                L(Ask(Operation::Access {
+                                    account,
+                                    epoch: a.scope.epoch,
+                                    role,
+                                    transfer,
+                                })),
+                                Kind::Outline,
+                            ));
+                        }
+                        body = body.push(levels.wrap().vertical_spacing(6));
+                    }
                 }
             }
             if owner && c.signed_in {

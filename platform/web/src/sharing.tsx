@@ -71,6 +71,13 @@ export function Sharing(props: Props) {
               </Show>
             </Show>
           </div>}</For>
+          <Show when={archive()?.role === "owner" && archive()?.kind === "shared"}>
+            <For each={peers().filter((p, i, list) => p.address.account !== app.state().account &&
+              list.findIndex(m => m.address.account === p.address.account) === i)}>{p =>
+                <RolePicker account={p.address.account} members={peers().filter(m => m.address.account === p.address.account)}
+                  archive={archive()} role={p.role} control={props.control} />
+            }</For>
+          </Show>
         </details>
         <Show when={archive()?.role === "owner" && selected()} keyed>{id =>
           <Show when={archive()}>{current => <>
@@ -83,6 +90,34 @@ export function Sharing(props: Props) {
       </Show>
     </section>
   </>;
+}
+
+const roles: Role[] = ["viewer", "participant", "editor", "owner"];
+
+function RolePicker(props: { account: string; members: Peer[]; archive?: Archive | undefined; role: Role; control: ControlAction }) {
+  const full = () => props.members.every(peer => peer.since === 1);
+  function change(role: Role, transfer: boolean): void {
+    const current = props.archive;
+    if (!current || role === props.role && !transfer) return;
+    const text = transfer ? "Transfer ownership to " + props.account + "? Your account becomes an editor." :
+      "Set " + props.account + " to " + role + " on every device? History access stays the same.";
+    void props.control({ action: "access", archive: current.scope.archive, account: props.account,
+      epoch: current.scope.epoch, role, transfer }, text + " This rotates the archive key.");
+  }
+  return <div class="peer">
+    <label>Account · {props.members.length} devices<code>{props.account}</code>
+      <select value={props.role} onChange={e => {
+        const role = e.currentTarget.value as Role;
+        e.currentTarget.value = props.role;
+        change(role, false);
+      }}>
+        <For each={roles}>{role => <option value={role} disabled={role === "owner" && !full()}>{role}</option>}</For>
+      </select>
+    </label>
+    <Show when={full()} fallback={<small>Ownership requires full history on every device.</small>}>
+      <button class="danger" onClick={() => change("owner", true)}>Transfer ownership</button>
+    </Show>
+  </div>;
 }
 
 function Invite(props: Props & { archive: Archive }) {
@@ -139,7 +174,10 @@ function Invite(props: Props & { archive: Archive }) {
       <Show when={error()}><p role="alert">{error()}</p></Show>
       <Show when={verified()} fallback={<button class="outline" disabled={!pair()} onClick={() => void check()}>Verify identity</button>}>
         <small>Compare the fingerprint with the recipient before granting access.</small><code>{verified()}</code>
-        <button class="primary" onClick={() => void share()}>Grant access</button>
+        <Show when={shared() && role() === "owner" && history() === "current"}>
+          <small>Owners need full history or a new empty list.</small>
+        </Show>
+        <button class="primary" disabled={shared() && role() === "owner" && history() === "current"} onClick={() => void share()}>Grant access</button>
       </Show>
       <Show when={grant()}><p>Give the recipient this approval code through another channel.</p><Pairing value={grant()}/></Show>
     </div>

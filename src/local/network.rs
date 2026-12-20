@@ -47,6 +47,13 @@ pub enum Control {
         role: Role,
         history: History,
     },
+    Access {
+        archive: Uuid,
+        epoch: i64,
+        account: Uuid,
+        role: Role,
+        transfer: bool,
+    },
     Remove {
         archive: Uuid,
         address: Address,

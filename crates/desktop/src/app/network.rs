@@ -207,6 +207,18 @@ impl App {
             }
             Operation::Publish => Control::Publish { archive },
             Operation::Rotate => Control::Rotate { archive },
+            Operation::Access {
+                account,
+                epoch,
+                role,
+                transfer,
+            } => Control::Access {
+                archive,
+                account,
+                epoch,
+                role,
+                transfer,
+            },
             Operation::Remove(address) => Control::Remove { archive, address },
             Operation::Revoke(device) => Control::Revoke { device },
             Operation::DisableGit => Control::Git {

@@ -129,6 +129,7 @@ impl Roster {
                 || !devices.insert(member.identity.device)
                 || !(1..=scope.epoch).contains(&member.since)
                 || !(0..=self.position).contains(&member.after)
+                || member.role == Role::Owner && (member.since != 1 || member.after != 0)
                 || member.eligible_ms > self.changed_ms
                 || jiff::Timestamp::from_millisecond(member.eligible_ms).is_err()
                 || member.identity.durable.len() != 2592

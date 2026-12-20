@@ -8,6 +8,7 @@ mod issuer;
 mod measure;
 mod metrics;
 mod packet;
+mod permissions;
 mod postgres;
 mod recovery;
 mod resources;

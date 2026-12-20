@@ -55,6 +55,22 @@ impl Flow {
                 Next::Account(Account::Device(Box::new(command))),
             ),
             Control::Rotate { archive } => self.rotate(vault, archive, Policy::Rotate),
+            Control::Access {
+                archive,
+                epoch,
+                account,
+                role,
+                transfer,
+            } => self.rotate(
+                vault,
+                archive,
+                Policy::Access {
+                    epoch,
+                    account,
+                    role,
+                    transfer,
+                },
+            ),
             Control::Remove { archive, address } => {
                 self.rotate(vault, archive, Policy::Remove(address))
             }

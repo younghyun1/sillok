@@ -25,6 +25,12 @@ pub enum Policy {
         role: Role,
         history: History,
     },
+    Access {
+        epoch: i64,
+        account: Uuid,
+        role: Role,
+        transfer: bool,
+    },
     Remove(Address),
     Rotate,
 }
@@ -116,6 +122,41 @@ impl Vault {
         let mut past = Vec::new();
         match policy {
             Policy::Rotate => {}
+            Policy::Access {
+                epoch,
+                account,
+                role,
+                transfer,
+            } => {
+                if !shared || account == self.account || transfer && role != Role::Owner {
+                    return Err(Domain::Denied.into());
+                }
+                if epoch != pin.scope.epoch {
+                    return Err(Domain::Conflict.into());
+                }
+                let mut found = false;
+                for peer in &mut members {
+                    if transfer && peer.account == self.account {
+                        peer.role = Role::Editor;
+                    }
+                    if peer.account != account {
+                        continue;
+                    }
+                    if (role == Role::Owner && (peer.since != 1 || peer.after != 0))
+                        || (peer.role == role && !transfer)
+                    {
+                        return Err(Domain::Denied.into());
+                    }
+                    found = true;
+                    if peer.role == Role::Viewer {
+                        peer.eligible_ms = now.as_millisecond();
+                    }
+                    peer.role = role;
+                }
+                if !found {
+                    return Err(Domain::Reference.into());
+                }
+            }
             Policy::Remove(address) => {
                 let len = members.len();
                 if address.device == self.device.id {
@@ -139,6 +180,7 @@ impl Vault {
                     Err(error) => return Err(error.into()),
                 };
                 if actual != fingerprint
+                    || role == Role::Owner && history == History::Current
                     || (!shared
                         && (contact.account != self.account
                             || role != Role::Owner

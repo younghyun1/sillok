@@ -215,3 +215,43 @@ pub(super) fn fence(conn: &Connection, id: Uuid, role: Role, now: Timestamp) -> 
     }
     Ok(())
 }
+
+/// Promotion re-arms previously inert reminders in the same transaction as the role update.
+/// Page by key so memory stays bounded even for a large shared list.
+pub(super) fn enable(
+    conn: &Connection,
+    archive: Uuid,
+    account: Uuid,
+    now: Timestamp,
+) -> Result<(), Error> {
+    use crate::vault::deadlines;
+    use sillok_core::client::Ref;
+    let mut after = Uuid::nil();
+    let mut stmt = match conn.prepare_cached(
+        "SELECT preference_item_id FROM preference WHERE preference_archive_id=?1
+        AND preference_enabled=1 AND preference_item_id>?2 ORDER BY preference_item_id LIMIT 32",
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    loop {
+        let rows = match stmt.query_map(params![archive, after], |row| row.get::<_, Uuid>(0)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let items = match rows.collect::<rusqlite::Result<Vec<_>>>() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        for &item in &items {
+            match deadlines::refresh(conn, Ref { archive, item }, account, now, false) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            after = item;
+        }
+        if items.len() < 32 {
+            return Ok(());
+        }
+    }
+}

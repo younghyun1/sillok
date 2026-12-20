@@ -246,6 +246,10 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match crate::permissions::exercise(&a, &b, archive).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match a
         .control(Control::Remove {
             archive,
@@ -271,7 +275,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
     {
         return Err("withdrawn membership still active".into());
     }
-    match a.caught_up(archive, 3, 4).await {
+    match a.caught_up(archive, 5, 4).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -284,7 +288,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     }
     let report = serde_json::json!({"group":group,"protocols":["sse","webtransport"],"verified_position":4,
-        "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"classical_refused":true,"weak_acr_refused":true});
+        "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"roles_checked":true,"classical_refused":true,"weak_acr_refused":true});
     println!("{report}");
     Ok(())
 }

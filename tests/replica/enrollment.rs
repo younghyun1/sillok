@@ -18,7 +18,7 @@ use sillok_wire::{
 };
 use uuid::Uuid;
 /// Two clients receive the same signed membership but only their own grants.
-fn parcel(doc: &[u8], v: &Vault, issuer: &Vault) -> Result<Admission> {
+pub(super) fn parcel(doc: &[u8], v: &Vault, issuer: &Vault) -> Result<Admission> {
     let signer = match issuer.worker_device() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
