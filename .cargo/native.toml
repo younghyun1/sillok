@@ -1,0 +1,29 @@
+# Keep machine-specific artifacts in target/<host>/native, separate from release packages.
+[profile.native]
+inherits = "release"
+
+[build]
+rustflags = ["-Ctarget-cpu=native"]
+
+[unstable]
+# The workspace builds panic_unwind, and std must depend on that same copy.
+build-std-features = ["backtrace", "panic-unwind"]
+
+[env]
+# cc-rs reads target-specific flags. MSVC keeps its own optimization switches.
+CFLAGS_x86_64_unknown_linux_gnu = "-O3 -march=native"
+CXXFLAGS_x86_64_unknown_linux_gnu = "-O3 -march=native"
+CFLAGS_x86_64_unknown_linux_musl = "-O3 -march=native"
+CXXFLAGS_x86_64_unknown_linux_musl = "-O3 -march=native"
+CFLAGS_x86_64_apple_darwin = "-O3 -march=native"
+CXXFLAGS_x86_64_apple_darwin = "-O3 -march=native"
+CFLAGS_x86_64_pc_windows_gnu = "-O3 -march=native"
+CXXFLAGS_x86_64_pc_windows_gnu = "-O3 -march=native"
+
+# AArch64 compilers select both ISA extensions and CPU tuning with -mcpu.
+CFLAGS_aarch64_unknown_linux_gnu = "-O3 -mcpu=native"
+CXXFLAGS_aarch64_unknown_linux_gnu = "-O3 -mcpu=native"
+CFLAGS_aarch64_unknown_linux_musl = "-O3 -mcpu=native"
+CXXFLAGS_aarch64_unknown_linux_musl = "-O3 -mcpu=native"
+CFLAGS_aarch64_apple_darwin = "-O3 -mcpu=native"
+CXXFLAGS_aarch64_apple_darwin = "-O3 -mcpu=native"

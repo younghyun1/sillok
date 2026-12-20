@@ -1,7 +1,18 @@
-# The default binaries run on any CPU supported by their target triple.
-# Local profiling may opt into RUSTFLAGS=-Ctarget-cpu=native.
+[alias]
+# Only these commands load host CPU flags. Packages can run on a different CPU.
+native-build = [
+    "build", "--locked", "--target", "host-tuple",
+    "--config", ".cargo/native.toml", "--profile", "native",
+]
+native = [
+    "native-build", "--bins",
+    "-p", "sillok", "-p", "sillok-desktop", "-p", "sillok-helper", "-p", "sillok-update",
+    "--features", "sillok-desktop/gpu,sillok-helper/quic",
+]
+
 [unstable]
 build-std = ["core", "alloc", "std", "panic_unwind"]
+
 [env]
 # Use version-prefixed AWS-LC symbols. Some distributions also expose AWS-LC
 # as libcrypto.so, masking the OpenSSL API required by bundled SQLCipher.
