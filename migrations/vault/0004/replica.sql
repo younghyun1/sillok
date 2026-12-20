@@ -83,3 +83,11 @@ CREATE TABLE IF NOT EXISTS withdrawn (
     withdrawn_archive_id BLOB NOT NULL CONSTRAINT withdrawn_pk PRIMARY KEY REFERENCES archive(archive_id),
     withdrawn_at_ms INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS baseline_anchor (
+    baseline_anchor_archive_id BLOB NOT NULL REFERENCES archive(archive_id) ON DELETE CASCADE,
+    baseline_anchor_revision BLOB NOT NULL CHECK(length(baseline_anchor_revision)=16),
+    baseline_anchor_action BLOB NOT NULL CHECK(length(baseline_anchor_action)=16),
+    baseline_anchor_body BLOB NOT NULL CHECK(length(baseline_anchor_body)<=512),
+    CONSTRAINT baseline_anchor_pk PRIMARY KEY(baseline_anchor_archive_id,baseline_anchor_revision)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS baseline_anchor_action_idx ON baseline_anchor(baseline_anchor_archive_id,baseline_anchor_action);

@@ -95,6 +95,7 @@ diesel::table! {
         member_device_id -> Uuid,
         member_account_id -> Uuid,
         member_role -> MemberRoleKind,
+        member_joined -> Int8,
         member_since -> Int8,
         member_after -> Int8,
         member_accepted -> Bool,

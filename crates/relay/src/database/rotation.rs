@@ -9,7 +9,7 @@ use diesel::{prelude::*, upsert::excluded};
 use diesel_async::{AsyncPgConnection as Pg, RunQueryDsl};
 use jiff::Timestamp;
 use sillok_wire::{
-    box_key::Ciphertext,
+    baseline::Snapshot,
     grant::Grant,
     membership::{SNAPSHOT_LIMIT, Signed},
 };
@@ -39,7 +39,7 @@ pub(super) struct Prepared {
 
 impl Prepared {
     /// Enforce independent roster, grant and snapshot budgets.
-    pub fn new(doc: Signed, grants: &[Grant], baseline: Option<&Ciphertext>) -> Result<Self> {
+    pub fn new(doc: Signed, grants: &[Grant], baseline: Option<&Snapshot>) -> Result<Self> {
         let pin = match doc.pin() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -123,6 +123,7 @@ pub(super) async fn install(cx: &mut Pg, change: &Prepared, owner: Uuid, same: b
                 m::member_device_id.eq(entry.identity.device),
                 m::member_role.eq(Membership::from(entry.role)),
                 m::member_after.eq(entry.after),
+                m::member_joined.eq(doc.scope.epoch),
                 m::member_since.eq(entry.since),
                 m::member_accepted.eq(owner == entry.identity.device),
             )

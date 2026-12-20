@@ -1,0 +1,15 @@
+DROP TABLE audit;
+DROP TABLE ack;
+DROP TABLE operation;
+DROP TABLE bundle;
+DROP TABLE parcel;
+DROP TABLE roster;
+DROP TABLE member;
+DROP TABLE stream;
+DROP TABLE renewal;
+DROP TABLE login;
+DROP TABLE challenge;
+DROP TABLE enrollment;
+DROP TABLE device;
+DROP TABLE account;
+DROP TYPE member_role_kind;

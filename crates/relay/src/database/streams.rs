@@ -37,6 +37,7 @@ fn head((stream, access, ack): (Stream, Access, Option<i64>)) -> Result<Head> {
         role: access.member_role.into(),
         after: access.member_after,
         since: access.member_since,
+        joined: access.member_joined,
         accepted: access.member_accepted,
         acknowledged,
     })
@@ -199,7 +200,7 @@ pub async fn accept(pool: &Pool, actor: Principal, request: Accept) -> Result<()
         let count = match diesel::update(
             parcel::table
                 .filter(parcel::parcel_stream_id.eq(id))
-                .filter(parcel::parcel_epoch.eq(request.scope.epoch))
+                .filter(parcel::parcel_epoch.eq(access.member_joined))
                 .filter(parcel::parcel_device_id.eq(actor.device))
                 .filter(parcel::parcel_invitation_id.eq(request.id))
                 .filter(parcel::parcel_expires.gt(now))

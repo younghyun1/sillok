@@ -116,6 +116,19 @@ impl Grant {
         head: &[u8; 32],
         now: Timestamp,
     ) -> Result<()> {
+        if self.invitation.expires <= now {
+            return Err(Error::Scope);
+        }
+        self.authenticate(owner, account, recipient, head)
+    }
+
+    fn authenticate(
+        &self,
+        owner: &Identity,
+        account: Uuid,
+        recipient: &Identity,
+        head: &[u8; 32],
+    ) -> Result<()> {
         let inv = &self.invitation;
         if self.version != VERSION || self.packet.len() > 16384 {
             return Err(Error::Version);
@@ -124,8 +137,7 @@ impl Grant {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        if inv.expires <= now
-            || inv.owner != owner.device
+        if inv.owner != owner.device
             || inv.account != account
             || inv.device != recipient.device
             || inv.fingerprint != fingerprint
@@ -153,6 +165,60 @@ impl Grant {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        self.decrypt(recipient)
+    }
+
+    /// Already admitted members may be offline beyond invitation expiry. Authenticate signed continuity
+    /// and the unchanged recipient identity before opening a later key packet.
+    pub fn rotate(
+        &self,
+        prior: &crate::membership::Signed,
+        next: &crate::membership::Signed,
+        issuer: Uuid,
+        account: Uuid,
+        recipient: &Device,
+    ) -> Result<Key> {
+        let current = &next.roster;
+        match next.successor(prior, issuer, current.position) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let before = match prior.roster.member(account, recipient.id) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let after = match current.member(account, recipient.id) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let owner = match prior.roster.member(issuer, current.owner) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let invitation = &self.invitation;
+        if before.identity != after.identity
+            || after.identity != recipient.identity()
+            || before.after != after.after
+            || before.since != after.since
+            || invitation.next != current.scope
+            || invitation.previous != prior.roster.scope
+            || invitation.role != after.role
+            || invitation.history != History::Current
+        {
+            return Err(Error::Scope);
+        }
+        match self.authenticate(&owner.identity, account, &after.identity, &current.previous) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let keys = match self.decrypt(recipient) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(keys.current)
+    }
+
+    fn decrypt(&self, recipient: &Device) -> Result<Keys> {
         let data = match recipient.receive(&self.packet) {
             Ok(value) => value,
             Err(error) => return Err(error),

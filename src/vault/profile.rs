@@ -224,6 +224,10 @@ impl Vault {
 
     /// Authorize an additional short-lived Work connection for a CLI handler.
     pub(crate) fn work_store(&self) -> Result<crate::storage::sqlite::open::Store, Error> {
+        match super::archive::access(&self.conn, self.work, self.account) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         let conn = match cipher::connect(&self.path, &self.key) {
             Ok(value) => value,
             Err(error) => return Err(error),

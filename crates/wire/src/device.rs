@@ -22,7 +22,7 @@ pub struct Proof {
 }
 
 /// A trusted device identity must be pinned independently of the relay.
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Identity {
     pub device: Uuid,

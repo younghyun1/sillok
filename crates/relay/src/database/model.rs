@@ -44,6 +44,7 @@ pub struct Access {
     pub member_device_id: Uuid,
     pub member_account_id: Uuid,
     pub member_role: Membership,
+    pub member_joined: i64,
     pub member_since: i64,
     pub member_after: i64,
     pub member_accepted: bool,

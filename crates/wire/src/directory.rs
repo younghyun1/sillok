@@ -1,7 +1,7 @@
 //! Bounded account discovery, invitation delivery and stream heads.
 
 use crate::{
-    box_key::Ciphertext, device::Identity, grant::Grant, membership::Signed, protocol::Cursor,
+    baseline::Snapshot, device::Identity, grant::Grant, membership::Signed, protocol::Cursor,
 };
 use serde::{Deserialize, Serialize};
 use sillok_core::policy::{Role, Scope};
@@ -33,6 +33,8 @@ pub struct Head {
     pub role: Role,
     pub after: i64,
     pub since: i64,
+    /// The first key parcel remains redeemable across unrelated subsequent rotations.
+    pub joined: i64,
     pub accepted: bool,
     pub acknowledged: i64,
 }
@@ -44,7 +46,7 @@ pub struct Admission {
     pub membership: Signed,
     pub issuer: Contact,
     pub grant: Option<Grant>,
-    pub snapshot: Option<Ciphertext>,
+    pub snapshot: Option<Snapshot>,
 }
 
 /// Activation of an invitation is one-use, scoped and bound to the authenticated recipient.

@@ -2,7 +2,7 @@
 
 use crate::{
     Error, Result, VERSION,
-    box_key::Ciphertext,
+    baseline::Snapshot,
     device::{Device, Identity, Proof},
     grant::Grant,
 };
@@ -16,7 +16,7 @@ pub const DEVICE_LIMIT: usize = 48;
 pub const SNAPSHOT_LIMIT: usize = 16 * 1024 * 1024;
 
 /// The first epoch and position delimit both historical access and the first acceptable cursor.
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Member {
     pub account: Uuid,
@@ -54,7 +54,7 @@ pub struct Signed {
 pub struct Rotation {
     pub membership: Signed,
     pub grants: Vec<Grant>,
-    pub snapshot: Option<Ciphertext>,
+    pub snapshot: Option<Snapshot>,
 }
 
 /// A domain-specific commitment used for pins and encrypted baseline checks.

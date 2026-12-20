@@ -54,8 +54,7 @@ impl Series {
         };
         let row = match next {
             Some(r) => r,
-            None if id.is_none() => return Ok(None),
-            None => return Err(Domain::Conflict.into()),
+            None => return self.baseline(conn, id),
         };
         let bytes: Vec<u8> = match row.get(0) {
             Ok(value) => value,
@@ -72,7 +71,34 @@ impl Series {
         Ok(previous.anchor(closed))
     }
 
-    /// Sum contributions after supersession, across all reminder times in this period.
+    /// Resume a completion-relative series without importing any check-in history.
+    fn baseline(self, conn: &Connection, id: Option<Uuid>) -> Result<Option<Anchor>, Error> {
+        if !self.member.is_nil() {
+            return match id {
+                Some(_) => Err(Domain::Conflict.into()),
+                None => Ok(None),
+            };
+        }
+        let raw=match conn.query_row("SELECT baseline_anchor_body FROM baseline_anchor WHERE baseline_anchor_archive_id=?1
+            AND baseline_anchor_revision=?2 AND (?3 IS NULL OR baseline_anchor_action=?3)",
+            params![self.archive,self.revision,id],|r|r.get::<_,Vec<u8>>(0)).optional() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match raw {
+            Some(raw) => {
+                let value = match serde_json::from_slice(&raw) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                Ok(Some(value))
+            }
+            None if id.is_none() => Ok(None),
+            _ => Err(Domain::Conflict.into()),
+        }
+    }
+
+    /// Sum only winning amounts in a bounded window.
     pub fn total(self, conn: &Connection, from: Timestamp, until: Timestamp) -> Result<u64, Error> {
         let value:i64=match conn.query_row("SELECT coalesce(sum(outcome_amount),0) FROM outcome WHERE outcome_archive_id=?1
             AND outcome_revision=?2 AND outcome_member=?3 AND outcome_due_ms>=?4 AND outcome_due_ms<?5 AND outcome_winner=1",
