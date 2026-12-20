@@ -205,6 +205,15 @@ impl Lab {
         })
     }
 
+    /// Wait for the upload worker to take its permit while a test transaction holds the stream.
+    #[cfg(unix)]
+    pub(crate) fn verification_slots(&self) -> Result<usize> {
+        match self.service.upgrade() {
+            Some(app) => Ok(app.crypto.available_permits()),
+            None => Err(anyhow::anyhow!("relay stopped during upload")),
+        }
+    }
+
     /// Counters are observed inside the test process without a public diagnostics endpoint.
     pub fn pages(&self) -> Result<sillok_relay::cache::policy::Counts> {
         match self.service.upgrade() {

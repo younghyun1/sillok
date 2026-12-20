@@ -4,7 +4,7 @@ use crate::{
     error::Result,
     identity::credential::{Change, Grant, Identity, Methods},
     repository::{
-        auth::{Factors, Logins, Stored},
+        auth::{Factors, Logins, Refresh, Stored},
         session::Principal,
     },
 };
@@ -24,7 +24,7 @@ impl Logins for Postgres {
     async fn sign_in(&self, grant: Grant, exchange: &Exchange) -> Result<Session> {
         accounts::sign_in(&self.0, grant, exchange).await
     }
-    async fn refresh(&self, request: Renew) -> Result<Session> {
+    async fn refresh(&self, request: Renew) -> Result<Refresh> {
         sessions::refresh(&self.0, request).await
     }
     async fn logout(&self, actor: Principal) -> Result<()> {
@@ -60,7 +60,7 @@ impl Factors for Postgres {
     async fn existing_keys(&self, user: Identity) -> Result<Vec<Vec<u8>>> {
         factors::existing_keys(&self.0, user).await
     }
-    async fn change(&self, user: Identity, change: Change) -> Result<()> {
+    async fn change(&self, user: Identity, change: Change) -> Result<Uuid> {
         security::change(&self.0, user, change).await
     }
 }

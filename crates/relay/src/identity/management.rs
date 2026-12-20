@@ -243,10 +243,13 @@ pub async fn change(app: &State, ticket: Secret, change: Option<Change>) -> Resu
 
 /// End active streams after the database revocation commits.
 async fn apply(app: &State, user: Identity, change: Change) -> Result<Reply> {
-    match app.store.change(user, change).await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    app.signal(Wake::All);
-    Ok(Reply::Changed)
+    app.publish(move |service| async move {
+        let account = match service.store.change(user, change).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        service.signal(Wake::Account(account));
+        Ok(Reply::Changed)
+    })
+    .await
 }

@@ -111,20 +111,36 @@ async fn serve(db: Database) -> Result<()> {
             .serve(api.into_make_service_with_connect_info::<SocketAddr>());
     let mut server = std::pin::pin!(server);
     tracing::info!(listen=%settings.address,"Starting encrypted relay");
-    let result = tokio::select! {
-        value=server.as_mut()=>return match value{Ok(())=>Ok(()),Err(error)=>Err(error.into())},
-        value=shutdown()=>value,
-        value=alternate=>value,
-        value=supervise(&app,&mut lease)=>value,
+    let (result, finished) = tokio::select! {
+        value = server.as_mut() => {
+            let status = match value {
+                Ok(()) => Ok(()),
+                Err(error) => Err(error.into()),
+            };
+            (status, true)
+        },
+        value = shutdown() => (value, false),
+        value = alternate => (value, false),
+        value = supervise(&app, &mut lease) => (value, false),
     };
     app.ready.store(false, Ordering::Release);
     app.signal(Wake::All);
-    handle.graceful_shutdown(Some(Duration::from_secs(8)));
-    match server.await {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
+    let stopped = if finished {
+        result
+    } else {
+        handle.graceful_shutdown(Some(Duration::from_secs(8)));
+        match server.await {
+            Ok(_) => result,
+            Err(error) => Err(error.into()),
+        }
+    };
+    match app.publications.drain().await {
+        Ok(()) => stopped,
+        Err(error) => {
+            tracing::warn!("Database writes still active at shutdown");
+            Err(error)
+        }
     }
-    result
 }
 
 /// React to a dropped database connection without repeatedly querying the stream tables.

@@ -76,6 +76,12 @@ pub(super) async fn exercise(
 
     let mut retired = Vec::new();
     for (device, session) in ids {
+        if retired.is_empty() {
+            match crate::disconnect::replay(lab, &device, &session).await {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let renewal = match Renew::create(&device, &session.refresh) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),

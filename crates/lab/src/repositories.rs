@@ -176,6 +176,10 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
             Err(error) => return Err(error),
         }
     }
+    match crate::disconnect::upload(lab, &mut producer, &session).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match fixture {
         Some(instance) if options.channel == Channel::Untrusted => {
             match tokio::task::spawn_blocking(move || drop(instance)).await {
@@ -212,7 +216,7 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
         Err(error) => return Err(error),
     };
     Ok(
-        json!({"storage":format!("{:?}",options.storage),"channel":format!("{:?}",options.channel),"expiry_checked":options.check_expiry,"workloads":times,"measured":before,"final":after,"logout_rejected":true}),
+        json!({"storage":format!("{:?}",options.storage),"channel":format!("{:?}",options.channel),"expiry_checked":options.check_expiry,"workloads":times,"measured":before,"final":after,"logout_rejected":true,"reset_committed_once":true}),
     )
 }
 

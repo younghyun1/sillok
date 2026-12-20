@@ -243,7 +243,7 @@ async fn apply(tx: &mut Pg, handle: Uuid, change: Change) -> Result<()> {
 }
 
 /// Rotate the authorization version and revoke device logins without changing any archive key.
-pub async fn change(pool: &Pool, user: Identity, change: Change) -> Result<()> {
+pub async fn change(pool: &Pool, user: Identity, change: Change) -> Result<Uuid> {
     let mut cx = match acquire(pool).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -293,7 +293,7 @@ pub async fn change(pool: &Pool, user: Identity, change: Change) -> Result<()> {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok(())
+        Ok(actor)
     })
     .await
 }

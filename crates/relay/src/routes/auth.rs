@@ -3,7 +3,10 @@
 use super::access::{ACCESS, Body, REFRESH, browser, cookie};
 use crate::{
     error::{Error, Result},
-    repository::{auth::Logins, session::Principal},
+    repository::{
+        auth::{Logins, Refresh},
+        session::Principal,
+    },
     service::context::{State as App, Wake},
 };
 use axum::{
@@ -83,12 +86,20 @@ pub async fn complete(
     if !app.limits.allow(3, grant.user.subject, 12) {
         return Err(Error::Busy);
     }
-    let session = match app.store.sign_in(grant, &exchange).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    app.signal(Wake::Device(session.device));
-    response(session, web)
+    let result = app
+        .publish(move |service| async move {
+            let session = match service.store.sign_in(grant, &exchange).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            service.signal(Wake::Device(session.device));
+            Ok(session)
+        })
+        .await;
+    match result {
+        Ok(session) => response(session, web),
+        Err(error) => Err(error),
+    }
 }
 
 /// Renewal cannot extend the original authentication time.
@@ -111,18 +122,33 @@ pub async fn renew(
         };
         request.refresh = refresh;
     }
-    let _permit = match app.crypto.try_acquire() {
-        Ok(permit) => permit,
-        Err(_) => return Err(Error::Busy),
-    };
-    let device = request.device;
-    let result = app.store.refresh(request).await;
-    let session = match result {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    app.signal(Wake::Device(device));
-    response(session, web)
+    let result = app
+        .publish(move |service| async move {
+            let permit = match service.crypto.try_acquire() {
+                Ok(value) => value,
+                Err(_) => return Err(Error::Busy),
+            };
+            let refresh = match service.store.refresh(request).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            drop(permit);
+            match refresh {
+                Refresh::Rotated(session) => {
+                    service.signal(Wake::Device(session.device));
+                    Ok(session)
+                }
+                Refresh::Reused(login) => {
+                    service.signal(Wake::Session(login));
+                    Err(Error::Unauthorized)
+                }
+            }
+        })
+        .await;
+    match result {
+        Ok(session) => response(session, web),
+        Err(error) => Err(error),
+    }
 }
 
 /// Cookie clearing is scoped to the exact host. Native clients discard both credentials locally.
@@ -131,11 +157,20 @@ pub async fn logout(
     actor: Principal,
     headers: HeaderMap,
 ) -> Result<Response> {
-    match app.store.logout(actor).await {
+    let result = app
+        .publish(move |service| async move {
+            match service.store.logout(actor).await {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            service.signal(Wake::Session(actor.login));
+            Ok(())
+        })
+        .await;
+    match result {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    app.signal(Wake::Session(actor.login));
     let mut response = Json(()).into_response();
     if matches!(browser(&headers, &app), Ok(true)) {
         match set(&mut response, ACCESS, "", 0) {

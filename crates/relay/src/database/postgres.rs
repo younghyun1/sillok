@@ -58,7 +58,7 @@ impl Changes for Postgres {
         batch: Upload,
         size: usize,
         large: bool,
-    ) -> Result<Accepted> {
+    ) -> Result<(Accepted, bool)> {
         append::append(&self.0, actor, stream, batch, size, large).await
     }
     async fn acknowledge(

@@ -113,6 +113,9 @@ impl Feed {
                 Ok(Wake::Device(device)) if device == self.actor.device => {
                     return Notice::Reconcile;
                 }
+                Ok(Wake::Account(account)) if account == self.actor.account => {
+                    return Notice::Expired;
+                }
                 Ok(Wake::Session(login)) if login == self.actor.login => return Notice::Expired,
                 Ok(Wake::All) | Err(_) => return Notice::Reconcile,
                 _ => {}

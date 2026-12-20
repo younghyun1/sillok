@@ -103,7 +103,7 @@ pub async fn append(
     upload: Upload,
     size: usize,
     large: bool,
-) -> Result<Accepted> {
+) -> Result<(Accepted, bool)> {
     let batch = match prepare(pool, actor, upload, size, large).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -115,7 +115,7 @@ pub async fn append(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let result: Result<Option<Accepted>> = conn
+    let result: Result<Option<(Accepted, bool)>> = conn
         .transaction(async |cx| {
             let (stream, member) = match actor.lock(cx, id).await {
                 Ok(value) => value,
@@ -201,13 +201,16 @@ pub async fn append(
                     Err(error) => return Err(error),
                 }
             }
-            Ok(Some(Accepted {
-                cursor: Cursor {
-                    generation: stream.stream_generation,
-                    position,
+            Ok(Some((
+                Accepted {
+                    cursor: Cursor {
+                        generation: stream.stream_generation,
+                        position,
+                    },
+                    receipts,
                 },
-                receipts,
-            }))
+                !pending.is_empty(),
+            )))
         })
         .await;
     match result {

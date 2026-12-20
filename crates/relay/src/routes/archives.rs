@@ -3,12 +3,8 @@
 use super::access::Body;
 use crate::{
     error::{Error, Result},
-    repository::{
-        changes::{Changes, Read},
-        directory::Memberships,
-        session::Principal,
-    },
-    service::context::{State as App, Wake},
+    repository::{changes::Read, directory::Memberships, session::Principal},
+    service::{commands, context::State as App},
 };
 use axum::{
     Json,
@@ -17,7 +13,7 @@ use axum::{
 use sillok_wire::{
     directory::{Accept, Admission, Head, ReceiptState},
     membership::{Rotation, Signed},
-    protocol::{Cursor, Hint},
+    protocol::Cursor,
     transfer::{Accepted, Range, Upload},
 };
 use uuid::Uuid;
@@ -28,17 +24,13 @@ pub async fn create(
     actor: Principal,
     Body(root, _): Body<Signed>,
 ) -> Result<Json<()>> {
-    let _permit = match app.crypto.try_acquire() {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Busy),
-    };
-    let id = root.roster.scope.stream;
-    match app.store.enroll(actor, root).await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
+    match app
+        .publish(move |service| commands::create(service, actor, root))
+        .await
+    {
+        Ok(()) => Ok(Json(())),
+        Err(error) => Err(error),
     }
-    app.signal(Wake::Roster(id));
-    Ok(Json(()))
 }
 
 /// A transition locks its parent. New cohorts receive distinct keys and physical streams.
@@ -56,29 +48,13 @@ pub async fn rotate(
     {
         return Err(Error::Invalid);
     }
-    let _permit = match app.crypto.try_acquire() {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Busy),
-    };
-    let targets: Vec<_> = change
-        .membership
-        .roster
-        .members
-        .iter()
-        .map(|v| v.identity.device)
-        .collect();
-    let next = match app.store.rotate(actor, change).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    app.signal(Wake::Roster(id));
-    if next != id {
-        app.signal(Wake::Roster(next));
+    match app
+        .publish(move |service| commands::rotate(service, actor, id, change))
+        .await
+    {
+        Ok(()) => Ok(Json(())),
+        Err(error) => Err(error),
     }
-    for device in targets {
-        app.signal(Wake::Device(device));
-    }
-    Ok(Json(()))
 }
 
 /// Return only authorized streams, with their generation and acknowledgement status.
@@ -109,13 +85,13 @@ pub async fn accept(
     actor: Principal,
     Body(inv, _): Body<Accept>,
 ) -> Result<Json<()>> {
-    let stream = inv.scope.stream;
-    match app.store.accept(actor, inv).await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
+    match app
+        .publish(move |service| commands::accept(service, actor, inv))
+        .await
+    {
+        Ok(()) => Ok(Json(())),
+        Err(error) => Err(error),
     }
-    app.signal(Wake::Roster(stream));
-    Ok(Json(()))
 }
 
 /// Verify and commit before emitting the opaque high-water notification.
@@ -126,22 +102,13 @@ async fn append(
     body: Body<Upload>,
     large: bool,
 ) -> Result<Json<Accepted>> {
-    let _permit = match app.crypto.try_acquire() {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Busy),
-    };
-    let result = match app.store.append(actor, id, body.0, body.1, large).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    app.signal(Wake::Change(Hint {
-        stream: id,
-        head: result.cursor,
-    }));
-    if let Some(push) = &app.push {
-        push.invalidate(actor, id);
+    match app
+        .publish(move |service| commands::append(service, actor, id, body.0, body.1, large))
+        .await
+    {
+        Ok(value) => Ok(Json(value)),
+        Err(error) => Err(error),
     }
-    Ok(Json(result))
 }
 
 /// Regular pages are bounded to 512 KiB, including the signed checkpoint.
@@ -193,18 +160,15 @@ pub async fn acknowledge(
     Path(id): Path<Uuid>,
     Body(cursor, _): Body<Cursor>,
 ) -> Result<Json<ReceiptState>> {
-    let (result, advanced) = match app.store.acknowledge(actor, id, cursor).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    if advanced && result.devices > 1 {
-        app.signal(Wake::Applied {
-            stream: id,
-            source: actor.device,
-        });
+    match app
+        .publish(move |service| commands::acknowledge(service, actor, id, cursor))
+        .await
+    {
+        Ok(value) => Ok(Json(value)),
+        Err(error) => Err(error),
     }
-    Ok(Json(result))
 }
+
 /// Read only the latest complete owner-signed generation change for this scope.
 pub async fn recovery(
     State(app): State<App>,

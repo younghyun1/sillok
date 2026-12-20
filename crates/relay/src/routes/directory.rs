@@ -3,7 +3,7 @@ use super::access::Body;
 use crate::{
     error::{Error, Result},
     repository::{directory::Directory, session::Principal},
-    service::context::{State as App, Wake},
+    service::{commands, context::State as App},
 };
 use axum::{
     Json,
@@ -81,17 +81,11 @@ pub async fn revoke(
     actor: Principal,
     Path(device): Path<Uuid>,
 ) -> Result<Json<()>> {
-    let streams = match app.store.revoke(actor, device).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    if streams.len() > 256 {
-        app.signal(Wake::All);
-    } else {
-        for id in streams {
-            app.signal(Wake::Roster(id));
-        }
+    match app
+        .publish(move |service| commands::revoke(service, actor, device))
+        .await
+    {
+        Ok(()) => Ok(Json(())),
+        Err(error) => Err(error),
     }
-    app.signal(Wake::Device(device));
-    Ok(Json(()))
 }

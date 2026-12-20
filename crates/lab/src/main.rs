@@ -12,6 +12,7 @@ mod browser;
 #[cfg(unix)]
 mod cache_drill;
 mod connections;
+mod disconnect;
 mod exercise;
 mod fixtures;
 mod handoff;

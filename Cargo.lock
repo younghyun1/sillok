@@ -7012,6 +7012,7 @@ dependencies = [
  "axum-server",
  "blake3",
  "clap",
+ "diesel-async",
  "futures-util",
  "jiff 1.1.1",
  "memchr",

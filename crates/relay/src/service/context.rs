@@ -1,6 +1,6 @@
 //! Process resources shared by the HTTP service and event channel.
 
-use super::limit::Limits;
+use super::{limit::Limits, publication::Publications};
 use crate::identity::gate::Gate;
 use crate::{
     cache::policy::Cache,
@@ -20,6 +20,7 @@ pub enum Wake {
     Roster(Uuid),
     Device(Uuid),
     Session(Uuid),
+    Account(Uuid),
     All,
 }
 
@@ -32,6 +33,7 @@ pub struct Service {
     pub gate: Gate,
     pub limits: Limits,
     pub hints: broadcast::Sender<Wake>,
+    pub(super) publications: Publications,
     pub reads: Semaphore,
     pub crypto: Semaphore,
     #[cfg(feature = "quic")]
@@ -71,6 +73,7 @@ impl Service {
             gate,
             hints,
             limits: Limits::new(),
+            publications: Publications::new(),
             reads: Semaphore::new(48),
             crypto: Semaphore::new(4),
             #[cfg(feature = "quic")]

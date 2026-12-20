@@ -17,6 +17,12 @@ pub struct Stored {
     pub seed: Option<Vec<u8>>,
 }
 
+/// Refresh-token reuse commits a revocation even though no session can be returned to the caller.
+pub(crate) enum Refresh {
+    Rotated(Session),
+    Reused(Uuid),
+}
+
 /// Exchange and refresh are atomic state changes. Neither may be retried via a cached result.
 pub(crate) trait Logins: Sync {
     fn begin(&self, request: &Start) -> impl Future<Output = Result<()>> + Send;
@@ -26,7 +32,7 @@ pub(crate) trait Logins: Sync {
         grant: Grant,
         exchange: &Exchange,
     ) -> impl Future<Output = Result<Session>> + Send;
-    fn refresh(&self, request: Renew) -> impl Future<Output = Result<Session>> + Send;
+    fn refresh(&self, request: Renew) -> impl Future<Output = Result<Refresh>> + Send;
     fn logout(&self, actor: Principal) -> impl Future<Output = Result<()>> + Send;
     fn prune(&self) -> impl Future<Output = Result<()>> + Send;
 }
@@ -63,5 +69,6 @@ pub(crate) trait Factors: Sync {
     ) -> impl Future<Output = Result<()>> + Send;
     fn methods(&self, user: Identity) -> impl Future<Output = Result<Methods>> + Send;
     fn existing_keys(&self, user: Identity) -> impl Future<Output = Result<Vec<Vec<u8>>>> + Send;
-    fn change(&self, user: Identity, change: Change) -> impl Future<Output = Result<()>> + Send;
+    /// Return the affected account so only its sessions close after commit.
+    fn change(&self, user: Identity, change: Change) -> impl Future<Output = Result<Uuid>> + Send;
 }

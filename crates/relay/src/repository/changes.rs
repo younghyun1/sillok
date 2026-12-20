@@ -68,6 +68,7 @@ pub(crate) trait PageCache: Sync {
 
 /// Mutations remain atomic under the stream head lock regardless of caching policy.
 pub(crate) trait Changes: Sync {
+    /// Distinguish a committed change from a retry that only recovers an existing receipt.
     fn append(
         &self,
         actor: Principal,
@@ -75,7 +76,7 @@ pub(crate) trait Changes: Sync {
         batch: Upload,
         size: usize,
         large: bool,
-    ) -> impl Future<Output = Result<Accepted>> + Send;
+    ) -> impl Future<Output = Result<(Accepted, bool)>> + Send;
     fn acknowledge(
         &self,
         actor: Principal,

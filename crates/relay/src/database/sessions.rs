@@ -5,7 +5,10 @@ use super::{
     model::{Principal, Session as Stored},
     schema::{account, audit, device, login, renewal},
 };
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    repository::auth::Refresh,
+};
 use diesel::{dsl::now, prelude::*};
 use diesel_async::{AsyncConnection, AsyncPgConnection as Pg, RunQueryDsl};
 use jiff::{SignedDuration, Timestamp};
@@ -121,7 +124,7 @@ pub async fn create(
 }
 
 /// Load credentials before expensive proof verification. The transactional check below fences races.
-pub async fn refresh(pool: &Pool, request: Renew) -> Result<Session> {
+pub(crate) async fn refresh(pool: &Pool, request: Renew) -> Result<Refresh> {
     if !valid(&request.refresh) {
         return Err(Error::Unauthorized);
     }
@@ -169,69 +172,46 @@ pub async fn refresh(pool: &Pool, request: Renew) -> Result<Session> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let renewed: Result<Option<Session>> = conn
-        .transaction(async |cx| {
-            let stored = match login::table
-                .find(login)
-                .for_update()
-                .select(Stored::as_select())
-                .first(cx)
+    conn.transaction(async |cx| {
+        let stored = match login::table
+            .find(login)
+            .for_update()
+            .select(Stored::as_select())
+            .first(cx)
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if stored.login_end <= Timestamp::now() || stored.login_revoked.is_some() {
+            return Err(Error::Unauthorized);
+        }
+        let changed = match diesel::update(
+            renewal::table
+                .find(token)
+                .filter(renewal::renewal_used.is_null()),
+        )
+        .set(renewal::renewal_used.eq(now))
+        .execute(cx)
+        .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if changed != 1 {
+            match diesel::update(login::table.find(login))
+                .set(login::login_revoked.eq(now))
+                .execute(cx)
                 .await
             {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            if stored.login_end <= Timestamp::now() || stored.login_revoked.is_some() {
-                return Err(Error::Unauthorized);
-            }
-            let changed = match diesel::update(
-                renewal::table
-                    .find(token)
-                    .filter(renewal::renewal_used.is_null()),
-            )
-            .set(renewal::renewal_used.eq(now))
-            .execute(cx)
-            .await
-            {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            if changed != 1 {
-                match diesel::update(login::table.find(login))
-                    .set(login::login_revoked.eq(now))
-                    .execute(cx)
-                    .await
-                {
-                    Ok(_) => {}
-                    Err(error) => return Err(error.into()),
-                }
-                match diesel::insert_into(audit::table)
-                    .values((
-                        audit::audit_actor_id.eq(actor),
-                        audit::audit_device_id.eq(device),
-                        audit::audit_kind.eq("reuse"),
-                    ))
-                    .execute(cx)
-                    .await
-                {
-                    Ok(_) => {}
-                    Err(error) => return Err(error.into()),
-                }
-                return Ok(None);
-            }
-            let session = match generate(actor, device, stored.login_end) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            match remember(cx, login, &session).await {
                 Ok(_) => {}
-                Err(error) => return Err(error),
+                Err(error) => return Err(error.into()),
             }
-            let access = blake3::hash(session.access.as_bytes());
-            match diesel::update(login::table.find(login))
-                .set((
-                    login::login_expires.eq(session.expires),
-                    login::login_access.eq(access.as_bytes().as_slice()),
+            match diesel::insert_into(audit::table)
+                .values((
+                    audit::audit_actor_id.eq(actor),
+                    audit::audit_device_id.eq(device),
+                    audit::audit_kind.eq("reuse"),
                 ))
                 .execute(cx)
                 .await
@@ -239,14 +219,31 @@ pub async fn refresh(pool: &Pool, request: Renew) -> Result<Session> {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }
-            Ok(Some(session))
-        })
-        .await;
-    match renewed {
-        Ok(Some(value)) => Ok(value),
-        Ok(None) => Err(Error::Unauthorized),
-        Err(error) => Err(error),
-    }
+            return Ok(Refresh::Reused(login));
+        }
+        let session = match generate(actor, device, stored.login_end) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match remember(cx, login, &session).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let access = blake3::hash(session.access.as_bytes());
+        match diesel::update(login::table.find(login))
+            .set((
+                login::login_expires.eq(session.expires),
+                login::login_access.eq(access.as_bytes().as_slice()),
+            ))
+            .execute(cx)
+            .await
+        {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        Ok(Refresh::Rotated(session))
+    })
+    .await
 }
 
 /// Explicit sign-out invalidates both REST and event subscriptions.
