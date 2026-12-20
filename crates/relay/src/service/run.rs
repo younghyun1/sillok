@@ -78,6 +78,10 @@ async fn serve(db: Database) -> Result<()> {
     let app = Service::shared(pool, settings.origin, settings.provider);
     let api = router::build(app.clone(), settings.assets);
     let handle = Handle::new();
+    #[cfg(feature = "quic")]
+    let alternate = crate::routes::quic::serve(app.clone(), settings.address, settings.tls.clone());
+    #[cfg(not(feature = "quic"))]
+    let alternate = std::future::pending::<Result<()>>();
     let server =
         axum_server::bind_rustls(settings.address, RustlsConfig::from_config(settings.tls))
             .handle(handle.clone())
@@ -88,6 +92,7 @@ async fn serve(db: Database) -> Result<()> {
     let result = tokio::select! {
         value=server.as_mut()=>return match value{Ok(())=>Ok(()),Err(error)=>Err(error.into())},
         value=shutdown()=>value,
+        value=alternate=>value,
         value=supervise(&app,&mut lease)=>value,
     };
     app.ready.store(false, Ordering::Release);

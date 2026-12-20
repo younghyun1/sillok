@@ -18,6 +18,11 @@ pub const REFRESH: &str = "__Host-sillok-renew";
 
 /// Only a same-origin browser can use the cookie route. Native clients use Authorization.
 pub fn browser(headers: &HeaderMap, app: &State) -> Result<bool> {
+    source(headers, app, false)
+}
+
+/// EventSource cannot set a custom header. Only the read-only event endpoint may omit it.
+fn source(headers: &HeaderMap, app: &State, events: bool) -> Result<bool> {
     let origin = headers.get(header::ORIGIN);
     if origin.is_some_and(|value| value.as_bytes() != app.origin.as_str().as_bytes()) {
         return Err(Error::Forbidden);
@@ -28,11 +33,13 @@ pub fn browser(headers: &HeaderMap, app: &State) -> Result<bool> {
     let same = headers
         .get("sec-fetch-site")
         .is_some_and(|value| value == "same-origin");
-    let socket = headers
-        .get(header::UPGRADE)
-        .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    let event_source = events
+        && same
+        && headers
+            .get(header::ACCEPT)
+            .is_some_and(|v| v == "text/event-stream");
     if origin.is_some() || web || headers.contains_key(header::COOKIE) || same {
-        if (!web && !socket)
+        if (!web && !event_source)
             || (!same && origin.is_none())
             || headers.contains_key(header::AUTHORIZATION)
         {
@@ -69,8 +76,8 @@ pub fn cookie(headers: &HeaderMap, name: &str) -> Result<String> {
 }
 
 /// Hash an authenticated access token before checking the session table.
-fn digest(headers: &HeaderMap, app: &State) -> Result<[u8; 32]> {
-    let web = match browser(headers, app) {
+fn digest(headers: &HeaderMap, app: &State, events: bool) -> Result<[u8; 32]> {
+    let web = match source(headers, app, events) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -80,10 +87,6 @@ fn digest(headers: &HeaderMap, app: &State) -> Result<[u8; 32]> {
             Err(error) => return Err(error),
         };
         return Ok(*blake3::hash(token.as_bytes()).as_bytes());
-    }
-    match browser(headers, app) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
     }
     if headers.get_all(header::AUTHORIZATION).iter().count() != 1 {
         return Err(Error::Unauthorized);
@@ -101,7 +104,11 @@ fn digest(headers: &HeaderMap, app: &State) -> Result<[u8; 32]> {
 impl FromRequestParts<State> for Principal {
     type Rejection = Error;
     async fn from_request_parts(parts: &mut Parts, app: &State) -> Result<Self> {
-        let hash = match digest(&parts.headers, app) {
+        let hash = match digest(
+            &parts.headers,
+            app,
+            parts.method == axum::http::Method::GET && parts.uri.path() == "/events",
+        ) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

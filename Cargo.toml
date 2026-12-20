@@ -19,7 +19,9 @@ sqlcipher-src = { path = "crates/sqlcipher-source" }
 sillok-link = { path = "crates/link", version = "2.0.0-alpha.1" }
 rustls = { version = "0.23.49", default-features = false, features = ["std", "aws_lc_rs", "prefer-post-quantum"] }
 webpki-roots = { version = "1.0.12", default-features = false }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-rs", "quinn"] }
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+bytes = "1.12.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "form", "query", "http2"] }
 url = { version = "2.5.9", default-features = false, features = ["std", "serde"] }
 sha2 = { version = "0.11.3", default-features = false }

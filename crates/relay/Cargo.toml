@@ -9,7 +9,12 @@ description = "Sillok encrypted synchronization service"
 [lints]
 workspace = true
 
+[features]
+quic = ["dep:wtransport", "dep:quinn", "sillok-link/quic"]
+
 [dependencies]
+wtransport = { workspace = true, optional = true }
+quinn = { workspace = true, optional = true }
 sillok-wire.workspace = true
 sillok-core.workspace = true
 sillok-link.workspace = true
@@ -29,7 +34,7 @@ url.workspace = true
 zeroize.workspace = true
 data-encoding.workspace = true
 getrandom.workspace = true
-axum = { version = "0.8.9", default-features = false, features = ["json", "http1", "http2", "tokio", "ws", "query", "matched-path"] }
+axum = { version = "0.8.9", default-features = false, features = ["json", "http1", "http2", "tokio", "query", "matched-path"] }
 axum-server = { version = "0.9.2", default-features = false, features = ["tls-rustls-no-provider"] }
 tower-http = { version = "0.7.1", default-features = false, features = ["limit", "timeout", "set-header", "sensitive-headers", "fs"] }
 diesel = { version = "2.4.1", default-features = false, features = ["std", "postgres_backend", "uuid", "jiff"] }

@@ -27,7 +27,9 @@ pub struct Service {
     pub hints: broadcast::Sender<Wake>,
     pub reads: Semaphore,
     pub crypto: Semaphore,
-    pub sockets: Semaphore,
+    #[cfg(feature = "quic")]
+    pub tickets: crate::routes::quic::Tickets,
+    pub sockets: Arc<Semaphore>,
     pub ready: std::sync::atomic::AtomicBool,
 }
 
@@ -45,7 +47,9 @@ impl Service {
             limits: Limits::new(),
             reads: Semaphore::new(48),
             crypto: Semaphore::new(4),
-            sockets: Semaphore::new(512),
+            #[cfg(feature = "quic")]
+            tickets: crate::routes::quic::Tickets::default(),
+            sockets: Arc::new(Semaphore::new(512)),
             ready: std::sync::atomic::AtomicBool::new(true),
         })
     }

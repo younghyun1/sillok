@@ -6,8 +6,16 @@ use serde::de::DeserializeOwned;
 use zeroize::Zeroizing;
 
 /// Read only successful responses with a hard cap even for chunked transfers.
-pub async fn read<T: DeserializeOwned>(mut response: Response, limit: usize) -> Result<T> {
-    let status = response.status();
+pub async fn read<T: DeserializeOwned>(response: Response, limit: usize) -> Result<T> {
+    match check(response.status()) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    collect(response, limit).await
+}
+
+/// Surface explicit trust, authorization and reconciliation failures before consuming a stream.
+pub fn check(status: StatusCode) -> Result<()> {
     if !status.is_success() {
         return Err(match status {
             StatusCode::UNAUTHORIZED => Error::Authentication,
@@ -16,6 +24,11 @@ pub async fn read<T: DeserializeOwned>(mut response: Response, limit: usize) -> 
             _ => Error::Rejected(status.as_u16()),
         });
     }
+    Ok(())
+}
+
+/// Consume a single bounded message.
+async fn collect<T: DeserializeOwned>(mut response: Response, limit: usize) -> Result<T> {
     if response
         .content_length()
         .is_some_and(|len| len > limit as u64)

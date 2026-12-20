@@ -35,6 +35,8 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
         .route("/invitations/accept", post(archives::accept))
         .route("/events", get(live::subscribe))
         .layer(DefaultBodyLimit::max(64 * 1024));
+    #[cfg(feature = "quic")]
+    let small = small.route("/events/ticket", post(super::quic::issue));
     let api = small
         .route(
             "/streams/{id}/changes",

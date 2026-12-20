@@ -1,4 +1,4 @@
-//! Lossy, authenticated high-water hints. Every reconnect starts with durable cursor reads.
+//! Authenticated HTTP/2 event streams. Hints never replace durable cursors.
 
 use crate::{
     database::{model::Principal, streams},
@@ -6,160 +6,141 @@ use crate::{
     service::context::{State as App, Wake},
 };
 use axum::{
-    extract::{
-        State,
-        ws::{Message, WebSocket, WebSocketUpgrade},
+    extract::State,
+    http::{HeaderValue, Version},
+    response::{
+        IntoResponse, Response, Sse,
+        sse::{Event, KeepAlive},
     },
-    response::Response,
 };
 use jiff::Timestamp;
 use sillok_wire::transfer::Notice;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, convert::Infallible};
 use tokio::{
-    sync::broadcast,
+    sync::{OwnedSemaphorePermit, broadcast},
     time::{self, Duration, Instant},
 };
 use uuid::Uuid;
 
-/// Subscribe before reading stream heads. The client begins catch-up only after Ready.
+/// Shared by HTTP/2 and the optional QUIC endpoint. Lag forces a fresh authorization check.
+pub struct Feed {
+    _permit: OwnedSemaphorePermit,
+    app: App,
+    actor: Principal,
+    events: broadcast::Receiver<Wake>,
+    known: BTreeSet<Uuid>,
+    deadline: Instant,
+    ready: bool,
+    closed: bool,
+}
+
+impl Feed {
+    /// Listen before reading heads so changes racing with the first page cannot disappear.
+    pub async fn open(app: App, actor: Principal) -> Result<Self> {
+        if !app.limits.allow(4, actor.device, 24) {
+            return Err(Error::Busy);
+        }
+        let permit = match app.sockets.clone().try_acquire_owned() {
+            Ok(value) => value,
+            Err(_) => return Err(Error::Busy),
+        };
+        let events = app.hints.subscribe();
+        let heads = match streams::list(&app.pool, actor, None).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let known = heads.into_iter().map(|head| head.scope.stream).collect();
+        let ttl = actor
+            .expires
+            .as_millisecond()
+            .saturating_sub(Timestamp::now().as_millisecond())
+            .max(0);
+        Ok(Self {
+            _permit: permit,
+            app,
+            actor,
+            events,
+            known,
+            deadline: Instant::now() + Duration::from_millis(ttl as u64),
+            ready: false,
+            closed: false,
+        })
+    }
+
+    /// Only identifiers and high-water marks cross this channel. Database reads occur on changes.
+    pub async fn next(&mut self) -> Option<Notice> {
+        if self.closed {
+            return None;
+        }
+        if !self.ready {
+            self.ready = true;
+            return Some(Notice::Ready);
+        }
+        let notice = match time::timeout_at(self.deadline, self.change()).await {
+            Ok(value) => value,
+            Err(_) => Notice::Expired,
+        };
+        self.closed = !matches!(notice, Notice::Changed(_));
+        Some(notice)
+    }
+
+    /// A slow client drops the bounded receiver and resumes from the last local transaction.
+    async fn change(&mut self) -> Notice {
+        loop {
+            match self.events.recv().await {
+                Ok(Wake::Change(hint)) if self.known.contains(&hint.stream) => {
+                    let current =
+                        streams::list(&self.app.pool, self.actor, Some(hint.stream)).await;
+                    return match current {
+                        Ok(heads) if heads.first().is_some_and(|h| h.accepted) => {
+                            Notice::Changed(hint)
+                        }
+                        _ => Notice::Reconcile,
+                    };
+                }
+                Ok(Wake::Roster(stream)) if self.known.contains(&stream) => {
+                    return Notice::Reconcile;
+                }
+                Ok(Wake::Device(device)) if device == self.actor.device => {
+                    return Notice::Reconcile;
+                }
+                Ok(Wake::Session(login)) if login == self.actor.login => return Notice::Expired,
+                Ok(Wake::All) | Err(_) => return Notice::Reconcile,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Use SSE comments to keep reverse proxies from silently dropping an otherwise idle stream.
 pub async fn subscribe(
     State(app): State<App>,
     actor: Principal,
-    ws: WebSocketUpgrade,
+    version: Version,
 ) -> Result<Response> {
-    if !app.limits.allow(4, actor.device, 24) {
-        return Err(Error::Busy);
+    if version != Version::HTTP_2 {
+        return Err(Error::Invalid);
     }
-    let rx = app.hints.subscribe();
-    Ok(ws
-        .max_message_size(4096)
-        .max_frame_size(4096)
-        .write_buffer_size(4096)
-        .max_write_buffer_size(32768)
-        .on_upgrade(move |socket| async move {
-            let _permit = match app.sockets.try_acquire() {
-                Ok(value) => value,
-                Err(_) => return,
-            };
-            if let Err(error) = serve(socket, &app, actor, rx).await {
-                tracing::debug!(code = error.response().1, "Event channel closed");
-            }
-        }))
-}
-
-/// Socket buffers and send time are bounded. Slow clients resume from the database.
-async fn send(socket: &mut WebSocket, message: Message) -> Result<()> {
-    match time::timeout(Duration::from_secs(8), socket.send(message)).await {
-        Ok(Ok(())) => Ok(()),
-        _ => Err(Error::Unavailable),
-    }
-}
-
-/// Emit only opaque identifiers, generation and positions.
-async fn emit(socket: &mut WebSocket, notice: Notice) -> Result<()> {
-    let text = match serde_json::to_string(&notice) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    send(socket, Message::Text(text.into())).await
-}
-
-/// Ignore hints outside the authorized set. Never disclose a revoked stream after a membership change.
-async fn handle(
-    app: &App,
-    actor: Principal,
-    known: &BTreeSet<Uuid>,
-    socket: &mut WebSocket,
-    wake: Wake,
-) -> Result<bool> {
-    match wake {
-        Wake::Change(hint) if known.contains(&hint.stream) => {
-            let current = match streams::list(&app.pool, actor, Some(hint.stream)).await {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            if current.first().is_none_or(|entry| !entry.accepted) {
-                return Ok(false);
-            }
-            match emit(socket, Notice::Changed(hint)).await {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Wake::Roster(stream) if known.contains(&stream) => return Ok(false),
-        Wake::Device(device) if device == actor.device => return Ok(false),
-        Wake::Session(login) if login == actor.login => return Ok(false),
-        Wake::All => return Ok(false),
-        _ => {}
-    }
-    Ok(true)
-}
-
-/// Pings detect dead peers without task reads. Token expiry and revocations close the channel.
-async fn serve(
-    mut socket: WebSocket,
-    app: &App,
-    actor: Principal,
-    mut events: broadcast::Receiver<Wake>,
-) -> Result<()> {
-    let heads = match streams::list(&app.pool, actor, None).await {
+    let feed = match Feed::open(app, actor).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let known: BTreeSet<_> = heads.into_iter().map(|h| h.scope.stream).collect();
-    match emit(&mut socket, Notice::Ready).await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    let ttl = actor
-        .expires
-        .as_millisecond()
-        .saturating_sub(Timestamp::now().as_millisecond())
-        .max(0);
-    let deadline = Instant::now() + Duration::from_millis(ttl as u64);
-    let mut heartbeat = time::interval_at(
-        Instant::now() + Duration::from_secs(40),
-        Duration::from_secs(40),
-    );
-    heartbeat.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
-    let mut outstanding = false;
-    loop {
-        tokio::select! {
-            _=time::sleep_until(deadline)=>{
-                match emit(&mut socket,Notice::Expired).await {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-                return Ok(());
-            }
-            _=heartbeat.tick()=>{
-                if outstanding{return Ok(());}
-                match send(&mut socket,Message::Ping(Vec::new().into())).await {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-                outstanding=true;
-            }
-            event=events.recv()=>{
-                let keep=match event{
-                    Ok(wake)=>match handle(app,actor,&known,&mut socket,wake).await{
-                        Ok(value)=>value,Err(error)=>return Err(error)
-                    },
-                    Err(_)=>false
-                };
-                if !keep{
-                    match emit(&mut socket,Notice::Reconcile).await {
-                        Ok(_) => {}
-                        Err(error) => return Err(error),
-                    }
-                    return Ok(());
-                }
-            }
-            message=socket.recv()=>match message{
-                Some(Ok(Message::Pong(_)))=>outstanding=false,
-                Some(Ok(Message::Ping(_)))=>{},
-                _=>return Ok(())
-            }
-        }
-    }
+    let stream = futures_util::stream::unfold(feed, |mut feed| async move {
+        let notice = match feed.next().await {
+            Some(value) => value,
+            None => return None,
+        };
+        let event = match Event::default().json_data(notice) {
+            Ok(value) => value,
+            Err(_) => return None,
+        };
+        Some((Ok::<_, Infallible>(event), feed))
+    });
+    let mut response = Sse::new(stream)
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(40)))
+        .into_response();
+    response
+        .headers_mut()
+        .insert("x-accel-buffering", HeaderValue::from_static("no"));
+    Ok(response)
 }

@@ -24,7 +24,7 @@ impl Limits {
         }
     }
 
-    /// Scope partitions login, request and WebSocket limits without sharing plain identifiers.
+    /// Scope partitions login, request and subscription limits without sharing plain identifiers.
     pub fn allow(&self, group: u8, value: impl Hash, per_minute: u32) -> bool {
         let index = (self.key.hash_one((group, value)) % self.buckets.len() as u64) as usize;
         let window = self.start.elapsed().as_secs() / 60;

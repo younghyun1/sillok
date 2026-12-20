@@ -1,4 +1,4 @@
-//! Shared HTTPS transport, WebSocket hints and native account authorization.
+//! Shared HTTPS transport, HTTP/2 SSE hints and native account authorization.
 #![forbid(unsafe_code)]
 pub mod origin;
 pub mod tls;
@@ -8,6 +8,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Diagnostic messages never include credentials, response bodies or authentication URLs.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("invalid system browser callback")]
+    InvalidCallback,
     #[error("expected a single HTTPS service origin")]
     Origin,
     #[error("invalid trust anchor or key file")]
@@ -45,4 +47,10 @@ impl Error {
         )
     }
 }
+pub mod client;
 pub mod io;
+pub mod live;
+pub mod loopback;
+#[cfg(feature = "quic")]
+pub mod quic;
+pub mod sse;

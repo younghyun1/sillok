@@ -79,23 +79,35 @@ pub fn client(mode: Mode, ca: Option<&[u8]>) -> Result<ClientConfig> {
 
 /// Never forward credentials on redirects or attach environment-defined HTTP proxies.
 pub fn http(mode: Mode, ca: Option<&[u8]>) -> Result<Client> {
+    pool(mode, ca, false)
+}
+
+/// SSE shares the Rustls and HTTP/2 pool with ordinary requests, which set individual timeouts.
+pub(crate) fn multiplexed(mode: Mode, ca: Option<&[u8]>) -> Result<Client> {
+    pool(mode, ca, true)
+}
+
+fn pool(mode: Mode, ca: Option<&[u8]>, live: bool) -> Result<Client> {
     let mut config = match client(mode, ca) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-    let client = match Client::builder()
+    let builder = Client::builder()
         .https_only(true)
         .redirect(Policy::none())
         .no_proxy()
         .tls_backend_preconfigured(config)
         .pool_max_idle_per_host(2)
         .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(35))
         .pool_idle_timeout(Duration::from_secs(75))
-        .user_agent(concat!("Sillok/", env!("CARGO_PKG_VERSION")))
-        .build()
-    {
+        .user_agent(concat!("Sillok/", env!("CARGO_PKG_VERSION")));
+    let builder = if live {
+        builder
+    } else {
+        builder.timeout(Duration::from_secs(35))
+    };
+    let client = match builder.build() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

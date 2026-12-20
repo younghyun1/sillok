@@ -9,6 +9,9 @@ description = "Native Sillok secure transport and service client"
 [lints]
 workspace = true
 
+[features]
+quic = ["dep:wtransport", "dep:quinn"]
+
 [dependencies]
 sillok-core.workspace = true
 sillok-wire.workspace = true
@@ -18,9 +21,11 @@ serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 url.workspace = true
-tokio-tungstenite.workspace = true
+bytes.workspace = true
+wtransport = { workspace = true, optional = true }
+quinn = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["io-util"] }
-futures-util = {workspace = true, features = ["sink"]}
+
 uuid.workspace = true
 jiff.workspace = true
 thiserror.workspace = true
