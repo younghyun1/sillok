@@ -36,6 +36,7 @@ CREATE TABLE member (
     member_archive_id BLOB NOT NULL,
     member_epoch INTEGER NOT NULL,
     member_account_id BLOB NOT NULL CHECK(length(member_account_id)=16),
+    member_eligible_ms INTEGER NOT NULL,
     member_role TEXT NOT NULL CHECK(member_role IN ('owner','editor','participant','viewer')),
     CONSTRAINT member_pk PRIMARY KEY(member_archive_id,member_epoch,member_account_id),
     CONSTRAINT member_epoch_fk FOREIGN KEY(member_archive_id,member_epoch)

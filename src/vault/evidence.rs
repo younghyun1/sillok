@@ -100,7 +100,7 @@ impl Series {
 
     /// Sum only winning amounts in a bounded window.
     pub fn total(self, conn: &Connection, from: Timestamp, until: Timestamp) -> Result<u64, Error> {
-        let value:i64=match conn.query_row("SELECT coalesce(sum(outcome_amount),0) FROM outcome WHERE outcome_archive_id=?1
+        let value:i64=match conn.query_row("SELECT coalesce(sum(outcome_amount),0)+coalesce((SELECT progress_amount FROM progress WHERE progress_archive_id=?1 AND progress_revision=?2 AND progress_start_ms=?4 AND ?3=zeroblob(16)),0) FROM outcome WHERE outcome_archive_id=?1
             AND outcome_revision=?2 AND outcome_member=?3 AND outcome_due_ms>=?4 AND outcome_due_ms<?5 AND outcome_winner=1",
             params![self.archive,self.revision,self.member,millis(from),millis(until)],|r|r.get(0)) {
             Ok(value) => value,

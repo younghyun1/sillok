@@ -46,6 +46,7 @@ pub mod range;
 pub mod replica;
 pub mod report;
 pub mod reservation;
+pub mod responsibility;
 pub mod samples;
 pub mod schema;
 pub mod selection;

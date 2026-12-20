@@ -23,7 +23,7 @@ pub(super) fn install(conn: &Connection, doc: &Signed, key: &Key) -> Result<(), 
         Err(error) => return Err(error),
     }
     for m in &doc.roster.members {
-        match archive::add_member(conn, scope, m.account, m.role, &m.identity) {
+        match archive::add_member(conn, scope, m.account, m.role, m.eligible_ms, &m.identity) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
@@ -39,6 +39,20 @@ pub(super) fn initialize(
     id: Uuid,
     issuer: Uuid,
 ) -> Result<(), Error> {
+    for value in state.progress {
+        match conn.execute(
+            "INSERT INTO progress VALUES(?1,?2,?3,?4)",
+            params![
+                id,
+                value.revision,
+                value.start.as_millisecond(),
+                value.amount as i64
+            ],
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
     for pivot in state.pivots {
         let bytes = match serde_json::to_vec(&pivot.anchor) {
             Ok(value) => value,

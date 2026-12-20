@@ -174,7 +174,19 @@ impl Vault {
                         (1, 0)
                     }
                 };
+                let eligible_ms = match previous
+                    .roster
+                    .members
+                    .iter()
+                    .find(|m| m.account == contact.account)
+                {
+                    Some(old) if old.role != Role::Viewer || role == Role::Viewer => {
+                        old.eligible_ms
+                    }
+                    _ => now.as_millisecond(),
+                };
                 members.push(Member {
+                    eligible_ms,
                     account: contact.account,
                     identity: contact.identity,
                     role,

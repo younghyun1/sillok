@@ -59,7 +59,14 @@ pub fn create(
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match add_member(conn, scope, account, Role::Owner, &identity) {
+    match add_member(
+        conn,
+        scope,
+        account,
+        Role::Owner,
+        jiff::Timestamp::MIN.as_millisecond(),
+        &identity,
+    ) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -84,6 +91,7 @@ pub fn add_member(
     scope: Scope,
     account: Uuid,
     role: Role,
+    eligible_ms: i64,
     identity: &Identity,
 ) -> Result<(), Error> {
     let public = match serde_json::to_vec(identity) {
@@ -92,8 +100,8 @@ pub fn add_member(
     };
     let role = role_name(role);
     match conn.execute(
-        "INSERT INTO member VALUES(?1,?2,?3,?4) ON CONFLICT DO NOTHING",
-        params![scope.archive, scope.epoch, account, role],
+        "INSERT INTO member(member_archive_id,member_epoch,member_account_id,member_eligible_ms,member_role) VALUES(?1,?2,?3,?4,?5) ON CONFLICT DO NOTHING",
+        params![scope.archive, scope.epoch, account,eligible_ms, role],
     ) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),

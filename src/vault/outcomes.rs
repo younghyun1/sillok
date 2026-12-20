@@ -65,10 +65,21 @@ pub(crate) fn apply(
         archive: key.archive,
         item: key.series,
     };
-    let plan = match plans::revision(conn, item, key.revision, entry.slot.when) {
+    let mut plan = match plans::revision(conn, item, key.revision, entry.slot.when) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    match super::responsibility::authorize(
+        conn,
+        &mut plan,
+        key.archive,
+        event.author,
+        session.epoch,
+        entry.slot.when,
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     if session.local {
         let live=match conn.query_row("SELECT EXISTS(SELECT 1 FROM item WHERE item_archive_id=?1 AND item_id=?2 AND item_reason IS NULL AND item_status<>'completed')",params![item.archive,item.item],|r|r.get::<_,bool>(0)) {
             Ok(value) => value,

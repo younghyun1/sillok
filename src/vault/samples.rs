@@ -63,6 +63,9 @@ impl Visit<'_> {
         let mut totals: BTreeMap<Date, u64> = BTreeMap::new();
         let mut seen = BTreeSet::new();
         if let Some((period, _)) = goal {
+            if let Some((at, amount)) = revision.progress {
+                totals.insert(zone.to_datetime(at).date(), amount);
+            }
             for (op, amount) in revision.winners.values() {
                 let date = match calendar::period_start(op.slot.wall.date(), period) {
                     Ok(value) => value,

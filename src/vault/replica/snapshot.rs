@@ -2,15 +2,15 @@
 
 use crate::{
     error::SillokError as Error,
-    vault::{evidence, ledger, profile::Vault},
+    vault::{ledger, profile::Vault},
 };
 use jiff::Timestamp;
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, params};
 use sillok_core::{
     Error as Domain,
     task::{Change, Event},
 };
-use sillok_wire::baseline::{Baseline, MAX_BYTES, MAX_RECORDS, Pivot};
+use sillok_wire::baseline::{Baseline, MAX_BYTES, MAX_RECORDS};
 use uuid::Uuid;
 
 /// Prevent a large list from exhausting memory before it reaches the ciphertext limit.
@@ -105,7 +105,14 @@ impl Builder {
 
     /// Only current revisions and collective completion anchors are needed by a new participant.
     fn rules(&mut self, conn: &Connection) -> Result<(), Error> {
-        let mut stmt=match conn.prepare("SELECT l.ledger_body,o.ledger_body,outcome_depth,baseline_anchor_body
+        let mut stmt=match conn.prepare("SELECT l.ledger_body,o.ledger_body,outcome_depth,baseline_anchor_body,
+               (SELECT max(x.outcome_due_ms) FROM outcome x WHERE x.outcome_archive_id=?1 AND x.outcome_revision=s.schedule_revision
+                AND x.outcome_member=zeroblob(16) AND x.outcome_winner=1 AND x.outcome_closed=1 AND x.outcome_due_ms<=?2),
+               (SELECT json_group_array(json_array(x.outcome_due_ms,x.outcome_amount)) FROM outcome x
+                WHERE x.outcome_archive_id=?1 AND x.outcome_revision=s.schedule_revision AND s.schedule_frequency='goal'
+                AND x.outcome_member=zeroblob(16) AND x.outcome_winner=1 AND x.outcome_amount>0 AND x.outcome_due_ms>=?2-691200000
+                AND x.outcome_due_ms<?2+691200000),
+               progress_start_ms,progress_amount
             FROM schedule s JOIN item ON item_archive_id=?1 AND item_id=schedule_item_id AND item_reason IS NULL
             JOIN ledger l ON l.ledger_archive_id=?1 AND l.ledger_id=schedule_revision
             LEFT JOIN outcome ON outcome_archive_id=?1 AND outcome_id=(
@@ -113,15 +120,16 @@ impl Builder {
                AND x.outcome_member=zeroblob(16) AND x.outcome_winner=1 AND x.outcome_closed=1
                AND s.schedule_frequency='after' ORDER BY x.outcome_depth DESC,x.outcome_id DESC LIMIT 1)
             LEFT JOIN ledger o ON o.ledger_archive_id=?1 AND o.ledger_id=outcome_id
+            LEFT JOIN progress ON progress_archive_id=?1 AND progress_revision=s.schedule_revision
             LEFT JOIN baseline_anchor ON baseline_anchor_archive_id=?1 AND baseline_anchor_revision=s.schedule_revision
             WHERE s.schedule_archive_id=?1 AND s.schedule_current=1
-            UNION ALL SELECT ledger_body,NULL,NULL,NULL FROM preference
+            UNION ALL SELECT ledger_body,NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM preference
             JOIN ledger ON ledger_archive_id=?1 AND ledger_id=preference_version
             JOIN item ON item_archive_id=?1 AND item_id=preference_item_id AND item_reason IS NULL WHERE preference_archive_id=?1") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let mut rows = match stmt.query([self.archive]) {
+        let mut rows = match stmt.query(params![self.archive, self.now.as_millisecond()]) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -145,11 +153,16 @@ impl Builder {
                 Change::Schedule { base, plan, .. } => {
                     *base = None;
                     if let Some(plan) = plan {
-                        plan.from = plan.from.max(self.now);
-                    }
-                    match self.pivot(row, event.id) {
-                        Ok(_) => {}
-                        Err(error) => return Err(error),
+                        match super::rollover::include(
+                            &mut self.state,
+                            row,
+                            event.id,
+                            plan,
+                            self.now,
+                        ) {
+                            Ok(_) => {}
+                            Err(error) => return Err(error),
+                        }
                     }
                 }
                 Change::Remind { base, .. } => *base = None,
@@ -159,41 +172,6 @@ impl Builder {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
-        }
-        Ok(())
-    }
-
-    fn pivot(&mut self, row: &Row<'_>, revision: Uuid) -> Result<(), Error> {
-        let raw: Option<Vec<u8>> = match row.get(1) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let anchor = match raw {
-            Some(bytes) => {
-                let action = match evidence::action(&bytes) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                let depth = match row.get(2) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                action.anchor(depth)
-            }
-            None => {
-                let raw: Option<Vec<u8>> = match row.get(3) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                let value = match raw.as_deref().map(serde_json::from_slice).transpose() {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                value
-            }
-        };
-        if let Some(anchor) = anchor {
-            self.state.pivots.push(Pivot { revision, anchor });
         }
         Ok(())
     }

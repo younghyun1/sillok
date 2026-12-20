@@ -55,6 +55,7 @@ impl Change {
             parent: Some(self.pin.scope),
             previous: self.pin.pin,
             position,
+            changed_ms: self.now.as_millisecond(),
             members: self.members,
             baseline,
         };

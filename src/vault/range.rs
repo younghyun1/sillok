@@ -45,6 +45,7 @@ pub(crate) struct Revision {
     pub allowed: bool,
     pub winners: BTreeMap<Nominal, (Action, u64)>,
     pub anchor: Option<Anchor>,
+    pub progress: Option<(Timestamp, u64)>,
 }
 
 /// The next version bounds the old one even when the next version disables scheduling.
@@ -61,9 +62,11 @@ pub(crate) fn fetch(
     sql.push_str(", versions AS (SELECT idx,a,i,schedule_revision,schedule_enabled,schedule_boundary_ms,
         lead(schedule_boundary_ms) OVER(PARTITION BY a,i ORDER BY schedule_boundary_ms) last
         FROM selected JOIN schedule ON schedule_archive_id=a AND schedule_item_id=i WHERE schedule_active=1)
-        SELECT idx,schedule_revision,ledger_body,last,member_role<>'viewer' FROM versions
+        SELECT idx,schedule_revision,ledger_body,last,member_role<>'viewer',member_eligible_ms,baseline_anchor_body,progress_start_ms,progress_amount FROM versions
         JOIN ledger ON ledger_archive_id=a AND ledger_id=schedule_revision JOIN archive ON archive_id=a
         JOIN member ON member_archive_id=a AND member_epoch=archive_epoch AND member_account_id=?
+        LEFT JOIN progress ON progress_archive_id=a AND progress_revision=schedule_revision
+        LEFT JOIN baseline_anchor ON baseline_anchor_archive_id=a AND baseline_anchor_revision=schedule_revision
         WHERE schedule_enabled=1 AND schedule_boundary_ms<? AND (last IS NULL OR last>?)
         ORDER BY idx,schedule_boundary_ms LIMIT 1025");
     args.extend([
@@ -119,7 +122,7 @@ pub(crate) fn fetch(
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let plan = match event.change {
+        let mut plan = match event.change {
             Change::Schedule {
                 plan: Some(value), ..
             } => value,
@@ -143,6 +146,42 @@ pub(crate) fn fetch(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
+        let eligible = match r.get(5) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let active = match super::responsibility::project(&mut plan, eligible) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !active {
+            continue;
+        }
+        let pivot = match r.get::<_, Option<Vec<u8>>>(6) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let anchor = match pivot.as_deref().map(serde_json::from_slice).transpose() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let start = match r.get::<_, Option<i64>>(7) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let progress = if let Some(ms) = start {
+            let at = match Timestamp::from_millisecond(ms) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let value = match r.get::<_, i64>(8) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            Some((at, value as u64))
+        } else {
+            None
+        };
         let allowed = participant
             && plan.assignment.member(account).is_ok()
             && !card.trashed
@@ -155,7 +194,8 @@ pub(crate) fn fetch(
             until,
             allowed,
             winners: BTreeMap::new(),
-            anchor: None,
+            anchor,
+            progress,
         });
     }
     drop(rows);

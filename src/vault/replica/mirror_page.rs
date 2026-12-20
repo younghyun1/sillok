@@ -60,6 +60,7 @@ impl Vault {
             account: self.account,
             work: self.work,
             local: false,
+            epoch: Some(scope.epoch),
             now,
         };
         let tx = match self.conn.transaction() {

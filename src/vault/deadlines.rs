@@ -78,7 +78,7 @@ pub(crate) fn first(
          FROM schedule WHERE schedule_archive_id=?1 AND schedule_item_id=?2 AND schedule_active=1)
          SELECT schedule_revision,r.ledger_body,p.ledger_body,last,
          (SELECT max(delivery_fire_ms) FROM delivery WHERE delivery_archive_id=?1 AND delivery_item_id=?2 AND delivery_revision=schedule_revision
-             AND delivery_fire_ms<=?5 AND delivery_state IN ('submitted','claimed','failed','dismissed','acted','withdrawn','cancel'))
+             AND delivery_fire_ms<=?5 AND delivery_state IN ('submitted','claimed','failed','dismissed','acted','withdrawn','cancel')),member_eligible_ms
          FROM versions JOIN item ON item_archive_id=?1 AND item_id=?2
          JOIN archive ON archive_id=item_archive_id JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?3
          JOIN ledger r ON r.ledger_archive_id=?1 AND r.ledger_id=schedule_revision
@@ -123,13 +123,21 @@ pub(crate) fn first(
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let plan = match event.change {
+        let mut plan = match event.change {
             Change::Schedule {
                 plan: Some(value), ..
             } => value,
             _ => return Err(Domain::Reference.into()),
         };
-        if !plan.rule.has_alert_times() {
+        let eligible = match r.get(5) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let active = match super::responsibility::project(&mut plan, eligible) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !active || !plan.rule.has_alert_times() {
             continue;
         }
         let bytes: Vec<u8> = match r.get(2) {

@@ -1,6 +1,6 @@
 //! Causal schedule versions, quiet hours and the independent alert switch.
 
-use super::{archive, deadlines, ledger};
+use super::{deadlines, ledger};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -8,7 +8,7 @@ use sillok_core::{
     Error as Domain,
     action::Switch,
     client::Ref,
-    policy::{Assignment, Class},
+    policy::Assignment,
     schedule::{
         clock::millis,
         rule::{Cadence, Pattern},
@@ -37,7 +37,12 @@ fn label(cadence: &Cadence) -> &'static str {
 }
 
 /// Require an extant task. A role check on the named member prevents unfulfillable assignments.
-pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(), Error> {
+pub(crate) fn apply(
+    conn: &Connection,
+    event: &Event,
+    session: super::commit::Session,
+) -> Result<(), Error> {
+    let local = session.local;
     let item = match event.change.item() {
         Some(id) => id,
         None => return Err(Domain::Reference.into()),
@@ -66,13 +71,12 @@ pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(),
                     Ok(_) => {}
                     Err(error) => return Err(error.into()),
                 }
-                if let Assignment::Member(actor) = value.assignment {
-                    let (_, role) = match archive::access(conn, archive, actor) {
-                        Ok(value) => value,
+                if let Assignment::Member(actor) = value.assignment
+                    && (local || session.epoch.is_some())
+                {
+                    match super::responsibility::assignee(conn, archive, session.epoch, actor) {
+                        Ok(_) => {}
                         Err(error) => return Err(error),
-                    };
-                    if !role.allows(Class::Outcome) {
-                        return Err(Domain::Denied.into());
                     }
                 }
             }

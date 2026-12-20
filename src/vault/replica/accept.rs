@@ -225,6 +225,7 @@ impl Vault {
                 work: self.work,
                 now,
                 local: false,
+                epoch: None,
             };
             match initialize(&tx, state, session, id, issuer) {
                 Ok(_) => {}

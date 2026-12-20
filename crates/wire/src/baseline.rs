@@ -24,12 +24,22 @@ pub struct Pivot {
     pub anchor: Anchor,
 }
 
+/// Only the total towards a currently active collective goal, without check-in times or authors.
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Progress {
+    pub revision: Uuid,
+    pub start: jiff::Timestamp,
+    pub amount: u64,
+}
+
 /// Current values use their existing version IDs for future edits. No prior bodies are retained.
 #[derive(Serialize, Deserialize, Default, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Baseline {
     pub values: Vec<Event>,
     pub pivots: Vec<Pivot>,
+    pub progress: Vec<Progress>,
 }
 
 /// A signed digest commits to all ciphertexts, their order, and the fresh epoch.
@@ -42,9 +52,13 @@ pub struct Snapshot {
 impl Baseline {
     /// Reject attempts to smuggle past actions, legacy records or destructive operations through a snapshot.
     pub fn validate(&self, scope: Scope, issuer: Uuid) -> Result<()> {
-        if self.values.len() > MAX_RECORDS || self.pivots.len() > self.values.len() {
+        if self.progress.len() > self.values.len()
+            || self.values.len() > MAX_RECORDS
+            || self.pivots.len() > self.values.len()
+        {
             return Err(Error::Limit);
         }
+        let mut goals = std::collections::BTreeMap::new();
         let mut revisions = std::collections::BTreeSet::new();
         let mut identities = std::collections::BTreeSet::new();
         for value in &self.values {
@@ -62,6 +76,25 @@ impl Baseline {
                 Change::Schedule {
                     base: None, plan, ..
                 } => {
+                    if let Some(plan) = plan
+                        && let sillok_core::schedule::rule::Cadence::Goal { period, .. } =
+                            plan.rule.cadence
+                        && plan.assignment != sillok_core::policy::Assignment::Each
+                    {
+                        let zone = match plan.rule.validate() {
+                            Ok(value) => value,
+                            Err(error) => return Err(error.into()),
+                        };
+                        let (first, _) = match sillok_core::schedule::calendar::period_bounds(
+                            zone.to_datetime(value.recorded).date(),
+                            period,
+                            &zone,
+                        ) {
+                            Ok(value) => value,
+                            Err(error) => return Err(error.into()),
+                        };
+                        goals.insert(value.id, first);
+                    }
                     if plan.as_ref().is_some_and(|v| {
                         matches!(
                             v.rule.cadence,
@@ -72,6 +105,13 @@ impl Baseline {
                     }
                 }
                 _ => return Err(Error::Scope),
+            }
+        }
+        for progress in &self.progress {
+            if goals.remove(&progress.revision) != Some(progress.start)
+                || !(1..=1_000_000_000_000).contains(&progress.amount)
+            {
+                return Err(Error::Scope);
             }
         }
         for pivot in &self.pivots {

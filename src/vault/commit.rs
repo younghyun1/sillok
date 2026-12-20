@@ -18,6 +18,8 @@ pub(crate) struct Session {
     pub work: Uuid,
     pub now: Timestamp,
     pub local: bool,
+    /// Historical roster that authorized an imported record. Local operations use the live roster.
+    pub epoch: Option<i64>,
 }
 
 impl Vault {
@@ -36,6 +38,7 @@ impl Vault {
             work: self.work,
             now,
             local: true,
+            epoch: None,
         };
         let tx = match self
             .conn
@@ -219,7 +222,7 @@ fn project(conn: &Connection, event: &Event, role: Role, session: Session) -> Re
             }
         }
         Change::Schedule { .. } | Change::Remind { .. } => {
-            match plans::apply(conn, event, session.local) {
+            match plans::apply(conn, event, session) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
@@ -238,8 +241,15 @@ fn project(conn: &Connection, event: &Event, role: Role, session: Session) -> Re
         let withdraw = match &event.change {
             Change::Save { item, .. } => item.status == sillok_core::task::Status::Completed,
             Change::Act { action } => {
-                if !matches!(action.outcome, sillok_core::action::Outcome::Snooze { .. })
-                    || action.actor == session.account
+                // Local delivery handles are account-specific. A remote personal check-in
+                // or snooze must not withdraw or move another person's notification.
+                if action.key.member.is_some_and(|id| id != session.account)
+                    || (matches!(action.outcome, sillok_core::action::Outcome::Snooze { .. })
+                        && action.actor != session.account
+                        && action.supersedes.is_none())
+                {
+                    return Ok(());
+                }
                 {
                     let slot = match serde_json::to_vec(&action.slot) {
                         Ok(value) => value,

@@ -101,3 +101,12 @@ CREATE TABLE IF NOT EXISTS forwarding (
     CONSTRAINT forwarding_pk PRIMARY KEY(forwarding_archive_id,forwarding_epoch,forwarding_position)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS forwarding_position_idx ON forwarding(forwarding_archive_id,forwarding_position);
+-- A current-only participant needs the remaining collective goal without the archived check-in history.
+CREATE TABLE IF NOT EXISTS progress (
+    progress_archive_id BLOB NOT NULL REFERENCES archive(archive_id) ON DELETE CASCADE,
+    progress_revision BLOB NOT NULL CHECK(length(progress_revision)=16),
+    progress_start_ms INTEGER NOT NULL,
+    progress_amount INTEGER NOT NULL CHECK(progress_amount BETWEEN 1 AND 1000000000000),
+    CONSTRAINT progress_pk PRIMARY KEY(progress_archive_id,progress_revision)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS progress_start_idx ON progress(progress_archive_id,progress_start_ms);

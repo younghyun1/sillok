@@ -23,7 +23,9 @@ impl Rotation {
             Err(error) => return Err(error),
         };
         let cohort = current.scope.stream != before.scope.stream;
-        if self.grants.len() != current.members.len() {
+        if current.changed_ms.abs_diff(now.as_millisecond()) > 300_000
+            || self.grants.len() != current.members.len()
+        {
             return Err(Error::Scope);
         }
         let mut baseline = false;

@@ -15,6 +15,7 @@ pub mod receive;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod repair;
 pub mod review;
+pub mod rollover;
 pub mod rotation;
 pub mod seal;
 pub mod sharing;

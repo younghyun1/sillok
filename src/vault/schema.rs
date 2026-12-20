@@ -164,6 +164,23 @@ pub fn verify(conn: &Connection, profile: Uuid) -> Result<(), Error> {
 
 /// Install only additive encrypted replication indexes when opening an earlier v4 development profile.
 pub(super) fn replica(conn: &Connection) -> Result<(), Error> {
+    let eligible = match conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('member') WHERE name='member_eligible_ms')",
+        [],
+        |row| row.get::<_, bool>(0),
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !eligible {
+        match conn.execute_batch(&format!(
+            "ALTER TABLE member ADD COLUMN member_eligible_ms INTEGER NOT NULL DEFAULT {}",
+            jiff::Timestamp::MIN.as_millisecond()
+        )) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
     match conn.execute_batch(include_str!("../../migrations/vault/0004/replica.sql")) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),

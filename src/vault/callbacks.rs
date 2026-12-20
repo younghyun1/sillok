@@ -133,6 +133,7 @@ impl Vault {
                     work: self.work,
                     now,
                     local: true,
+                    epoch: None,
                 },
             ) {
                 Ok(_) => {}

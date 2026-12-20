@@ -24,6 +24,8 @@ pub struct Member {
     pub role: Role,
     pub since: i64,
     pub after: i64,
+    /// Start of this account's uninterrupted participation. All its devices share one slot.
+    pub eligible_ms: i64,
 }
 
 /// A role change creates a fresh epoch even when no device leaves.
@@ -36,6 +38,7 @@ pub struct Roster {
     pub parent: Option<Scope>,
     pub previous: [u8; 32],
     pub position: i64,
+    pub changed_ms: i64,
     pub members: Vec<Member>,
     pub baseline: Option<[u8; 32]>,
 }
@@ -77,6 +80,7 @@ impl Roster {
             parent: None,
             previous: [0; 32],
             position: 0,
+            changed_ms: jiff::Timestamp::MIN.as_millisecond(),
             baseline: None,
             members: vec![Member {
                 account: actor,
@@ -84,6 +88,7 @@ impl Roster {
                 role: Role::Owner,
                 since: 1,
                 after: 0,
+                eligible_ms: jiff::Timestamp::MIN.as_millisecond(),
             }],
         }
     }
@@ -109,6 +114,7 @@ impl Roster {
             || scope.stream.is_nil()
             || self.owner.is_nil()
             || self.position < 0
+            || jiff::Timestamp::from_millisecond(self.changed_ms).is_err()
             || self.members.is_empty()
             || self.members.len() > DEVICE_LIMIT
         {
@@ -123,10 +129,12 @@ impl Roster {
                 || !devices.insert(member.identity.device)
                 || !(1..=scope.epoch).contains(&member.since)
                 || !(0..=self.position).contains(&member.after)
+                || member.eligible_ms > self.changed_ms
+                || jiff::Timestamp::from_millisecond(member.eligible_ms).is_err()
                 || member.identity.durable.len() != 2592
                 || roles
-                    .insert(member.account, member.role)
-                    .is_some_and(|old| old != member.role)
+                    .insert(member.account, (member.role, member.eligible_ms))
+                    .is_some_and(|old| old != (member.role, member.eligible_ms))
             {
                 return Err(Error::Scope);
             }
@@ -190,6 +198,7 @@ impl Signed {
         };
         if r.scope.epoch != 1
             || r.position != 0
+            || r.changed_ms != jiff::Timestamp::MIN.as_millisecond()
             || r.members.len() != 1
             || r.previous != [0; 32]
             || r.parent.is_some()
@@ -220,6 +229,20 @@ impl Signed {
         match self.verify(&signer.identity) {
             Ok(_) => {}
             Err(error) => return Err(error),
+        }
+        if r.changed_ms < before.changed_ms {
+            return Err(Error::Scope);
+        }
+        for member in &r.members {
+            let expected = match before.members.iter().find(|m| m.account == member.account) {
+                Some(old) if old.role != Role::Viewer || member.role == Role::Viewer => {
+                    old.eligible_ms
+                }
+                _ => r.changed_ms,
+            };
+            if member.eligible_ms != expected {
+                return Err(Error::Scope);
+            }
         }
         if r.scope.stream != before.scope.stream {
             if r.scope.epoch != 1

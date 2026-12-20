@@ -26,7 +26,8 @@ impl Vault {
             next,
             events,
         } = verified;
-        let session = Session {
+        let mut session = Session {
+            epoch: None,
             account: self.account,
             work: self.work,
             local: false,
@@ -56,6 +57,7 @@ impl Vault {
             proofs.push(hash);
         }
         for ((event, role), entry) in events.into_iter().zip(page.entries) {
+            session.epoch = Some(entry.object.header.scope.epoch);
             match commit::authorized(&tx, &event, session, role) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
