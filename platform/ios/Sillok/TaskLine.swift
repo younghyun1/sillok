@@ -63,7 +63,10 @@ struct TaskLine: View {
     private var subtitle: String {
         var fields: [String] = []
         if let book = model.library?.archives.first(where: { $0.archive == row.identity.archive }) { fields.append(book.name) }
-        if let slot = row.slot { fields.append(instant(slot.whenMs).formatted(date: .omitted, time: .shortened)) }
+        if let slot = row.slot {
+            let time = instant(slot.whenMs).formatted(date: .omitted, time: .shortened)
+            fields.append(slot.status == "Snoozed" ? "Snoozed to \(time)" : time)
+        }
         if let due = row.due { fields.append("Due \(due)") }
         fields.append(row.scheduled ? "\(row.done) done" : row.status)
         if row.muted { fields.append("Muted") }

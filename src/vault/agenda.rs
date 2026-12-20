@@ -100,6 +100,10 @@ pub(super) fn build(
         };
         condensed |= !complete;
     }
+    // A delayed alert becomes actionable without a new helper write, even if its original time passed.
+    for at in cards.iter().filter_map(|card| card.next.as_ref()) {
+        visit.boundary(at.list_time());
+    }
     Ok(Planned {
         ticks: timeline,
         overflow: condensed,

@@ -201,7 +201,7 @@ pub(super) fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
     };
     Ok(Some(Occurrence {
         token,
-        when_ms: millis(slot.slot.when),
+        when_ms: millis(slot.list_time()),
         available: slot.open(),
         status: status.into(),
         recorded: slot.action.is_some() && !matches!(slot.outcome, Some(Outcome::Undo)),

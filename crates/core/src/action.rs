@@ -2,6 +2,7 @@
 
 use crate::{
     Error, Result,
+    client::Occasion,
     policy::{Assignment, Class, Role},
     schedule::slot::{Anchor, Slot, SlotKey},
 };
@@ -18,6 +19,23 @@ pub enum Outcome {
     Skip,
     Snooze { until: Timestamp },
     Undo,
+}
+
+impl Occasion {
+    /// One check-in must not close another nominal time.
+    pub fn open(&self) -> bool {
+        self.eligible
+            && self.slot.eligible()
+            && !matches!(self.outcome, Some(Outcome::Done { .. } | Outcome::Skip))
+    }
+
+    /// A snooze changes the list time. The timeline, adherence and action token keep the original slot.
+    pub fn list_time(&self) -> Timestamp {
+        match self.outcome {
+            Some(Outcome::Snooze { until }) => until,
+            _ => self.slot.when,
+        }
+    }
 }
 
 /// One immutable operation, including frozen time resolution from the acting device.

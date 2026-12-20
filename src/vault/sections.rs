@@ -60,7 +60,7 @@ pub(super) fn arrange(
             None => Key::Other,
         },
         Grouping::Day => match card.next {
-            Some(v) => Key::Day(zone.to_datetime(v.slot.when).date()),
+            Some(v) => Key::Day(zone.to_datetime(v.list_time()).date()),
             None => match card.due {
                 Some(day) => Key::Day(day),
                 None => Key::Other,

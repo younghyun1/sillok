@@ -98,7 +98,7 @@ private fun TaskLine(screen: Screen, row: TaskRow, compact: Boolean, modifier: M
                     style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 val detail = listOfNotNull(
                     archive?.name,
-                    slot?.let { formatTime(it.whenMs) },
+                    slot?.let { if (it.status == "Snoozed") "Snoozed to ${formatTime(it.whenMs)}" else formatTime(it.whenMs) },
                     row.due?.let { "Due $it" },
                     if (row.scheduled) "${row.done} done" else row.status,
                     if (row.muted) "Muted" else null

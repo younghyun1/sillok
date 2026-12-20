@@ -132,13 +132,22 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
             .style(styles::button(Kind::Quiet))
             .on_press(select),
     );
-    if let Some(slot) = card.next {
-        let date = app.zone.to_datetime(slot.slot.when).date();
+    if let Some(slot) = &card.next {
+        let when = slot.list_time();
+        let date = app.zone.to_datetime(when).date();
         let time = if date == app.query.date {
-            time::clock(app, slot.slot.when)
+            time::clock(app, when)
         } else {
             date.strftime("%-d %b").to_string()
         };
+        if when > app.now
+            && matches!(
+                slot.outcome,
+                Some(sillok_core::action::Outcome::Snooze { .. })
+            )
+        {
+            line = line.push(icon::timer().size(14).color(ink.soft));
+        }
         line = line.push(small(time));
     } else if let Some(due) = card.due {
         line = line.push(

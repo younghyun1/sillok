@@ -1,7 +1,7 @@
 //! Page by source order, then sort the visible slice by the next actionable occurrence.
 use super::{agenda, profile::Vault, range, report::Span};
 use crate::error::SillokError as Error;
-use jiff::Timestamp;
+use jiff::{Timestamp, civil::Date};
 use sillok_core::client::{Card, Cursor, Pane, Query, Tick};
 
 #[derive(Default)]
@@ -127,17 +127,77 @@ pub(super) fn collect(
     result
         .timeline
         .sort_unstable_by_key(|t| (t.when, t.key, t.planned.is_none()));
-    if calendar {
+    if query.pane == Pane::Today && query.view.is_none() && now >= span.from && now < span.until {
+        arrange_today(&mut result.items, now, query.date);
+    } else if calendar {
         result.items.sort_by_key(|c| {
             (
                 c.next.is_none(),
-                c.next.map(|o| o.slot.when),
+                c.next.as_ref().map(|o| o.list_time()),
                 c.due.is_none(),
                 c.due,
             )
         });
     }
+    if query.pane == Pane::Today && query.view.is_none() {
+        // Parked pages can be re-opened after a day boundary without any committed writes.
+        let boundary = if now < span.from {
+            span.from
+        } else {
+            span.until
+        };
+        let ms = boundary.as_millisecond();
+        if boundary > now && result.refresh_ms.is_none_or(|next| ms < next) {
+            result.refresh_ms = Some(ms);
+        }
+    }
     Ok(result)
+}
+
+#[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
+enum Section {
+    Overdue,
+    Now,
+    Later,
+    Flexible,
+    Inactive,
+}
+
+/// Classify only the bounded result. The continuation always refers to the original database order.
+fn arrange_today(items: &mut [Card], now: Timestamp, date: Date) {
+    let section = |card: &Card| match &card.next {
+        Some(at) if at.list_time() > now => Section::Later,
+        Some(_) => Section::Now,
+        None if card.scheduled => Section::Inactive,
+        None if card.due.is_some_and(|due| due < date) => Section::Overdue,
+        None if card.due.is_some() => Section::Now,
+        None => Section::Flexible,
+    };
+    items.sort_by_key(|card| {
+        (
+            section(card),
+            card.next.is_none(),
+            card.next.as_ref().map(|at| at.list_time()),
+            card.due,
+        )
+    });
+    let mut previous = None;
+    for card in items {
+        let current = section(card);
+        if previous != Some(current) {
+            card.section = Some(
+                match current {
+                    Section::Overdue => "Overdue",
+                    Section::Now => "Now",
+                    Section::Later => "Later",
+                    Section::Flexible => "Any time",
+                    Section::Inactive => "No open check-in",
+                }
+                .into(),
+            );
+            previous = Some(current);
+        }
+    }
 }
 
 /// The list displays only actionable slots. The timeline retains executed and skipped ones.

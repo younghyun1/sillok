@@ -37,7 +37,7 @@ pub(crate) struct Visit<'a> {
 
 impl Visit<'_> {
     /// A wall-clock boundary can change a summary without a single database write.
-    fn boundary(&mut self, at: Timestamp) {
+    pub(super) fn boundary(&mut self, at: Timestamp) {
         if at > self.now {
             let ms = at.as_millisecond();
             self.refresh_ms = Some(match self.refresh_ms {

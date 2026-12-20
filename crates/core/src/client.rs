@@ -92,15 +92,6 @@ pub struct Occasion {
     pub eligible: bool,
 }
 
-impl Occasion {
-    /// One check-in must not close another nominal time.
-    pub fn open(self) -> bool {
-        self.eligible
-            && self.slot.eligible()
-            && !matches!(self.outcome, Some(Outcome::Done { .. } | Outcome::Skip))
-    }
-}
-
 /// The page owns its labels. Rendering borrows them directly.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Card {
