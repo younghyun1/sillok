@@ -19,7 +19,7 @@ use crate::storage::sqlite::{events, records};
 const MAX_DEPTH: usize = 10_000;
 
 /// Who, when, and where for a new event.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Stamp {
     pub event_at: Timestamp,
     pub recorded_at: Timestamp,

@@ -43,13 +43,19 @@ struct Line {
 
 /// `note --stdin`.
 pub fn notes(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
-    let mut input = String::new();
-    if let Err(error) = std::io::stdin()
-        .take(MAX_BYTES + 1)
-        .read_to_string(&mut input)
-    {
-        return Err(error.into());
-    }
+    let input = match &mut ctx.source {
+        Some(source) => match source.input.take() {
+            Some(input) => input,
+            None => return Err(SillokError::Usage("missing batch data".into())),
+        },
+        None => {
+            let value = match stdin() {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            value
+        }
+    };
     if input.len() as u64 > MAX_BYTES {
         return Err(SillokError::invalid(
             "batch_too_large",
@@ -159,4 +165,16 @@ fn task(ctx: &mut Ctx, args: &NoteArgs, raw: &str) -> Result<EventKind, SillokEr
         | (_, _, _, Err(error), _)
         | (.., Err(error)) => Err(error),
     }
+}
+/// Only the invoking CLI can read stdin. Never let a remote request block the owner process.
+pub fn stdin() -> Result<String, SillokError> {
+    let mut input = String::new();
+    match std::io::stdin()
+        .take(MAX_BYTES + 1)
+        .read_to_string(&mut input)
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(input)
 }

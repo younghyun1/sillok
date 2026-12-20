@@ -20,10 +20,10 @@ use crate::storage::sqlite::open::Store;
 use crate::sync::auto;
 
 /// `note`.
-pub fn note(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
-    let entry = match (args.stdin, &args.text) {
+pub fn note(ctx: &mut Ctx, mut args: NoteArgs) -> Result<Outcome, SillokError> {
+    let entry = match (args.stdin, args.text.take()) {
         (true, _) => return batch::notes(ctx, args),
-        (false, Some(value)) => value.clone(),
+        (false, Some(value)) => value,
         (false, None) => {
             return Err(SillokError::Usage("note needs text or --stdin".to_string()));
         }
@@ -107,7 +107,9 @@ pub fn objective_complete(
     }
     // Finished work is what the other replicas are waiting for, so this is
     // the second moment, after session start, that a due sync is started.
-    if let Some(notice) = auto::maybe_start(&ctx.store_path, ctx.now) {
+    if ctx.vault.is_none()
+        && let Some(notice) = auto::maybe_start(&ctx.store_path, ctx.now)
+    {
         ctx.warnings.push(notice);
     }
     append_to(

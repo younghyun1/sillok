@@ -5,7 +5,7 @@ use clap::{Args, Subcommand};
 use crate::cli::args::record::{KindArg, StatusArg};
 
 /// `day`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct DayArgs {
     /// YYYY-MM-DD in --tz; defaults to today.
     #[arg(long)]
@@ -13,7 +13,7 @@ pub struct DayArgs {
 }
 
 /// `tree`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct TreeArgs {
     /// Root record id.
     pub id: Option<String>,
@@ -26,7 +26,7 @@ pub struct TreeArgs {
 }
 
 /// `query`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct QueryArgs {
     /// Created at or after (RFC 3339 or naive in --tz).
     #[arg(long, alias = "since", conflicts_with = "date")]
@@ -59,7 +59,7 @@ pub struct QueryArgs {
 }
 
 /// `status`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct StatusArgs {
     /// Every repository, not just the current one.
     #[arg(long)]
@@ -70,9 +70,12 @@ pub struct StatusArgs {
 }
 
 /// `export`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct ExportArgs {
+    /// Acknowledge that a standalone Work export from a vault will be plaintext.
+    #[arg(long)]
+    pub plaintext: bool,
     /// Raw events (the portable archive) instead of records.
     #[arg(long)]
     pub events: bool,
@@ -85,14 +88,14 @@ pub struct ExportArgs {
 }
 
 /// 0.10 `export json`; kept as an alias of `export`.
-#[derive(Debug, Subcommand)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Subcommand)]
 pub enum ExportFormat {
     #[command(hide = true)]
     Json(ExportRange),
 }
 
 /// Range arguments of the 0.10 alias.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ExportRange {
     #[arg(long)]
     pub from: Option<String>,

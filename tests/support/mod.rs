@@ -128,6 +128,7 @@ pub fn run_input(
     command
         .current_dir(cwd)
         .env("SILLOK_STORE", store)
+        .env("SILLOK_LEGACY_STORE", "1")
         .env("SILLOK_TZ", "UTC")
         .env("TZ", "UTC")
         // `status` refreshes installed skills under the home directory, so

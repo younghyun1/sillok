@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 /// How the result should appear in compact mode.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     /// A write: print the affected ids, one per line.
     Ids(Vec<String>),
@@ -16,9 +16,9 @@ pub enum Shape {
 }
 
 /// A command's result.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Outcome {
-    pub command: &'static str,
+    pub command: std::borrow::Cow<'static, str>,
     pub shape: Shape,
     /// Payload of the JSON envelope, and of compact reads.
     pub data: Value,
@@ -30,7 +30,7 @@ impl Outcome {
     /// Result of a write that affected `ids`.
     pub fn write(command: &'static str, ids: Vec<String>, data: Value) -> Self {
         Self {
-            command,
+            command: command.into(),
             shape: Shape::Ids(ids),
             data,
             human: None,
@@ -41,7 +41,7 @@ impl Outcome {
     /// Result of a read.
     pub fn read(command: &'static str, data: Value) -> Self {
         Self {
-            command,
+            command: command.into(),
             shape: Shape::Data,
             data,
             human: None,
@@ -52,7 +52,7 @@ impl Outcome {
     /// Plain-text result.
     pub fn text(command: &'static str, text: String) -> Self {
         Self {
-            command,
+            command: command.into(),
             shape: Shape::Text(text.clone()),
             data: serde_json::json!({ "text": text }),
             human: None,
@@ -63,7 +63,7 @@ impl Outcome {
     /// Result whose output was already written.
     pub fn streamed(command: &'static str, data: Value) -> Self {
         Self {
-            command,
+            command: command.into(),
             shape: Shape::Streamed,
             data,
             human: None,

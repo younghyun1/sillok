@@ -1,0 +1,156 @@
+//! Closed, process-local command vocabulary. Database internals, arbitrary paths and keys are excluded.
+
+use super::work::Invocation;
+use crate::{
+    cli::output::outcome::Outcome as Output,
+    error::SillokError as Error,
+    vault::{archive::Archive, delivery::Click},
+};
+use serde::{Deserialize, Serialize};
+use sillok_core::{
+    action::Outcome,
+    client::{Catalog, Detail, Draft, Entry, Mutation, Occasion, Page, Query, Ref, Report},
+};
+use uuid::Uuid;
+
+/// Stable operations for all active front ends. The trusted owner supplies the actor and clock.
+#[derive(Serialize, Deserialize)]
+#[serde(
+    tag = "request",
+    content = "payload",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum Request {
+    State,
+    Page(Query),
+    Report {
+        query: Query,
+        days: u16,
+    },
+    Detail(Ref),
+    History {
+        key: Ref,
+        before: Option<i64>,
+    },
+    Save {
+        archive: Uuid,
+        mutations: Vec<Mutation>,
+    },
+    Act {
+        id: Uuid,
+        occasion: Box<Occasion>,
+        outcome: Outcome,
+        supersedes: Option<Uuid>,
+    },
+    Click {
+        handle: Uuid,
+        click: Click,
+    },
+    Archive {
+        name: String,
+        shared: bool,
+    },
+    Mute {
+        key: Ref,
+        muted: bool,
+    },
+    Draft {
+        key: Ref,
+        content: String,
+    },
+    Resume(Ref),
+    Doctor,
+    Work(Box<Invocation>),
+    Wait {
+        generation: i64,
+    },
+    Lock,
+}
+
+/// Metadata for navigation and the active account. No vault keys leave the storage owner.
+#[derive(Serialize, Deserialize)]
+pub struct State {
+    pub profile: Uuid,
+    pub account: Uuid,
+    pub device: Uuid,
+    pub work: Uuid,
+    pub personal: Uuid,
+    pub generation: i64,
+    pub wake: Option<i64>,
+    pub archives: Vec<Archive>,
+    pub catalog: Catalog,
+}
+
+/// The response is fully owned across the IPC boundary.
+#[derive(Serialize, Deserialize)]
+#[serde(
+    tag = "reply",
+    content = "payload",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum Reply {
+    State(Box<State>),
+    Page(Page),
+    Report(Report),
+    Detail(Box<Detail>),
+    History(Vec<(i64, Entry)>),
+    Archive(Uuid),
+    Draft(Option<Draft>),
+    Work(Output),
+    Changed(i64),
+    Locked,
+    Ok,
+    Failure {
+        code: String,
+        message: String,
+        retry: bool,
+    },
+}
+
+impl Reply {
+    /// Keep the machine-readable code when crossing a local boundary.
+    pub fn result(value: Result<Self, Error>) -> Self {
+        match value {
+            Ok(value) => value,
+            Err(error) => Self::Failure {
+                code: error.code().into(),
+                message: error.to_string(),
+                retry: error.is_retryable(),
+            },
+        }
+    }
+
+    /// Recover ordinary CLI failure semantics on the client.
+    pub fn checked(self) -> Result<Self, Error> {
+        match self {
+            Self::Failure {
+                code,
+                message,
+                retry,
+            } => Err(Error::Remote {
+                code,
+                message,
+                retry,
+            }),
+            value => Ok(value),
+        }
+    }
+}
+
+/// For non-interactive commands a locked vault is an explicit, immediate failure.
+pub fn locked() -> Error {
+    Error::operation(
+        "vault_locked",
+        "Vault locked. Run sillok vault unlock or use --standalone.",
+    )
+}
+
+/// A reply to the wrong request is a protocol error, never an empty result.
+pub fn unexpected() -> Error {
+    Error::operation(
+        "ipc_protocol",
+        "Unexpected local response. Check the helper version.",
+    )
+}

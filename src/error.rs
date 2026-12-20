@@ -51,6 +51,13 @@ pub enum SillokError {
     /// The remote advanced during a push.
     #[error("push rejected: {0}")]
     PushRejected(String),
+    /// A typed helper rejection retains the original CLI error code.
+    #[error("{message}")]
+    Remote {
+        code: String,
+        message: String,
+        retry: bool,
+    },
     /// Command-line parsing failed.
     #[error("{0}")]
     Usage(String),
@@ -90,7 +97,7 @@ impl SillokError {
     }
 
     /// Returns the stable machine-readable code.
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> &str {
         match self {
             Self::InvalidInput { code, .. }
             | Self::InvalidOperation { code, .. }
@@ -112,6 +119,7 @@ impl SillokError {
             Self::LegacyDecode(_) => "legacy_decode_error",
             Self::PushRejected(_) => "sync_push_rejected",
             Self::Usage(_) => "usage",
+            Self::Remote { code, .. } => code,
         }
     }
 
@@ -120,13 +128,17 @@ impl SillokError {
     /// Contention and a remote that moved under us are transient; everything
     /// else, including Git authentication failures, stops immediately.
     pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Busy(_) | Self::PushRejected(_))
+        matches!(
+            self,
+            Self::Busy(_) | Self::PushRejected(_) | Self::Remote { retry: true, .. }
+        )
     }
 
     /// Returns the process exit code: 2 for usage errors, 1 otherwise.
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Usage(_) => 2,
+            Self::Remote { code, .. } if code == "usage" => 2,
             _ => 1,
         }
     }

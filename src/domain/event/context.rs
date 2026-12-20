@@ -35,7 +35,7 @@ impl WorkContext {
 /// Work recorded in another worktree or clone of the same repository has a
 /// different root path, so a root alone would hide it; the main checkout's
 /// root and the remote URL tie those contexts together.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Scope {
     /// Repository root, else the working directory.
     pub root: String,

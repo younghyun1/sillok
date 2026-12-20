@@ -19,15 +19,16 @@ use crate::sync::auto;
 pub fn status(ctx: &mut Ctx, args: StatusArgs) -> Result<Outcome, SillokError> {
     let mut scope = match args.all {
         true => None,
-        false => capture::current_scope(),
+        false => match &mut ctx.source {
+            Some(source) => source.scope.take(),
+            None => capture::current_scope(),
+        },
     };
-    // Session start is the one moment every agent runs this command, so it
-    // is where an installed skill left behind by an upgrade gets refreshed.
-    ctx.warnings.extend(install::refresh());
-    // It is also the moment to exchange events with the other replicas,
-    // in the background so resuming never waits on the network.
-    if let Some(notice) = auto::maybe_start(&ctx.store_path, ctx.now) {
-        ctx.warnings.push(notice);
+    if ctx.vault.is_none() {
+        ctx.warnings.extend(install::refresh());
+        if let Some(notice) = auto::maybe_start(&ctx.store_path, ctx.now) {
+            ctx.warnings.push(notice);
+        }
     }
     let (context, remote) = match &scope {
         Some(value) => (Some(value.root.clone()), value.remote.clone()),

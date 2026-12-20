@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod application;
 pub mod batch;
 pub mod ctx;
 pub mod dispatch;
@@ -7,5 +8,7 @@ pub mod import;
 pub mod prune;
 pub mod read;
 pub mod record;
+pub mod secrets;
 pub mod skill;
 pub mod status;
+pub mod vault;

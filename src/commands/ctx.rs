@@ -18,8 +18,9 @@ use crate::storage::sqlite::writes::Stamp;
 pub const ACTOR_ENV: &str = "SILLOK_ACTOR";
 
 /// Resolved global options.
-#[derive(Debug)]
-pub struct Ctx {
+pub struct Ctx<'a> {
+    pub vault: Option<&'a crate::vault::profile::Vault>,
+    pub source: Option<crate::local::work::Source>,
     pub store_path: PathBuf,
     pub zone: Zone,
     /// `--at`, when given.
@@ -29,7 +30,7 @@ pub struct Ctx {
     pub warnings: Vec<String>,
 }
 
-impl Ctx {
+impl<'a> Ctx<'a> {
     /// Resolves the store path, timezone, and `--at`.
     pub fn new(
         store: Option<PathBuf>,
@@ -63,6 +64,8 @@ impl Ctx {
             None => None,
         };
         Ok(Self {
+            vault: None,
+            source: None,
             store_path,
             zone,
             at,
@@ -74,6 +77,13 @@ impl Ctx {
 
     /// Opens an existing store; `None` when it does not exist yet.
     pub fn open(&mut self) -> Result<Option<Store>, SillokError> {
+        if let Some(vault) = self.vault {
+            let store = match vault.work_store() {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            return Ok(Some(store));
+        }
         match Store::open(&self.store_path, OpenMode::Existing) {
             Ok(Some(mut store)) => {
                 self.warnings.append(&mut store.warnings);
@@ -86,6 +96,15 @@ impl Ctx {
 
     /// Opens the store, creating it when missing.
     pub fn open_or_create(&mut self) -> Result<Store, SillokError> {
+        if let Some(vault) = self.vault {
+            return vault.work_store();
+        }
+        if !self.store_path.exists() && !crate::local::work::legacy_enabled() {
+            return Err(SillokError::operation(
+                "enrollment_required",
+                "Create an encrypted profile with sillok vault create first.",
+            ));
+        }
         match Store::open(&self.store_path, OpenMode::Create) {
             Ok(Some(mut store)) => {
                 self.warnings.append(&mut store.warnings);
@@ -101,6 +120,11 @@ impl Ctx {
 
     /// Who, when, and where for a new event.
     pub fn stamp(&mut self) -> Stamp {
+        if let Some(source) = &mut self.source
+            && let Some(stamp) = source.stamp.take()
+        {
+            return stamp;
+        }
         let (context, mut warnings) = capture::capture();
         self.warnings.append(&mut warnings);
         let actor = match std::env::var(ACTOR_ENV) {

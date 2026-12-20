@@ -1,0 +1,142 @@
+//! Carry the invoking checkout and read/write options across IPC without trusting process-local paths.
+
+use super::{
+    api::{Reply, Request, unexpected},
+    channel,
+};
+use crate::{
+    cli::{args::root::Command, output::outcome::Outcome},
+    commands::{batch, ctx::Ctx, dispatch},
+    context::capture,
+    domain::{event::context::Scope, time::Timestamp},
+    error::SillokError as Error,
+    storage::sqlite::writes::Stamp,
+    vault::profile::Vault,
+};
+use serde::{Deserialize, Serialize};
+
+/// The supported input is a bounded JSON-lines batch. No file open is delegated.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    pub stamp: Option<Stamp>,
+    pub scope: Option<Scope>,
+    pub input: Option<String>,
+}
+
+/// A typed Work invocation carries no executable, environment or store path.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Invocation {
+    source: Source,
+    command: Command,
+    full: bool,
+    at: Option<Timestamp>,
+    zone: String,
+    warnings: Vec<String>,
+}
+
+/// Plaintext creation is retained for explicit 1.x compatibility only.
+pub fn legacy_enabled() -> bool {
+    matches!(std::env::var("SILLOK_LEGACY_STORE").as_deref(), Ok("1"))
+}
+
+/// Ensure unsupported commands cannot execute on the helper, even from the same user.
+fn allowed(command: &Command) -> Result<(), Error> {
+    match command {
+        Command::Init
+        | Command::Note(_)
+        | Command::Objective(_)
+        | Command::Amend(_)
+        | Command::Move(_)
+        | Command::Retract(_)
+        | Command::Restore(_)
+        | Command::Show(_)
+        | Command::Day(_)
+        | Command::Tree(_)
+        | Command::Query(_)
+        | Command::Status(_) => Ok(()),
+        _ => Err(Error::operation(
+            "vault_command",
+            "Use an explicit vault operation for encrypted backup, maintenance or sync.",
+        )),
+    }
+}
+
+/// Caller-local scope and identity are required even if the helper was started in another directory.
+pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
+    match allowed(&command) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let session = match channel::Client::open(&ctx.store_path) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let input = if matches!(&command,Command::Note(args) if args.stdin) {
+        let value = match batch::stdin() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Some(value)
+    } else {
+        None
+    };
+    let scope = if matches!(&command,Command::Status(args) if !args.all) {
+        capture::current_scope()
+    } else {
+        None
+    };
+    let stamp = match &command {
+        Command::Note(_)
+        | Command::Objective(_)
+        | Command::Amend(_)
+        | Command::Move(_)
+        | Command::Retract(_)
+        | Command::Restore(_) => Some(ctx.stamp()),
+        _ => None,
+    };
+    let source = Source {
+        stamp,
+        scope,
+        input,
+    };
+    let request = Invocation {
+        source,
+        command,
+        full: ctx.full,
+        at: ctx.at,
+        zone: ctx.zone.name().into(),
+        warnings: ctx.warnings,
+    };
+    let reply = match session.call(&Request::Work(Box::new(request))) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match reply {
+        Reply::Work(outcome) => Ok(outcome),
+        _ => Err(unexpected()),
+    }
+}
+
+/// Use the actual profile path and owner. No forwarded option can cause an external process or alternate store.
+pub(crate) fn run(vault: &Vault, invocation: Invocation) -> Result<Outcome, Error> {
+    match allowed(&invocation.command) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let mut ctx = match Ctx::new(
+        Some(vault.path().to_owned()),
+        Some(invocation.zone),
+        None,
+        invocation.full,
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    ctx.vault = Some(vault);
+    ctx.source = Some(invocation.source);
+    ctx.warnings = invocation.warnings;
+    ctx.at = invocation.at;
+    dispatch::route(ctx, invocation.command)
+}

@@ -47,13 +47,24 @@ pub struct Cli {
     #[arg(long, global = true, env = "SILLOK_TZ")]
     pub tz: Option<String>,
 
+    /// Open an encrypted profile for this command, then immediately close it.
+    #[arg(long, global = true)]
+    pub standalone: bool,
+
+    /// Read password lines privately from stdin instead of the terminal.
+    #[arg(long, global = true)]
+    pub password_stdin: bool,
+
     #[command(subcommand)]
     pub command: Command,
 }
 
 /// Commands.
-#[derive(Debug, Subcommand)]
+#[derive(Debug, Subcommand, serde::Serialize, serde::Deserialize)]
 pub enum Command {
+    /// Inspect, create, upgrade, unlock, back up or lock an encrypted profile.
+    #[serde(skip)]
+    Vault(super::vault::VaultArgs),
     /// Create the store if missing and print its archive id.
     Init,
     /// Record a task (default status: completed). Prints the task id.
@@ -79,24 +90,33 @@ pub enum Command {
     /// Open objectives and recent work for the current repository.
     Status(StatusArgs),
     /// Stream records or raw events as JSON lines.
+    #[serde(skip)]
     Export(ExportArgs),
     /// Merge events from a 0.x store or archive, a JSONL export, or a sync directory.
+    #[serde(skip)]
     Import(ImportArgs),
     /// Check integrity and that the projection matches a replay.
+    #[serde(skip)]
     Doctor(DoctorArgs),
     /// Share events through a Git remote.
+    #[serde(skip)]
     Sync(SyncArgs),
     /// Back up the store and start empty.
     #[command(alias = "truncate")]
+    #[serde(skip)]
     Reset(ResetArgs),
     /// Print the agent usage guide.
+    #[serde(skip)]
     Guide,
     /// Install, inspect, or print the agent skill built into this binary.
+    #[serde(skip)]
     Skill(SkillArgs),
     /// Handle one Claude Code or Codex hook event read from stdin.
+    #[serde(skip)]
     Hook,
     /// 0.10 spelling of `import`; kept so old instructions keep working.
     #[command(hide = true)]
+    #[serde(skip)]
     Migrate(MigrateArgs),
 }
 
@@ -104,6 +124,7 @@ impl Command {
     /// Stable command name used in JSON envelopes and errors.
     pub fn name(&self) -> &'static str {
         match self {
+            Self::Vault(_) => "vault",
             Self::Init => "init",
             Self::Note(_) => "note",
             Self::Objective(_) => "objective",

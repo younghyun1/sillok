@@ -20,6 +20,8 @@ pub mod error;
 pub mod hook;
 #[doc(hidden)]
 pub mod legacy;
+/// Bounded local requests shared by the CLI, helper and desktop.
+pub mod local;
 #[doc(hidden)]
 pub mod logging;
 #[doc(hidden)]

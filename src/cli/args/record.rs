@@ -5,7 +5,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use crate::domain::record::{RecordKind, RecordStatus};
 
 /// Status values accepted on the command line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum StatusArg {
     Open,
     Active,
@@ -30,7 +30,7 @@ impl StatusArg {
 }
 
 /// Record kinds accepted on the command line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum KindArg {
     Objective,
     Task,
@@ -47,7 +47,7 @@ impl KindArg {
 }
 
 /// `note`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct NoteArgs {
     /// What was done or noticed.
     #[arg(required_unless_present = "stdin")]
@@ -71,14 +71,14 @@ pub struct NoteArgs {
 }
 
 /// `objective`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveArgs {
     #[command(subcommand)]
     pub command: ObjectiveCommand,
 }
 
 /// `objective` subcommands.
-#[derive(Debug, Subcommand)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Subcommand)]
 pub enum ObjectiveCommand {
     /// Start an objective (default status: active). Prints its id.
     Add(ObjectiveAddArgs),
@@ -89,7 +89,7 @@ pub enum ObjectiveCommand {
 }
 
 /// `objective add`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveAddArgs {
     pub text: String,
     /// Parent objective.
@@ -102,7 +102,7 @@ pub struct ObjectiveAddArgs {
 }
 
 /// `objective complete`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveCompleteArgs {
     pub id: String,
     /// Outcome summary.
@@ -111,7 +111,7 @@ pub struct ObjectiveCompleteArgs {
 }
 
 /// `objective list`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveListArgs {
     /// Include completed objectives.
     #[arg(long)]
@@ -122,7 +122,7 @@ pub struct ObjectiveListArgs {
 }
 
 /// `amend`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct AmendArgs {
     pub id: String,
     #[arg(long)]
@@ -144,7 +144,7 @@ pub struct AmendArgs {
 }
 
 /// `move`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct MoveArgs {
     pub id: String,
     /// New parent.
@@ -156,7 +156,7 @@ pub struct MoveArgs {
 }
 
 /// `retract`.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct RetractArgs {
     pub id: String,
     #[arg(long)]
@@ -164,7 +164,7 @@ pub struct RetractArgs {
 }
 
 /// A single record id.
-#[derive(Debug, Args)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct IdArgs {
     pub id: String,
 }

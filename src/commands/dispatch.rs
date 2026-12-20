@@ -17,11 +17,29 @@ pub fn execute(cli: Cli) -> Result<Outcome, SillokError> {
         Command::Hook => return Ok(hook::run(cli.store, cli.tz)),
         other => other,
     };
-    let mut ctx = match Ctx::new(cli.store, cli.tz, cli.at, cli.full) {
+    let ctx = match Ctx::new(cli.store, cli.tz, cli.at, cli.full) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    if let Command::Vault(args) = command {
+        return super::vault::dispatch(ctx, args.command, cli.password_stdin, cli.standalone);
+    }
+    if crate::vault::files::enrolled(&ctx.store_path) {
+        return super::vault::existing(ctx, command, cli.password_stdin, cli.standalone);
+    }
+    if cli.standalone || cli.password_stdin {
+        return Err(SillokError::operation(
+            "enrollment_required",
+            "Use sillok vault create or sillok vault upgrade first.",
+        ));
+    }
+    route(ctx, command)
+}
+
+/// The guarded entry point above resolves enrollment once per operation.
+pub(crate) fn route(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, SillokError> {
     match command {
+        Command::Vault(_) => Err(crate::local::api::unexpected()),
         Command::Init => admin::init(&mut ctx),
         Command::Note(args) => record::note(&mut ctx, args),
         Command::Objective(args) => match args.command {
