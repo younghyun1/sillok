@@ -14,7 +14,7 @@ use sillok_wire::transfer::Range;
 use uuid::Uuid;
 
 /// A simulated platform ID exercises the actual delivery state machine without an OS notification.
-pub async fn run(lab: &Lab) -> Result<()> {
+pub async fn run(lab: &Lab, git_backup: Option<std::path::PathBuf>) -> Result<()> {
     let group = match auth::handshake(lab).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -178,7 +178,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let restored = match lab.cluster.clone().backup().await {
+    let restored = match crate::snapshot::fork(lab, git_backup).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

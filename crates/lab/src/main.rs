@@ -46,6 +46,7 @@ mod routine;
 #[cfg(target_os = "linux")]
 mod screens;
 mod server;
+mod snapshot;
 #[cfg(unix)]
 mod valkey;
 
@@ -80,7 +81,11 @@ enum Action {
     /// Keep a disposable synthetic profile in a fresh directory for UI verification.
     Demo { parent: PathBuf },
     /// Two encrypted devices, a shared reminder and membership revocation.
-    Exercise,
+    Exercise {
+        /// Exercise the packaged Git backup utility instead of pg_basebackup.
+        #[arg(long)]
+        git_backup: Option<PathBuf>,
+    },
     /// Hand a Playwright child one disposable HTTP-only session and synthetic signed uploads over a pipe.
     Browser {
         #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u8).range(1..=100))]
@@ -127,7 +132,7 @@ impl Action {
             #[cfg(unix)]
             Self::Repositories(_) => "repositories",
             Self::Http { .. } => "http",
-            Self::Exercise => "exercise",
+            Self::Exercise { .. } => "exercise",
             Self::Browser { .. } => "browser",
             Self::Measure { .. } => "measure",
             Self::Preview { .. } => "preview",
@@ -254,7 +259,7 @@ async fn execute(command: Action) -> Result<()> {
 async fn run(lab: &server::Lab, command: Action) -> Result<()> {
     match command {
         Action::Browser { samples } => browser::run(lab, samples).await,
-        Action::Exercise => exercise::run(lab).await,
+        Action::Exercise { git_backup } => exercise::run(lab, git_backup).await,
         Action::Measure {
             samples,
             idle,

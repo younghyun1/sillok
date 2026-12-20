@@ -35,6 +35,7 @@ pub struct Lab {
     pub cert: Vec<u8>,
     pub pool: Pool,
     pub cluster: Arc<Cluster>,
+    pub(crate) account_key: Zeroizing<String>,
     services: JoinSet<Result<()>>,
     http: axum_server::Control,
     failed: Arc<AtomicBool>,
@@ -158,7 +159,8 @@ impl Lab {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let gate = match Gate::new(&origin, &Zeroizing::new(secret)) {
+        let account_key = Zeroizing::new(secret);
+        let gate = match Gate::new(&origin, &account_key) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -217,6 +219,7 @@ impl Lab {
             cert: cert.der().to_vec(),
             pool,
             cluster,
+            account_key,
             services,
             http: handle,
             failed,

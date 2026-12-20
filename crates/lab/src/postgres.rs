@@ -196,7 +196,7 @@ impl Cluster {
         }
     }
 
-    fn exec(&self, user: &str, database: &str, script: &str) -> Result<()> {
+    pub(crate) fn exec(&self, user: &str, database: &str, script: &str) -> Result<()> {
         let mut psql = command("psql");
         psql.args(["-X", "-q", "-w", "-v", "ON_ERROR_STOP=1", "-U", user, "-h"])
             .arg(self.dir.path())
@@ -240,7 +240,7 @@ impl Drop for Cluster {
 }
 
 /// Ensure psql, pg_ctl and initdb cannot consume connection options from PG* or startup files.
-fn command(binary: &str) -> Command {
+pub(crate) fn command(binary: &str) -> Command {
     let mut command = Command::new(binary);
     for (key, _) in std::env::vars_os() {
         if key.as_encoded_bytes().starts_with(b"PG") {
@@ -251,7 +251,7 @@ fn command(binary: &str) -> Command {
     command
 }
 
-fn success(mut cmd: Command) -> Result<()> {
+pub(crate) fn success(mut cmd: Command) -> Result<()> {
     let status = match cmd.status() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
