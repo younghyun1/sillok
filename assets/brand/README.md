@@ -1,5 +1,8 @@
 # Sillok mark
 
-The open ivory volume refers to the Joseon annals. The rising right page and binding pick out the checkmark, and the vermilion sun marks one day. Keep the pine field full bleed so each platform can apply its own mask.
+A white tick floats on a blue glass orb above an open volume of the annals. A bright green bookmark marks today. The blue and aqua reflections, gilded binding and translucent covers use the Frutiger Aero style.
 
-The [1280 × 1280 PNG](../../output/imagegen/sillok.png) is the original artwork. [sillok.svg](sillok.svg) redraws the contours as four editable, flat shapes. Use that file for app sizes. Sillok embeds the small icon, keeping the original out of the startup path.
+The [1280 × 1280 reference](../../output/imagegen/sillok-aero.png) has a white background. [sillok.svg](sillok.svg) is an editable redraw with paths, highlights and gradients on a transparent background. It contains no embedded bitmap or external references. The transparent [1280 × 1280 PNG](sillok-1280.png) and smaller icons come from the SVG. The application loads only the size it needs.
+
+Keep clear space around the page tips and bookmark. Use the full silhouette on neutral light or dark surfaces. Let mobile platforms apply their own mask over an opaque background.
+
