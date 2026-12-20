@@ -4,6 +4,7 @@ use crate::{
     files,
     inventory::Inventory,
     objects,
+    options::Anchor,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,25 @@ pub struct Lease {
 }
 
 impl Receipt {
+    /// Require fresh state, or a retry of a handover interrupted before the remote accepted it.
+    /// A writer that already recorded success must never replace its trust pin this way.
+    pub fn transition(&self, expected: &str, observed: Option<&str>) -> Result<()> {
+        let eligible = match (&self.acknowledged, &self.pending) {
+            (None, None) => true,
+            (Some(parent), Some(_)) => parent == expected,
+            _ => false,
+        };
+        if eligible
+            && self.last_success.is_none()
+            && valid_id(expected)
+            && observed == Some(expected)
+        {
+            Ok(())
+        } else {
+            Err(Error::Diverged)
+        }
+    }
+
     /// Only the last known head or a locally staged push can be adopted without operator review.
     pub fn check(&self, observed: Option<&str>) -> Result<()> {
         if observed == self.acknowledged.as_deref()
@@ -102,6 +122,38 @@ impl Lease {
         };
         let path = self.dir.join("receipt");
         files::blocking(move || files::replace(&path, &next)).await
+    }
+
+    /// Authenticate the current remote independently of both the local cache and the new signer.
+    pub async fn resume(
+        &self,
+        repo: &Repo,
+        remote: &str,
+        tip: Option<&str>,
+        anchor: Anchor,
+    ) -> Result<()> {
+        let Anchor { commit, verifier } = anchor;
+        match self.receipt.transition(&commit, tip) {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        let pin: Verifier = match files::blocking(move || files::json(&verifier, false)).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match objects::init(repo, tip).await {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        match objects::fetch(repo, remote, &commit).await {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        let snapshot = match objects::read(repo, &commit, &pin).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        objects::verify_blocks(repo, &snapshot).await
     }
 
     /// Rehydrate a missing ciphertext cache by pinned ID, never by trusting an advertised remote branch.

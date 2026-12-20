@@ -90,10 +90,18 @@ impl Kit<'_> {
     }
 
     /// A successful process and a durable, unambiguous receipt are both required.
-    fn snapshot(&self) -> Result<String> {
+    fn snapshot(&self, resume: Option<&str>) -> Result<String> {
         let mut cmd = Command::new(self.bin);
-        cmd.arg("run")
-            .arg("--config")
+        match resume {
+            Some(id) => {
+                cmd.args(["resume", "--commit", id, "--verifier"])
+                    .arg(self.dir.join("prior/backup.pub"));
+            }
+            None => {
+                cmd.arg("run");
+            }
+        }
+        cmd.arg("--config")
             .arg(self.dir.join("config"))
             .arg("--state")
             .arg(self.dir.join("state"));
@@ -191,11 +199,11 @@ fn exercise(source: &Cluster, binary: &Path, key: Zeroizing<String>) -> Result<C
         Ok(()) => {}
         Err(error) => return Err(error),
     }
-    let first = match kit.snapshot() {
+    let first = match kit.snapshot(None) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    match kit.snapshot() {
+    match kit.snapshot(None) {
         Ok(id) if id == first => {}
         Ok(_) => return Err(anyhow::anyhow!("unchanged state was republished")),
         Err(error) => return Err(error),
@@ -208,13 +216,29 @@ fn exercise(source: &Cluster, binary: &Path, key: Zeroizing<String>) -> Result<C
         Ok(()) => {}
         Err(error) => return Err(error),
     }
-    let second = match kit.snapshot() {
+    let second = match kit.snapshot(None) {
         Ok(id) if id != first => id,
         Ok(_) => return Err(anyhow::anyhow!("missed database change")),
         Err(error) => return Err(error),
     };
     match kit.recover(&first) {
         Ok(()) => {}
+        Err(error) => return Err(error),
+    }
+    // Simulate losing both the signing secret and the writer's receipt. Only the public pin is supplied.
+    if let Err(e) = fs::rename(dir.join("config"), dir.join("prior"))
+        .and_then(|()| fs::rename(dir.join("state"), dir.join("abandoned")))
+    {
+        return Err(e.into());
+    }
+    let rotated = match kit.init().and_then(|()| kit.snapshot(Some(&second))) {
+        Ok(id) if id != second => id,
+        Ok(_) => return Err(anyhow::anyhow!("missing key rotation")),
+        Err(error) => return Err(error),
+    };
+    match kit.snapshot(None) {
+        Ok(id) if id == rotated => {}
+        Ok(_) => return Err(anyhow::anyhow!("unnecessary upload after rotation")),
         Err(error) => return Err(error),
     }
     let restored = dir.join("recovered/verified");
@@ -269,7 +293,7 @@ fn exercise(source: &Cluster, binary: &Path, key: Zeroizing<String>) -> Result<C
     }
     println!(
         "{}",
-        serde_json::json!({"verified_snapshot":first,"changed_snapshot":second,"escrow_recovered":true})
+        serde_json::json!({"verified_snapshot":first,"changed_snapshot":second,"rotated_snapshot":rotated,"escrow_recovered":true})
     );
     Ok(copy)
 }

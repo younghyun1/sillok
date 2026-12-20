@@ -12,6 +12,18 @@ use jiff::Timestamp;
 use sillok_git::process::Repo;
 use std::collections::HashMap;
 
+/// Equal compressed ranges can repeat. Consume each occurrence in its original order.
+type Prior = HashMap<String, Vec<(usize, Block)>>;
+
+fn index(blocks: Vec<Block>) -> Prior {
+    let mut prior = Prior::with_capacity(blocks.len());
+    for (i, mut block) in blocks.into_iter().enumerate().rev() {
+        let tag = std::mem::take(&mut block.tag);
+        prior.entry(tag).or_default().push((i, block));
+    }
+    prior
+}
+
 struct Builder<'a> {
     repo: &'a Repo,
     publisher: &'a Publisher,
@@ -51,15 +63,10 @@ impl Builder<'_> {
     }
 
     /// Move the previous object description on a hit. A changed ordinal still requires a new inventory.
-    async fn data(
-        &mut self,
-        index: usize,
-        data: &[u8],
-        prior: &mut HashMap<String, (usize, Block)>,
-    ) -> Result<Block> {
+    async fn data(&mut self, index: usize, data: &[u8], prior: &mut Prior) -> Result<Block> {
         let recipient = self.publisher.config.recipient.as_str();
         let tag = self.tag(b"data", recipient, data);
-        if let Some((old, mut part)) = prior.remove(&tag) {
+        if let Some((old, mut part)) = prior.get_mut(&tag).and_then(Vec::pop) {
             self.unchanged &= old == index;
             self.reused += 1;
             part.tag = tag;
@@ -97,15 +104,14 @@ pub async fn capture(
         reused: 0,
         unchanged: previous.is_some(),
     };
-    let mut prior = HashMap::new();
-    let (old_header, old_account, old_push) = match previous {
-        Some(old) => {
-            for (i, mut block) in old.body.into_iter().enumerate() {
-                prior.insert(std::mem::take(&mut block.tag), (i, block));
-            }
-            (Some(old.header), Some(old.account), old.push)
-        }
-        None => (None, None, None),
+    let (old_header, old_account, old_push, mut prior) = match previous {
+        Some(old) => (
+            Some(old.header),
+            Some(old.account),
+            old.push,
+            index(old.body),
+        ),
+        None => (None, None, None, Prior::new()),
     };
     let settings = &publisher.config;
     let source = &settings.source;
@@ -142,7 +148,8 @@ pub async fn capture(
         Ok(()) => {}
         Err(error) => return Err(error),
     }
-    builder.unchanged &= prior.is_empty() && old_push.is_some() == source.push_key.is_some();
+    builder.unchanged &=
+        prior.values().all(Vec::is_empty) && old_push.is_some() == source.push_key.is_some();
     drop(prior);
     let account = match builder.key(b"account", &raw, old_account).await {
         Ok(value) => value,
@@ -187,4 +194,30 @@ pub async fn capture(
         account,
         push,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_tags_reuse_every_ordered_occurrence() {
+        let block = |object: &str| Block {
+            object: object.to_owned(),
+            tag: "same".into(),
+            digest: String::new(),
+            bytes: 1,
+        };
+        let mut prior = index(vec![block("first"), block("second")]);
+        let mut take = || {
+            prior
+                .get_mut("same")
+                .and_then(Vec::pop)
+                .map(|(i, b)| (i, b.object))
+        };
+        assert_eq!(take(), Some((0, "first".into())));
+        assert_eq!(take(), Some((1, "second".into())));
+        assert_eq!(take(), None);
+        assert!(prior.values().all(Vec::is_empty));
+    }
 }

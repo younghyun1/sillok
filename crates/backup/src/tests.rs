@@ -46,6 +46,31 @@ fn unknown_postgres_layouts_never_skip_bytes() {
 }
 
 #[test]
+fn publisher_rotation_needs_a_fresh_state_and_an_exact_remote_tip() {
+    let parent = "a".repeat(40);
+    let other = "b".repeat(40);
+    let mut receipt = Receipt::default();
+    assert!(receipt.transition(&parent, Some(&parent)).is_ok());
+    assert!(receipt.transition(&parent, None).is_err());
+    assert!(receipt.transition(&parent, Some(&other)).is_err());
+    assert!(receipt.transition("bad", Some("bad")).is_err());
+    receipt.acknowledged = Some(parent.to_owned());
+    assert!(receipt.transition(&parent, Some(&parent)).is_err());
+    receipt.pending = Some(other.to_owned());
+    assert!(receipt.transition(&other, Some(&other)).is_err());
+    assert!(receipt.transition(&parent, Some(&parent)).is_ok());
+    receipt.last_success = Some(Timestamp::now());
+    assert!(receipt.transition(&parent, Some(&parent)).is_err());
+}
+
+#[test]
+fn invalid_hybrid_recipients_fail_before_provisioning() {
+    for value in ["", "age1pq1a", "age1invalid", "age1pq1xxx\nsecond"] {
+        assert!(!sillok_wire::backup::valid_recipient(value));
+    }
+}
+
+#[test]
 fn receipts_only_accept_the_known_parent_or_lost_push_response() {
     let state = Receipt {
         acknowledged: Some("trusted".into()),
@@ -225,5 +250,27 @@ async fn compare_and_swap_refuses_a_competing_root_and_deleted_branch() -> Resul
             .await
             .is_err()
     );
+    // A bare Git server can disallow unadvertised objects. A history fetch must find precisely
+    // the requested commit, even when the server does not allow a direct fetch of that object.
+    match objects::publish(&local, target, &next, None).await {
+        Ok(()) => {}
+        Err(error) => return Err(error),
+    }
+    for depth in [0, 1, 2, 97] {
+        let fresh = match Repo::create(&tmp.path().join(format!("recovery-{depth}.git"))).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match objects::init(&fresh, None).await {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        let result = objects::history(&fresh, target, &root, depth).await;
+        match depth {
+            1 => assert!(matches!(result, Err(Error::History))),
+            2 => assert!(result.is_ok()),
+            _ => assert!(matches!(result, Err(Error::Config))),
+        }
+    }
     Ok(())
 }

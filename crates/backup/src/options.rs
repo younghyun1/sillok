@@ -30,6 +30,15 @@ pub enum Action {
         #[arg(long)]
         state: PathBuf,
     },
+    /// Publish after host loss or key rotation. Requires fresh state and an independently verified tip.
+    Resume {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        state: PathBuf,
+        #[command(flatten)]
+        anchor: Anchor,
+    },
     /// Verify a specific remote revision using an independently stored trust pin.
     Verify(Revision),
     /// Authenticate and export to a fresh private directory. Never apply to a running database.
@@ -100,15 +109,24 @@ pub struct Ssh {
 }
 
 #[derive(Args)]
-pub struct Revision {
-    #[arg(long)]
-    pub remote: String,
+pub struct Anchor {
     /// Full Git object ID from the independently retained receipt.
     #[arg(long)]
     pub commit: String,
     /// Trusted backup.pub file created by init.
     #[arg(long)]
     pub verifier: PathBuf,
+}
+
+#[derive(Args)]
+pub struct Revision {
+    #[arg(long)]
+    pub remote: String,
+    #[command(flatten)]
+    pub anchor: Anchor,
+    /// Fetch this many recent backup commits when the server refuses an older object by ID.
+    #[arg(long, value_parser = clap::value_parser!(u16).range(1..=96))]
+    pub history_depth: Option<u16>,
     #[command(flatten)]
     pub ssh: Ssh,
 }

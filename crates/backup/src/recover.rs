@@ -143,7 +143,7 @@ async fn export(repo: &Repo, inventory: &Inventory, output: Export) -> Result<()
 
 /// A revision and its verifying key come from outside the repository. No branch is implicitly trusted.
 pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
-    if !valid_id(&revision.commit) {
+    if !valid_id(&revision.anchor.commit) {
         return Err(Error::Integrity);
     }
     let remote = match destination(&revision.remote) {
@@ -155,7 +155,7 @@ pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
             Ok(()) => {}
             Err(error) => return Err(error),
         }
-        let pin: Verifier = match files::json(&revision.verifier, false) {
+        let pin: Verifier = match files::json(&revision.anchor.verifier, false) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -177,12 +177,16 @@ pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let hash = &revision.commit;
+    let hash = &revision.anchor.commit;
     match objects::init(&repo, Some(hash)).await {
         Ok(()) => {}
         Err(error) => return Err(error),
     }
-    match objects::fetch(&repo, &remote, hash).await {
+    let fetched = match revision.history_depth {
+        Some(depth) => objects::history(&repo, &remote, hash, depth).await,
+        None => objects::fetch(&repo, &remote, hash).await,
+    };
+    match fetched {
         Ok(()) => {}
         Err(error) => return Err(error),
     }
@@ -195,14 +199,10 @@ pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
             Ok(()) => {}
             Err(error) => return Err(error),
         },
-        None => {
-            for part in inventory.blocks() {
-                match objects::ciphertext(&repo, part).await {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-        }
+        None => match objects::verify_blocks(&repo, &inventory).await {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        },
     }
     tracing::info!(snapshot_id=%hash,snapshot_time=%inventory.created,snapshot_blocks=inventory.body.len(),"Verified relay snapshot");
     files::blocking(move || match work.close() {

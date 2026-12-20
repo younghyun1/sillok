@@ -4,12 +4,13 @@ use crate::{
     config::Publisher,
     error::{Error, Result},
     files, objects,
+    options::Anchor,
     receipt::{self, Lease},
 };
 use std::path::PathBuf;
 
 /// Hold the lease through the remote read-back and local durable receipt.
-pub async fn run(config: PathBuf, state: PathBuf) -> Result<()> {
+pub async fn run(config: PathBuf, state: PathBuf, anchor: Option<Anchor>) -> Result<()> {
     let publisher = match files::blocking(move || Publisher::load(&config)).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -28,12 +29,19 @@ pub async fn run(config: PathBuf, state: PathBuf) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let old = match lease
-        .previous(&repo, remote, &publisher.pin, tip.as_deref())
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error),
+    let old = match anchor {
+        // Reseal every block with fresh keys. Never inherit deduplication tags from another signer.
+        Some(anchor) => match lease.resume(&repo, remote, tip.as_deref(), anchor).await {
+            Ok(()) => None,
+            Err(error) => return Err(error),
+        },
+        None => match lease
+            .previous(&repo, remote, &publisher.pin, tip.as_deref())
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        },
     };
     // Clean interrupted dumps too. Nothing from a failed run becomes a parent.
     match receipt::trim(&repo, tip.as_deref()).await {

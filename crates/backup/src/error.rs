@@ -17,6 +17,8 @@ pub enum Error {
     Git(#[from] sillok_git::error::Error),
     #[error("remote tip differs from the last receipt and pending commit")]
     Diverged,
+    #[error("the pinned revision is missing from the requested backup history")]
+    History,
     #[error("missing, corrupt or untrusted backup inventory")]
     Integrity,
     #[error("backup signature operation failed")]

@@ -10,6 +10,14 @@ use serde::{Deserialize, Serialize};
 
 const DOMAIN: &str = "sillok-relay-backup-v1";
 
+/// Reject malformed or non-canonical recipients before generating a publisher identity.
+/// Only the reference age tool performs backup encryption and decryption.
+pub fn valid_recipient(value: &str) -> bool {
+    value.len() <= 4096
+        && value.starts_with("age1pq1")
+        && matches!(value.parse::<age::pq::Recipient>(), Ok(recipient) if recipient.to_string() == value)
+}
+
 /// Keep this pin with the offline recovery kit, independent of the Git server.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

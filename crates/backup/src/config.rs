@@ -8,7 +8,7 @@ use data_encoding::BASE64URL_NOPAD;
 use serde::{Deserialize, Serialize};
 use sillok_git::process::Repo;
 use sillok_wire::{
-    backup::{Signer, Verifier},
+    backup::{Signer, Verifier, valid_recipient},
     box_key::Key,
 };
 use std::{
@@ -50,23 +50,14 @@ pub fn secret(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
     Ok(value)
 }
 
-/// Reject a recipient list, classical recipient, passphrase or plugin before invoking age.
-fn hybrid(value: &str) -> bool {
-    value.starts_with("age1pq1")
-        && value.len() <= 4096
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-}
-
-/// Require a single public recipient. The reference age tool checks the full encoding before use.
+/// Parse text only. Settings validates both hybrid identities before the first write.
 fn recipient(path: &Path) -> Result<String> {
     let raw = match files::read(path, false) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     match std::str::from_utf8(&raw) {
-        Ok(text) if hybrid(text.trim()) => Ok(text.trim().to_owned()),
+        Ok(text) => Ok(text.trim().to_owned()),
         _ => Err(Error::Recipient),
     }
 }
@@ -114,7 +105,10 @@ impl Ssh {
 impl Settings {
     /// Check editable deployment paths and URL policy on every invocation.
     fn validate(&self) -> Result<()> {
-        if !hybrid(&self.recipient) || !hybrid(&self.escrow) || self.recipient == self.escrow {
+        if !valid_recipient(&self.recipient)
+            || !valid_recipient(&self.escrow)
+            || self.recipient == self.escrow
+        {
             return Err(Error::Recipient);
         }
         if !matches!(destination(&self.remote), Ok(value) if value == self.remote) {

@@ -26,7 +26,12 @@ use std::{process::ExitCode, time::Duration};
 async fn command(action: Action) -> Result<()> {
     match action {
         Action::Init(config) => files::blocking(move || config.create()).await,
-        Action::Run { config, state } => publish::run(config, state).await,
+        Action::Run { config, state } => publish::run(config, state, None).await,
+        Action::Resume {
+            config,
+            state,
+            anchor,
+        } => publish::run(config, state, Some(anchor)).await,
         Action::Verify(revision) => recover::recover(revision, None).await,
         Action::Export {
             revision,

@@ -49,18 +49,38 @@ pub async fn fetch(repo: &Repo, remote: &str, hash: &str) -> Result<()> {
     if !valid_id(hash) {
         return Err(Error::Integrity);
     }
+    shallow(repo, remote, hash, 1).await
+}
+
+/// Some SSH servers only advertise the tip. Fetch a bounded suffix into a fresh recovery
+/// repository on explicit request. The caller still authenticates exactly the pinned object.
+pub async fn history(repo: &Repo, remote: &str, hash: &str, depth: u16) -> Result<()> {
+    if !valid_id(hash) || !(1..=96).contains(&depth) {
+        return Err(Error::Config);
+    }
+    match shallow(repo, remote, REFERENCE, depth).await {
+        Ok(()) => {}
+        Err(error) => return Err(error),
+    }
+    match repo.run(&["cat-file", "-e", hash], &[], 0).await {
+        Ok(_) => Ok(()),
+        Err(_) => Err(Error::History),
+    }
+}
+
+async fn shallow(repo: &Repo, remote: &str, reference: &str, depth: u16) -> Result<()> {
     match repo
         .run(
             &[
                 "fetch",
-                "--depth=1",
+                &format!("--depth={depth}"),
                 "--no-tags",
                 "--quiet",
                 "--no-write-fetch-head",
                 "--no-recurse-submodules",
                 "--",
                 remote,
-                hash,
+                reference,
             ],
             &[],
             1024,
@@ -209,4 +229,15 @@ pub async fn ciphertext(repo: &Repo, block: &Block) -> Result<Vec<u8>> {
         }
         _ => Err(Error::Integrity),
     }
+}
+
+/// Check the entire old snapshot before trusting it as a recovery point or a new writer's parent.
+pub async fn verify_blocks(repo: &Repo, inventory: &Inventory) -> Result<()> {
+    for part in inventory.blocks() {
+        match ciphertext(repo, part).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
 }
