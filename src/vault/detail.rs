@@ -191,6 +191,7 @@ pub(crate) fn load(conn: &Connection, key: Ref) -> Result<Detail, Error> {
         accent,
     };
     Ok(Detail {
+        explanation: Vec::new(),
         archive,
         version,
         item,

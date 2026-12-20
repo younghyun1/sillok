@@ -82,7 +82,7 @@ impl Vault {
                 Ok(Reply::Report(report))
             }
             Request::Detail(key) => {
-                let item = match self.detail(key) {
+                let item = match self.inspect_item(key, now) {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
@@ -195,6 +195,7 @@ impl Vault {
             }
             Request::Network(_)
             | Request::Diagnostics
+            | Request::ClearDiagnostics
             | Request::TestAlert
             | Request::ForgetDevice
             | Request::ToggleMute

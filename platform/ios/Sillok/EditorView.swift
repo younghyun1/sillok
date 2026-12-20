@@ -33,6 +33,11 @@ struct EditorView: View {
                     }
                     if draft.kind != "Chore" { OptionalDay(label: "Due", value: $draft.due) }
                 }
+                if !draft.explanation.isEmpty {
+                    DisclosureGroup("Explain this reminder") {
+                        ForEach(draft.explanation, id: \.self) { line in Text(line).font(.callout) }
+                    }
+                }
                 if draft.kind == "Chore" {
                     Routine(model: model, draft: $draft,
                             shared: library.archives.first(where: { $0.archive == draft.identity.archive })?.kind == "shared")

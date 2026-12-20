@@ -18,6 +18,7 @@ pub mod delivery;
 pub mod detail;
 pub mod drafts;
 pub mod evidence;
+pub mod explanation;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
 pub mod foreground;

@@ -27,6 +27,7 @@ pub enum Request {
     State,
     Stamp,
     Diagnostics,
+    ClearDiagnostics,
     Connections,
     Members(Uuid),
     Network(Box<super::network::Control>),

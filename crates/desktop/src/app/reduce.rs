@@ -210,6 +210,7 @@ impl App {
                 return operation::scroll_to("rail", operation::AbsoluteOffset { x: 0., y: 0. });
             }
             Ui::Scrolled(offset) => self.offset = offset,
+            Ui::Explain => self.explain = !self.explain,
             Ui::Table => self.table = !self.table,
             Ui::Export => self.panel = Panel::Export,
             Ui::ConfirmExport => return self.export(),
@@ -243,6 +244,12 @@ impl App {
                 prefs.launch = self.query.pane;
                 prefs.archive = self.query.archive;
                 prefs.pinned = self.query.view;
+            }
+            Setting::ClearDiagnostics => {
+                return self.write(
+                    Request::ClearDiagnostics,
+                    Write::simple("Diagnostics cleared"),
+                );
             }
             Setting::Test => {
                 return self.write(Request::TestAlert, Write::simple("Test requested"));

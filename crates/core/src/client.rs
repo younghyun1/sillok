@@ -160,6 +160,9 @@ pub struct Tick {
 /// Editing uses observed versions to avoid replacing newer work silently.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Detail {
+    /// Inspector-only lines, derived on demand from this device. Never part of a remote event.
+    #[serde(default)]
+    pub explanation: Vec<String>,
     pub archive: Uuid,
     pub version: Uuid,
     pub item: Item,

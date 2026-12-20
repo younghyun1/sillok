@@ -37,6 +37,25 @@ pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
                 Kind::Active,
             ));
         }
+        if !old.explanation.is_empty() {
+            meta = meta.push(labelled(
+                if app.explain {
+                    "Hide reminder details"
+                } else {
+                    "Explain this reminder"
+                },
+                Ui::Explain,
+                Kind::Outline,
+            ));
+            if app.explain {
+                if app.muted {
+                    meta = meta.push(small("This helper is muted. Planned alerts are suspended."));
+                }
+                for line in &old.explanation {
+                    meta = meta.push(small(line.as_str()));
+                }
+            }
+        }
         if let Some(plan) = &old.plan {
             if let Some(amount) = &plan.measure {
                 meta = meta.push(field(

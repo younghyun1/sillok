@@ -67,6 +67,7 @@ impl App {
         if !self.available() {
             return Task::none();
         }
+        self.explain = false;
         self.selected = Some(key);
         self.history.clear();
         self.editor = None;

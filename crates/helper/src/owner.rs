@@ -152,6 +152,10 @@ impl Owner {
                 });
                 return;
             }
+            Request::ClearDiagnostics => {
+                self.issues.clear();
+                Ok(Reply::Ok)
+            }
             Request::Diagnostics => Ok(Reply::Diagnostics {
                 wake: self.armed.at,
                 muted: self.muted,

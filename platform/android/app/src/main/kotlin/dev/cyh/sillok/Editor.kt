@@ -44,6 +44,13 @@ fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (draft.explanation.isNotEmpty()) {
+                var expanded by remember(draft.identity) { mutableStateOf(false) }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Hide reminder details" else "Explain this reminder")
+                }
+                if (expanded) draft.explanation.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
             val kinds = listOf("Task", "Chore", "Objective", "Log")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 kinds.filter { it != "Log" || draft.identity.version.isEmpty() }.forEach { kind ->

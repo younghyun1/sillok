@@ -18,6 +18,7 @@ use uuid::Uuid;
 /// A previous value is retained only until the next observed revision is accepted.
 fn detail(title: &str, version: u128) -> Box<Detail> {
     Box::new(Detail {
+        explanation: Vec::new(),
         archive: Uuid::from_u128(1),
         version: Uuid::from_u128(version),
         item: Item {

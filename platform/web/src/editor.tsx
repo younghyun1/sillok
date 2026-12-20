@@ -179,6 +179,12 @@ export default function Edit(props: { draft: Draft }) {
               {day()?.muted ? "Unmute on this device" : "Mute on this device"}
             </button>
           </Show>
+          <Show when={detail()?.explanation.length}>
+            <details><summary>Explain this reminder</summary>
+              <For each={detail()?.explanation}>{line => <p>{line}</p>}</For>
+              <small>The web app handles reminders in an open, unlocked tab.</small>
+            </details>
+          </Show>
           <History item={form().key} />
         </Show>
         <Show when={detail()?.reason}><p>Retraction reason · {detail()?.reason}</p></Show>

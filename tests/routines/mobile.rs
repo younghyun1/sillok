@@ -24,9 +24,51 @@ fn rolling_alarms_are_stable_and_consumed_once() -> Result<(), Error> {
     assert!(result.limited);
     let handles: Vec<_> = result.upcoming.iter().map(|v| v.handle).collect();
     assert_eq!(handles.len(), 3);
+    use sillok::local::api::{Reply, Request};
+    let reply = match vault.handle(Request::Detail(key), now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let Reply::Detail(pending) = reply else {
+        return Err(sillok::local::api::unexpected());
+    };
+    assert!(
+        pending
+            .explanation
+            .iter()
+            .any(|line| line.contains("60 elapsed minutes") && line.contains("UTC"))
+    );
+    assert!(
+        pending
+            .explanation
+            .iter()
+            .all(|line| !line.contains("Registered with this device"))
+    );
     match vault.scheduled(&handles, &[]) {
         Ok(_) => {}
         Err(error) => return Err(error),
+    }
+    let reply = match vault.handle(Request::Detail(key), now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let Reply::Detail(confirmed) = reply else {
+        return Err(sillok::local::api::unexpected());
+    };
+    assert!(
+        confirmed
+            .explanation
+            .iter()
+            .any(|line| line.contains("Registered with this device"))
+    );
+    for handle in &handles {
+        let raw = handle.to_string();
+        assert!(
+            confirmed
+                .explanation
+                .iter()
+                .all(|line| !line.contains(&raw))
+        );
     }
     let again = match vault.horizon(now, 3) {
         Ok(value) => value,

@@ -75,6 +75,7 @@ export type Editor = {
 };
 export type Draft = { editor: Editor; schedule: string | null; reminder: string | null };
 export type Detail = {
+  explanation: string[];
   archive: string; version: string; item: Item; created: number; updated: number; revision: string | null;
   reason: string | null; repository: string | null; children: number; muted: boolean; alert_version: string | null;
 };

@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 #[derive(uniffi::Record)]
 pub struct Composer {
+    pub explanation: Vec<String>,
     pub identity: ItemRef,
     pub revision: Option<String>,
     pub preference: Option<String>,
@@ -69,13 +70,21 @@ fn text(id: Uuid) -> String {
 
 impl From<Editor> for Composer {
     fn from(form: Editor) -> Self {
-        let old = form.prior.as_deref();
+        let (explanation, revision, preference) = match form.prior {
+            Some(detail) => (
+                detail.explanation,
+                detail.revision.map(text),
+                detail.alert_version.map(text),
+            ),
+            None => (Vec::new(), None, None),
+        };
         let s = form.schedule;
         let mut fields = HashMap::with_capacity(FIELDS.len());
         for (field, name) in FIELDS {
             fields.insert(name.into(), s.get(field).into());
         }
         Self {
+            explanation,
             identity: ItemRef {
                 archive: text(form.key.archive),
                 item: text(form.key.item),
@@ -84,8 +93,8 @@ impl From<Editor> for Composer {
                     None => String::new(),
                 },
             },
-            revision: old.and_then(|v| v.revision).map(text),
-            preference: old.and_then(|v| v.alert_version).map(text),
+            revision,
+            preference,
             kind: form.creation.label().into(),
             status: format!("{:?}", form.item.status),
             title: form.item.title,

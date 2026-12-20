@@ -67,6 +67,13 @@ pub fn settings(app: &App) -> View<'_> {
     for issue in &app.issues {
         body = body.push(small(issue.as_str()).color(app.ink().warning));
     }
+    if !app.issues.is_empty() {
+        body = body.push(labelled(
+            "Clear diagnostics",
+            Ui::Setting(S::ClearDiagnostics),
+            Kind::Muted,
+        ));
+    }
     body.push(action(icon::bell(),"Send a private test alert",Ui::Setting(S::Test),Kind::Outline))
         .push(rule::horizontal(1)).push(heading("Privacy and access",17))
         .push(small("After unlock the local helper can sync, read the vault and handle private reminders while this window is closed."))
