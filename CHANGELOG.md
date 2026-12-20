@@ -19,9 +19,11 @@ This development preview changes the local storage and synchronization defaults.
 - **Local security.** SQLCipher profiles, protected IPC, optional OS credential storage, recovery kits, encrypted native backups, verification and restore.
 - **Self-hosting.** An optional [Rust relay](docs/architecture/be/deployment.md) with PostgreSQL, invitation-only enrollment, passkeys, password and second-factor authentication, device revocation, scoped sharing and selectable history. Encrypted changes use durable cursors. SSE over HTTP/2 is the default live channel. QUIC and WebTransport are optional.
 - **Clients.** A shared Rust core and UniFFI bindings for Jetpack Compose on Android 17 and SwiftUI on iOS. A SolidJS 2 browser interface uses a WASM worker and encrypted IndexedDB persistence. A separate demo uses synthetic data.
+- **Standalone relay.** A [manual host archive](docs/architecture/be/manual-deployment.md) includes the setup executable, TLS relay, web assets, PostgreSQL provisioning files and optional systemd and Valkey settings. [Unix sockets](docs/architecture/be/deployment.md#same-host-connections) support local or dual ingress and native HTTP/2 sync.
 
 ### Changed
 
+- **Completed lists.** The desktop, native mobile apps and web client now distinguish a finished day from an empty list, a filtered view and the end of a page.
 - **Time.** First-party date, recurrence and calendar calculations use Jiff. The [Work event contract](docs/architecture/be/event-format.md) retains the earlier timestamp and identifier spellings.
 - **Performance.** Indexed local projections, bounded view caches, reusable database pages and [selectable relay page stores](docs/architecture/be/repositories.md) keep interactive work local. [Structured logging](docs/architecture/be/logging.md) uses bounded asynchronous writers.
 - **Toolchain.** The workspace uses nightly and `rust-src` with portable target defaults. The development packager stages platform files without signing or installing them.

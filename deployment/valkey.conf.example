@@ -1,0 +1,11 @@
+# Dedicated disposable page cache. Give the relay group access to this socket only.
+port 0
+unixsocket /run/sillok-valkey/pages.sock
+unixsocketperm 660
+aclfile /etc/valkey/sillok.acl
+maxmemory 64mb
+maxmemory-policy allkeys-lru
+save ""
+appendonly no
+protected-mode yes
+loglevel warning

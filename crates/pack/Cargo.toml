@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+default-run = "sillok-pack"
+
+[[bin]]
+name = "sillok-setup"
+path = "src/setup.rs"
 
 [lints]
 workspace = true

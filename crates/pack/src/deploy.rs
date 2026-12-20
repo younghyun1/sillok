@@ -6,8 +6,8 @@ use std::{fs, io, path::Path};
 use url::Url;
 use zeroize::Zeroizing;
 
-/// Accept an HTTPS origin only. Exact host names also determine passkey relying-party scope.
-fn origin(input: &str) -> io::Result<Url> {
+/// Accept an HTTPS origin only. The DNS name determines passkey relying-party scope.
+pub(crate) fn origin(input: &str) -> io::Result<Url> {
     match Url::parse(input) {
         Ok(url)
             if url.scheme() == "https"
@@ -68,7 +68,7 @@ fn database(dir: &Path) -> io::Result<()> {
 }
 
 /// Refuse existing paths and version-controlled parents for all provisioning commands.
-fn private_directory(directory: &Path) -> io::Result<&str> {
+pub(crate) fn private_directory(directory: &Path) -> io::Result<&str> {
     if !cfg!(unix) {
         return Err(io::Error::other(
             "Use a Unix host for private deployment files",
@@ -93,7 +93,11 @@ fn private_directory(directory: &Path) -> io::Result<&str> {
     }
     let path = match directory.to_str() {
         Some(value) if !value.contains(['\n', '\r', '\'']) => value,
-        _ => return Err(io::Error::other("Directory is unsuitable for Compose")),
+        _ => {
+            return Err(io::Error::other(
+                "Use a deployment directory without quotes or newlines",
+            ));
+        }
     };
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
@@ -109,7 +113,7 @@ fn private_directory(directory: &Path) -> io::Result<&str> {
 }
 
 /// Issue only the temporary credential. Normal Compose deployments never mount it.
-pub(crate) fn recovery(directory: &Path) -> io::Result<()> {
+pub fn recovery(directory: &Path) -> io::Result<()> {
     let path = match private_directory(directory) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -138,7 +142,7 @@ pub(crate) fn recovery(directory: &Path) -> io::Result<()> {
 }
 
 /// Provision a relay once. Never replace credentials of a running installation.
-pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
+pub fn create(directory: &Path, app: &str) -> io::Result<()> {
     match origin(app) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -180,7 +184,15 @@ pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
 
 /// Add a page-cache credential to a private deployment. Existing roles are never overwritten.
 /// The server sees only a password digest and may serve two operations on the dedicated key prefix.
-pub(crate) fn valkey(directory: &Path) -> io::Result<()> {
+pub fn valkey(directory: &Path) -> io::Result<()> {
+    cache_files(directory, write)
+}
+
+/// The native service and Compose use different local file permissions for the same ACL.
+pub(crate) fn cache_files(
+    directory: &Path,
+    output: fn(&Path, &str, &str) -> io::Result<()>,
+) -> io::Result<()> {
     use sha2::{Digest, Sha256};
     let canonical = match existing(directory) {
         Ok(value) => value,
@@ -204,15 +216,15 @@ pub(crate) fn valkey(directory: &Path) -> io::Result<()> {
     let acl = format!(
         "user default off\nuser sillok reset on #{hashed} ~sillok:pages:v1:* -@all +getrange +set\n"
     );
-    match write(&canonical, "valkey.secret", &password) {
+    match output(&canonical, "valkey.secret", &password) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    write(&canonical, "valkey.acl", &acl)
+    output(&canonical, "valkey.acl", &acl)
 }
 
 /// Add one independent WAL encryption key without replacing any earlier backup credentials.
-pub(crate) fn wal(directory: &Path) -> io::Result<()> {
+pub fn wal(directory: &Path) -> io::Result<()> {
     let canonical = match existing(directory) {
         Ok(value) => value,
         Err(error) => return Err(error),

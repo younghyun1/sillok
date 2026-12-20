@@ -186,12 +186,21 @@ test("passkey enrollment, encrypted sync, MFA, revocation and recovery", async (
   await action(page, "Confirm").click();
   await expect(action(page, "Rotate archive keys")).toBeVisible();
   await action(page, "Back to Today").click();
-  await capture(page);
+  // An applied position proves the worker committed the edit and the relay recorded its receipt.
+  let inventories = 0;
+  page.context().on("request", event => { if (event.url().endsWith("/v2/streams")) inventories++; });
+  const [receipt] = await Promise.all([
+    page.context().waitForEvent("response", response => {
+      if (!response.url().endsWith("/ack") || response.request().method() !== "POST") return false;
+      const cursor = response.request().postDataJSON() as { position?: number };
+      return typeof cursor.position === "number" && cursor.position > 0;
+    }),
+    capture(page),
+  ]);
+  expect(receipt.status()).toBe(200);
+  expect(await receipt.json()).toMatchObject({ devices: 1, applied: 1 });
+  expect(inventories).toBeLessThan(5);
   await expect(page.locator(".sync-label")).toContainText("SSE");
-  let background = 0;
-  page.context().on("request", event => { if (event.url().endsWith("/v2/streams")) background++; });
-  await new Promise(resolve => setTimeout(resolve, 3_000));
-  expect(background).toBeLessThan(5);
   await manage(page, signup);
 });
 

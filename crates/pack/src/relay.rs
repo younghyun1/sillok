@@ -1,43 +1,63 @@
-//! A Linux musl binary and optional production-origin static assets are the only Docker inputs.
+//! Stage a standalone TLS relay, its sign-in page and optional browser application.
 use super::process::{cargo, copy, run};
 use std::{env, fs, io, path::Path};
 
-/// Generate the container context without invoking a container daemon or installing anything.
-pub fn stage(web: bool) -> io::Result<()> {
-    let triple = match env::consts::ARCH {
-        "x86_64" => "x86_64-unknown-linux-musl",
-        "aarch64" => "aarch64-unknown-linux-musl",
-        _ => return Err(io::Error::other("Unsupported container target")),
+/// Linux uses the same static executable on a host and in a container. Apple hosts run a native build.
+pub fn stage(web: bool, manual: bool) -> io::Result<()> {
+    let triple = match (env::consts::OS, env::consts::ARCH, manual) {
+        ("macos", _, true) => None,
+        (_, "x86_64", _) => Some("x86_64-unknown-linux-musl"),
+        (_, "aarch64", _) => Some("aarch64-unknown-linux-musl"),
+        _ => return Err(io::Error::other("Unsupported relay target")),
     };
-    match run(cargo().args([
+    let mut build = cargo();
+    build.args([
         "build",
         "--locked",
-        "--target",
-        triple,
         "-p",
         "sillok-relay",
         "--features",
         "quic,valkey",
-    ])) {
+    ]);
+    let mut binaries = Path::new("target").to_path_buf();
+    if let Some(target) = triple {
+        build.args(["--target", target]);
+        binaries.push(target);
+    }
+    match run(&mut build) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let folder = Path::new("target/relay");
-    if folder.exists() {
-        match fs::remove_dir_all(folder) {
+    if manual {
+        let mut setup = cargo();
+        setup.args([
+            "build",
+            "--locked",
+            "-p",
+            "sillok-pack",
+            "--bin",
+            "sillok-setup",
+        ]);
+        if let Some(target) = triple {
+            setup.args(["--target", target]);
+        }
+        match run(&mut setup) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
     }
+    binaries.push("debug");
+    let staging = match tempfile::tempdir_in("target") {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let folder = staging.path().join("bundle");
     let assets = folder.join("web");
     match fs::create_dir_all(&assets) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match copy(
-        format!("target/{triple}/debug/sillok-relay"),
-        folder.join("sillok-relay"),
-    ) {
+    match copy(binaries.join("sillok-relay"), folder.join("sillok-relay")) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -67,12 +87,33 @@ pub fn stage(web: bool) -> io::Result<()> {
             Err(error) => return Err(error),
         }
     }
-    println!("Staged {triple} in {}", folder.display());
+    if manual {
+        return super::host::archive(&folder, &binaries);
+    }
+    let context = Path::new("target/relay");
+    let previous = staging.path().join("previous");
+    if context.exists() {
+        match fs::rename(context, &previous) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if let Err(error) = fs::rename(&folder, context) {
+        if previous.exists() && fs::rename(&previous, context).is_err() {
+            eprintln!("Previous relay retained in {}", staging.keep().display());
+        }
+        return Err(error);
+    }
+    match staging.close() {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    println!("Staged relay in {}", context.display());
     Ok(())
 }
 
 /// Reject symlinks and extra files from development servers or unexpected source-map output.
-fn tree(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn tree(from: &Path, to: &Path) -> io::Result<()> {
     let entries = match fs::read_dir(from) {
         Ok(value) => value,
         Err(error) => return Err(error),

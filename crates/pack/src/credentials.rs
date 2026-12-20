@@ -29,12 +29,25 @@ fn random(encoding: &Encoding) -> io::Result<Zeroizing<String>> {
 
 /// Each Compose service mounts individual files as different users. Only the owner may traverse the directory.
 pub(super) fn write(dir: &Path, name: &str, value: &str) -> io::Result<()> {
+    file(dir, name, value, 0o444)
+}
+
+/// Standalone installations keep all credentials private to the provisioning account.
+pub(super) fn private(dir: &Path, name: &str, value: &str) -> io::Result<()> {
+    file(dir, name, value, 0o400)
+}
+
+fn file(dir: &Path, name: &str, value: &str, mode: u32) -> io::Result<()> {
     let path = dir.join(name);
-    let mut file = match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
     {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut file = match options.write(true).create_new(true).open(path) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -49,7 +62,7 @@ pub(super) fn write(dir: &Path, name: &str, value: &str) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        match file.set_permissions(fs::Permissions::from_mode(0o444)) {
+        match file.set_permissions(fs::Permissions::from_mode(mode)) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }

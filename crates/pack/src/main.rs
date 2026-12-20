@@ -1,22 +1,20 @@
 //! Reproducible development bundles. No signing, installing, uploading or release builds.
 mod android;
 mod apple;
-mod credentials;
-mod deploy;
 mod desktop;
+mod host;
 mod msix;
 mod native;
 mod pacman;
 #[cfg(all(test, target_os = "linux"))]
 mod pacman_tests;
 mod process;
-#[cfg(all(unix, test))]
-mod provisioning_tests;
 mod relay;
 mod swift_tests;
 mod web;
 
 use clap::{Parser, Subcommand};
+use sillok_pack::deploy;
 use std::{env, io, path::Path, process::ExitCode};
 
 #[derive(Parser)]
@@ -28,10 +26,13 @@ struct Options {
 
 #[derive(Subcommand)]
 enum Action {
-    /// Prepare an isolated no-shell Linux image context with a static relay and optional web assets.
+    /// Stage the relay with its sign-in page and optional web app.
     Relay {
         #[arg(long)]
         web: bool,
+        /// Also produce an archive for installation without a container engine or Rust toolchain.
+        #[arg(long)]
+        manual: bool,
     },
     /// Provision a fresh directory of random role credentials and an account encryption key.
     Configure {
@@ -112,7 +113,7 @@ fn execute(command: Action) -> io::Result<()> {
         Action::ConfigureWal { directory } => deploy::wal(&directory),
         Action::ConfigureValkey { directory } => deploy::valkey(&directory),
         Action::Configure { directory, origin } => deploy::create(&directory, &origin),
-        Action::Relay { web } => relay::stage(web),
+        Action::Relay { web, manual } => relay::stage(web, manual),
         Action::Desktop {
             gpu,
             layout_only,

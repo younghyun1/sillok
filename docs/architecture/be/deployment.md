@@ -2,6 +2,10 @@
 
 Local vaults and private Git mirrors run without a service. Sharing and live invalidation use one [Rust relay](../../../crates/relay), a dedicated PostgreSQL database, one stable HTTPS origin and a separate account key. The browser app is optional. Native sign-in still uses the first-party page under `/signin/`. Public registration is disabled.
 
+## Choose a deployment
+
+For a standalone host, follow the [manual installation guide](manual-deployment.md). The archive includes its own setup executable, sign-in assets, SQL and supervisor configuration. Run `sillok-relay serve` in the foreground or use the supplied systemd unit. Both deployment methods support a [Unix socket](#same-host-connections), in-process caching, optional Valkey and an external PostgreSQL instance. Preserve the existing account key and database when moving between them.
+
 ## Configure a private installation
 
 The following Bash examples use the development image. Replace the host, paths and tag. Run them from a checked-out revision on a Linux host. Use a fresh directory whose parent exists outside version control. The packager creates independent secrets inside a mode 0700 directory. Compose mounts individual files for processes with different UIDs. They are mode 0444, so preserve the private directory and never share a copy of it as an image context.
@@ -80,7 +84,7 @@ Expect `204 h2` with a client that supports the configured key exchanges. A sock
 
 ## External PostgreSQL and systemd
 
-Use the [base Compose file](../../../deployment/compose.yaml) without the database overlay, or stage the executable and assets for the [systemd unit](../../../deployment/sillok-relay.service) and adapt [relay.conf](../../../deployment/relay.conf.example). For the latter, protect each host credential and have systemd load the runtime DSN, account key, TLS key and chain. Run migration and bootstrap separately.
+For a manual host see [PostgreSQL and systemd setup](manual-deployment.md#postgresql). Use the [base Compose file](../../../deployment/compose.yaml) without the database overlay, or stage the executable and assets for the [systemd unit](../../../deployment/sillok-relay.service) and adapt [relay.conf](../../../deployment/relay.conf.example). For the latter, protect each host credential and have systemd load the runtime DSN, account key, TLS key and chain. Run migration and bootstrap separately.
 
 1. Provision a dedicated `sillok` database on PostgreSQL 18 or newer with an up-to-date [supported minor](https://www.postgresql.org/support/versioning/). Execute [roles.sql](../../../deployment/postgresql/roles.sql) once as the database administrator. Configure independent login credentials. Keep administrator access away from the application.
 2. Place complete PostgreSQL connection strings in the separate files `migrator.dsn` and `runtime.dsn`. External endpoints replace the generated socket DSNs. Do not expose credentials through process arguments. A private CA file must also be mounted in every service using that connection.
