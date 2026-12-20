@@ -15,6 +15,7 @@ use sillok::{
 use sillok_wire::{box_key::Cost, local::Kit};
 use std::{
     env, fs,
+    io::Write,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::Instant,
@@ -286,7 +287,12 @@ pub fn run(options: Trial) -> Result<()> {
         Value::Null
     };
     let report = json!({"events":options.events,"units":"microseconds","kdf":"portable","cli":cli,"desktop":screen});
-    match serde_json::to_writer(std::io::stdout().lock(), &report) {
+    let mut out = std::io::stdout().lock();
+    match serde_json::to_writer(&mut out, &report) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match out.write_all(b"\n") {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }

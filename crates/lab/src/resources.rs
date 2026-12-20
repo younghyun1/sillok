@@ -18,6 +18,9 @@ pub(crate) fn unpark() {
 pub struct Sample {
     worker_unparks: Option<u64>,
     private_kib: Option<u64>,
+    private_clean_kib: Option<u64>,
+    private_dirty_kib: Option<u64>,
+    anon_huge_kib: Option<u64>,
     rss_kib: Option<u64>,
     voluntary_switches: Option<u64>,
     involuntary_switches: Option<u64>,
@@ -40,18 +43,18 @@ impl Sample {
     }
 
     fn at(path: &Path, worker_unparks: Option<u64>) -> Self {
-        let (rss_kib, private_kib) = match memory(path) {
-            Some((r, p)) => (Some(r), Some(p)),
-            None => (None, None),
-        };
+        let mem = memory(path);
         let (voluntary_switches, involuntary_switches) = match context(path) {
             Some((v, i)) => (Some(v), Some(i)),
             None => (None, None),
         };
         Self {
             worker_unparks,
-            private_kib,
-            rss_kib,
+            private_kib: mem.map(|m| m.clean + m.dirty),
+            private_clean_kib: mem.map(|m| m.clean),
+            private_dirty_kib: mem.map(|m| m.dirty),
+            anon_huge_kib: mem.and_then(|m| m.huge),
+            rss_kib: mem.map(|m| m.rss),
             voluntary_switches,
             involuntary_switches,
             user_system_ticks: cpu(path),
@@ -70,7 +73,17 @@ fn value(text: &str, label: &str) -> Option<u64> {
         })
 }
 
-fn memory(path: &Path) -> Option<(u64, u64)> {
+/// File-backed code is reclaimable. Anonymous allocations and huge pages
+/// explain why two runs of the same executable can have different residency.
+#[derive(Copy, Clone)]
+struct Memory {
+    rss: u64,
+    clean: u64,
+    dirty: u64,
+    huge: Option<u64>,
+}
+
+fn memory(path: &Path) -> Option<Memory> {
     let raw = match fs::read_to_string(path.join("smaps_rollup")) {
         Ok(v) => v,
         Err(_) => return None,
@@ -80,7 +93,12 @@ fn memory(path: &Path) -> Option<(u64, u64)> {
         value(&raw, "Private_Clean:"),
         value(&raw, "Private_Dirty:"),
     ) {
-        (Some(r), Some(a), Some(b)) => Some((r, a + b)),
+        (Some(rss), Some(clean), Some(dirty)) => Some(Memory {
+            rss,
+            clean,
+            dirty,
+            huge: value(&raw, "AnonHugePages:"),
+        }),
         _ => None,
     }
 }
