@@ -96,12 +96,11 @@ pub fn notes(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
         Err(error) => return Err(error),
     };
     let ids: Vec<String> = records.iter().map(|record| record.id.to_string()).collect();
-    Ok(Outcome::write(
-        "note",
-        ids.clone(),
-        json!({ "ids": ids, "records": views::records(&records, ctx.full) }),
-    )
-    .with_warnings(std::mem::take(&mut ctx.warnings)))
+    let data = views::object([
+        ("ids", json!(ids)),
+        ("records", views::records(&records, ctx.full)),
+    ]);
+    Ok(Outcome::write("note", ids, data).with_warnings(std::mem::take(&mut ctx.warnings)))
 }
 
 /// Builds the event for one line, falling back to the command's flags.

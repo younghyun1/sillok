@@ -55,13 +55,16 @@ pub fn print_success(outcome: Outcome, mode: Mode) -> Result<(), SillokError> {
                 print_warnings(&warnings, mode);
                 None
             } else {
-                let envelope = json!({
-                    "ok": true,
-                    "command": command,
-                    "generated_at": Timestamp::now(),
-                    "data": data,
-                    "warnings": warnings,
-                });
+                let envelope = super::views::object([
+                    ("ok", true.into()),
+                    ("command", command.into_owned().into()),
+                    ("generated_at", json!(Timestamp::now())),
+                    ("data", data),
+                    (
+                        "warnings",
+                        Value::Array(warnings.into_iter().map(Value::String).collect()),
+                    ),
+                ]);
                 match serde_json::to_string(&envelope) {
                     Ok(text) => Some(text),
                     Err(error) => return Err(error.into()),

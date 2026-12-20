@@ -248,7 +248,10 @@ fn written(ctx: &mut Ctx, command: &'static str, record: &Record) -> Outcome {
     Outcome::write(
         command,
         vec![record.id.to_string()],
-        json!({ "id": record.id, "record": views::record(record, ctx.full) }),
+        views::object([
+            ("id", json!(record.id)),
+            ("record", views::record(record, ctx.full)),
+        ]),
     )
     .with_human(human::line(record, &ctx.zone))
     .with_warnings(std::mem::take(&mut ctx.warnings))

@@ -51,7 +51,11 @@ pub fn show(ctx: &mut Ctx, id: &str) -> Result<Outcome, SillokError> {
     let human_text = human::show(&record, &events, &ctx.zone);
     Ok(Outcome::read(
         "show",
-        json!({ "record": views::record(&record, true), "children": children, "events": raw }),
+        views::object([
+            ("record", views::record(&record, true)),
+            ("children", json!(children)),
+            ("events", Value::Array(raw)),
+        ]),
     )
     .with_human(human_text)
     .with_warnings(std::mem::take(&mut ctx.warnings)))
@@ -80,7 +84,11 @@ pub fn day(ctx: &mut Ctx, args: DayArgs) -> Result<Outcome, SillokError> {
     let human_text = human::forest(&title, &forest, &ctx.zone);
     Ok(Outcome::read(
         "day",
-        json!({ "date": date.to_string(), "tz": ctx.zone.name(), "records": views::forest(&forest, ctx.full) }),
+        views::object([
+            ("date", date.to_string().into()),
+            ("tz", ctx.zone.name().into()),
+            ("records", views::forest(&forest, ctx.full)),
+        ]),
     )
     .with_human(human_text)
     .with_warnings(std::mem::take(&mut ctx.warnings)))
@@ -124,7 +132,7 @@ pub fn tree(ctx: &mut Ctx, args: TreeArgs) -> Result<Outcome, SillokError> {
     let human_text = human::forest(&format!("Tree {record_id}"), &forest, &ctx.zone);
     Ok(Outcome::read(
         "tree",
-        json!({ "records": views::forest(&forest, ctx.full) }),
+        views::object([("records", views::forest(&forest, ctx.full))]),
     )
     .with_human(human_text)
     .with_warnings(std::mem::take(&mut ctx.warnings)))
@@ -210,7 +218,7 @@ fn list(
     let human_text = human::list(title, &records, &ctx.zone);
     Ok(Outcome::read(
         command,
-        json!({ "records": views::records(&records, ctx.full) }),
+        views::object([("records", views::records(&records, ctx.full))]),
     )
     .with_human(human_text)
     .with_warnings(std::mem::take(&mut ctx.warnings)))

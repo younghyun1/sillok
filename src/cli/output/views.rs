@@ -8,6 +8,16 @@ use serde_json::{Value, json};
 use crate::domain::record::Record;
 use crate::domain::tree::TreeNode;
 
+/// Move prebuilt subtrees into the response. Passing a Value to json! would
+/// serialize every label, subtree and activity array a second time.
+pub fn object<const N: usize>(fields: [(&'static str, Value); N]) -> Value {
+    let mut map = serde_json::Map::with_capacity(N);
+    for (key, value) in fields {
+        map.insert(key.to_owned(), value);
+    }
+    Value::Object(map)
+}
+
 /// One record.
 pub fn record(record: &Record, full: bool) -> Value {
     let mut value = match serde_json::to_value(record) {
