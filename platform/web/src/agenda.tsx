@@ -12,6 +12,7 @@ const titles: Record<Pane, string> = {
   today: "Today", inbox: "Inbox", upcoming: "Upcoming", all: "All tasks", history: "History",
   trash: "Trash", insights: "Insights", search: "Search",
 };
+type Section = { title: string; items: Card[]; create?: "Task" | "Chore" };
 const identity = (item: Card) => item.key.archive + "/" + item.key.item;
 
 export function Agenda() {
@@ -21,11 +22,11 @@ export function Agenda() {
   const day = () => app.query().date;
   const dayView = () => app.query().pane === "today";
   const archiveName = (id: string) => app.state().archives.find(a => a.scope.archive === id)?.name;
-  const groups = createMemo(() => {
+  const groups = createMemo<Section[]>(() => {
     const cards = app.page()?.items ?? [];
     if (cards[0]?.section) {
-      const sections: { title: string; items: Card[] }[] = [];
-      let section: (typeof sections)[number] | undefined;
+      const sections: Section[] = [];
+      let section: Section | undefined;
       for (const card of cards) {
         if (card.section || !section) {
           section = { title: card.section ?? "Items", items: [] };
@@ -36,8 +37,8 @@ export function Agenda() {
       return sections;
     }
     if (dayView()) return [
-      { title: "Routines", items: cards.filter(item => item.scheduled) },
-      { title: "Tasks", items: cards.filter(item => !item.scheduled) },
+      { title: "Routines", create: "Chore" as const, items: cards.filter(item => item.scheduled) },
+      { title: "Tasks", create: "Task" as const, items: cards.filter(item => !item.scheduled) },
     ].filter(group => group.items.length > 0);
     return cards.length ? [{ title: app.query().pane === "trash" ? "Retracted items" : "Items", items: cards }] : [];
   });
@@ -148,8 +149,10 @@ export function Agenda() {
                   <button class="quiet" aria-pressed={selecting() ? "true" : "false"} onClick={() => { setSelecting(!selecting()); app.setSelected([]); }}>
                     <Icon name={ListChecks} size={16} />{selecting() ? "Cancel" : "Select"}
                   </button>
-                  <button class="square" aria-label={"Add to " + group().title}
-                    onClick={() => void app.open(undefined, group().title === "Routines" ? "Chore" : "Task")}><Icon name={Plus} /></button>
+                  <Show when={group().create} keyed>{creation =>
+                    <button class="square" aria-label={creation === "Chore" ? "Add a routine" : "New task"}
+                      onClick={() => void app.open(undefined, creation)}><Icon name={Plus} /></button>
+                  }</Show>
                 </Show>
               </div>
               <ul class="task-list" aria-busy={app.busy() ? "true" : "false"}>

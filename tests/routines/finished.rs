@@ -158,6 +158,25 @@ fn completion_and_correction_keep_the_ledger_but_update_the_summary() -> Result<
         Err(error) => return Err(error),
     };
     assert_eq!(finished(&page), 1);
+    let mut planned = page.timeline.iter().filter(|t| t.can_undo);
+    let Some(check_in) = planned.next().and_then(|t| t.planned) else {
+        return Err(sillok_core::Error::Reference.into());
+    };
+    assert!(planned.next().is_none());
+    assert_eq!(check_in.action, Some(check));
+    let Some(author) = check_in.actor else {
+        return Err(sillok_core::Error::Reference.into());
+    };
+    assert!(check_in.can_undo(author, false));
+    let peer = Uuid::now_v7();
+    assert!(!check_in.can_undo(peer, false));
+    assert!(check_in.can_undo(peer, true));
+    let mut unavailable = check_in;
+    unavailable.eligible = false;
+    assert!(!unavailable.can_undo(author, true));
+    unavailable.eligible = true;
+    unavailable.outcome = Some(Outcome::Undo);
+    assert!(!unavailable.can_undo(author, true));
     assert!(
         page.timeline
             .iter()
@@ -183,6 +202,7 @@ fn completion_and_correction_keep_the_ledger_but_update_the_summary() -> Result<
         Err(error) => return Err(error),
     };
     assert_eq!(finished(&page), 0);
+    assert!(!page.timeline.iter().any(|tick| tick.can_undo));
     assert!(
         page.timeline
             .iter()

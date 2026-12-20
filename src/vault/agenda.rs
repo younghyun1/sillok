@@ -81,6 +81,7 @@ pub(super) fn build(
             }
             if timeline.len() < 512 && count < 64 {
                 timeline.push(Tick {
+                    can_undo: sample.at.can_undo(account, card.editable),
                     finished: None,
                     key: card.key,
                     when: at.slot.when,
@@ -168,6 +169,7 @@ pub(crate) fn activity(
             finished: None,
             key: card.key,
             when,
+            can_undo: false,
             planned: None,
             label: format!(
                 "{label} · {}",
@@ -255,6 +257,7 @@ pub(super) fn today(
             finished,
             when,
             label: format!("{caption} · {title}"),
+            can_undo: false,
             planned: None,
         });
     }

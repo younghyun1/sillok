@@ -1,5 +1,6 @@
 //! Translate the current widget traversal only while an assistive client is attached.
 use super::control::{End, Mark};
+use crate::app::events::Ui;
 use accesskit::{Action, Live, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate};
 use iced::{
     Rectangle, Size, Vector,
@@ -8,6 +9,8 @@ use iced::{
         operation::{Focusable, Outcome, Scrollable, TextInput},
     },
 };
+use jiff::{Timestamp, tz::TimeZone};
+use std::fmt::Write;
 use std::{any::Any, cell::Cell};
 
 const ROOT: NodeId = NodeId(0);
@@ -48,6 +51,7 @@ struct Pending {
     id: NodeId,
     node: Node,
     label: String,
+    planned: Option<Timestamp>,
     edit: bool,
     password: bool,
 }
@@ -81,6 +85,10 @@ impl Pending {
             id: NodeId(mark.id),
             node,
             label: mark.name.into(),
+            planned: match &mark.action {
+                Some(Ui::Slot(slot, _)) => Some(slot.slot.when),
+                _ => None,
+            },
             edit: mark.edit,
             password: mark.password,
         }
@@ -94,10 +102,18 @@ pub struct Collect {
     offset: Vector,
     next: Option<Vector>,
     scale: f32,
+    zone: TimeZone,
+    clock12: bool,
 }
 
 impl Collect {
-    pub fn new(size: Size, scale: f32, announcement: Option<&str>) -> Self {
+    pub fn new(
+        size: Size,
+        scale: f32,
+        announcement: Option<&str>,
+        zone: TimeZone,
+        clock12: bool,
+    ) -> Self {
         let mut tree = empty();
         let area = rect(Rectangle::with_size(size), scale);
         if let Some((_, window)) = tree.nodes.first_mut() {
@@ -109,6 +125,8 @@ impl Collect {
             offset: Vector::ZERO,
             next: None,
             scale,
+            zone,
+            clock12,
         };
         if let Some(message) = announcement {
             let mut status = Node::new(Role::Label);
@@ -157,6 +175,23 @@ impl Operation<TreeUpdate> for Collect {
         } else if state.is::<End>()
             && let Some(mut item) = self.control.take()
         {
+            // Repeated buttons need a distinct name without allocating time labels for every frame.
+            if let Some(at) = item.planned {
+                let format = if self.clock12 {
+                    "%-d %b %-I:%M %p"
+                } else {
+                    "%-d %b %H:%M"
+                };
+                if write!(
+                    item.label,
+                    " · {}",
+                    self.zone.to_datetime(at).strftime(format)
+                )
+                .is_err()
+                {
+                    tracing::warn!("Could not format accessible reminder time");
+                }
+            }
             if !item.label.is_empty() {
                 item.node.set_label(item.label);
             }

@@ -49,7 +49,13 @@ fn read(op: &Collect) -> Result<TreeUpdate, &'static str> {
 #[test]
 fn private_focus_and_bounds_survive_collection_without_a_password_value() -> Result<(), &'static str>
 {
-    let mut collector = Collect::new(Size::new(200., 140.), 2., Some("Vault locked"));
+    let mut collector = Collect::new(
+        Size::new(200., 140.),
+        2.,
+        Some("Vault locked"),
+        jiff::tz::TimeZone::UTC,
+        false,
+    );
     let bounds = Rectangle::with_size(Size::new(100., 20.));
     let mut mark = Mark {
         edit: true,
@@ -97,7 +103,13 @@ fn virtual_row_uses_its_title_and_current_action() {
         id: 7,
         ..Default::default()
     };
-    let mut op = Collect::new(Size::new(100., 20.), 1., None);
+    let mut op = Collect::new(
+        Size::new(100., 20.),
+        1.,
+        None,
+        jiff::tz::TimeZone::UTC,
+        false,
+    );
     op.custom(None, bounds, &mut mark);
     op.text(None, bounds, "Water");
     op.text(None, bounds, "\u{e210}");
@@ -124,4 +136,81 @@ fn display_origin_is_independent_of_application_zoom() {
     assert_eq!(screen, accesskit::Rect::new(-267., 181.5, 801., 1171.5));
     screen = collect::window_bounds(origin, Size::new(356., 330.), 1.5, 2.);
     assert_eq!(screen, accesskit::Rect::new(-267., 181.5, 801., 1171.5));
+}
+
+/// Two instances of the same task remain distinct in the screen reader's list of controls.
+#[test]
+fn repeated_actions_include_the_planned_time() -> Result<(), &'static str> {
+    use sillok_core::{
+        client::Occasion,
+        schedule::slot::{Nominal, Slot, SlotKey},
+    };
+    let bounds = Rectangle::with_size(Size::new(100., 20.));
+    let mut op = Collect::new(
+        Size::new(100., 40.),
+        1.,
+        None,
+        jiff::tz::TimeZone::UTC,
+        false,
+    );
+    let archive = Uuid::now_v7();
+    let series = Uuid::now_v7();
+    let revision = Uuid::now_v7();
+    for hour in [8_i8, 11] {
+        let wall = jiff::civil::date(2026, 3, 4).at(hour, 0, 0, 0);
+        let when = match jiff::tz::TimeZone::UTC.to_timestamp(wall) {
+            Ok(at) => at,
+            Err(_) => return Err("invalid fixture"),
+        };
+        let nominal = Nominal::Wall(wall);
+        let check = Box::new(Occasion {
+            key: SlotKey {
+                archive,
+                series,
+                revision,
+                nominal,
+                member: None,
+            },
+            slot: Slot {
+                nominal,
+                wall,
+                when,
+                offset_seconds: 0,
+                adjusted: false,
+                moved: false,
+                paused: false,
+                skipped: false,
+            },
+            amount: 1,
+            eligible: true,
+            action: None,
+            actor: None,
+            actual: None,
+            outcome: None,
+        });
+        let mut mark = Mark {
+            action: Some(Ui::Slot(check, crate::app::events::Action::Done)),
+            name: "Done",
+            id: hour as u64,
+            ..Default::default()
+        };
+        op.custom(None, bounds, &mut mark);
+        op.text(None, bounds, "Water");
+        op.custom(None, bounds, &mut End);
+    }
+    let tree = match read(&op) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let labels: Vec<_> = tree
+        .nodes
+        .iter()
+        .skip(1)
+        .filter_map(|(_, n)| n.label())
+        .collect();
+    assert_eq!(
+        labels,
+        ["Done Water · 4 Mar 08:00", "Done Water · 4 Mar 11:00"]
+    );
+    Ok(())
 }

@@ -184,18 +184,20 @@ fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
                 .align_y(Center)
                 .padding([0, 24]),
             );
-        } else if !status.is_empty() {
-            let mut actions = row![small(status)].spacing(8).align_y(Center);
-            if v.action.is_some()
-                && v.eligible
-                && (app
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| Some(s.account) == v.actor)
-                    || app
-                        .archive(tick.key.archive)
-                        .is_some_and(|archive| archive.role >= sillok_core::policy::Role::Editor))
-            {
+        }
+        if !status.is_empty() {
+            let subtitle = match (v.outcome, v.actual) {
+                (Some(Outcome::Snooze { until }), _) => small(format!(
+                    "Snoozed until {}",
+                    relative_time(app, tick.when, until)
+                )),
+                (Some(Outcome::Done { .. } | Outcome::Skip), Some(at)) => {
+                    small(format!("{status} at {}", relative_time(app, tick.when, at)))
+                }
+                _ => small(status),
+            };
+            let mut actions = row![subtitle].spacing(8).align_y(Center);
+            if tick.can_undo {
                 actions = actions.push(contextual(
                     icon::undo_2(),
                     "Undo this check-in",
@@ -207,6 +209,20 @@ fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
         }
     }
     block.into()
+}
+
+/// A snooze or check-in can land on another civil date without changing the nominal slot.
+fn relative_time(app: &App, planned: jiff::Timestamp, actual: jiff::Timestamp) -> String {
+    let local = app.zone.to_datetime(actual);
+    if local.date() == app.zone.to_datetime(planned).date() {
+        time::clock(app, actual)
+    } else {
+        format!(
+            "{} · {}",
+            local.strftime("%-d %b"),
+            time::clock(app, actual)
+        )
+    }
 }
 
 /// Server acceptance never claims delivery to offline devices.

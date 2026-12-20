@@ -43,7 +43,7 @@ export type Card = {
   amount: number; editable: boolean; next: Occasion | null; updated: number; alert: boolean; muted: boolean;
   parent: string | null; early: number; summary: Summary;
 };
-export type Tick = { finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
+export type Tick = { can_undo: boolean; finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
   compact: boolean | null;

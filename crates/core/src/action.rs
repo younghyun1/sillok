@@ -34,6 +34,20 @@ impl Occasion {
             && !matches!(self.outcome, Some(Outcome::Done { .. } | Outcome::Skip))
     }
 
+    /// A correction targets one live operation. The vault rechecks authority at commit time.
+    pub fn can_undo(&self, account: Uuid, editable: bool) -> bool {
+        self.eligible
+            && self.slot.eligible()
+            && self.action.is_some()
+            && self
+                .actor
+                .is_some_and(|author| editable || author == account)
+            && matches!(
+                self.outcome,
+                Some(Outcome::Done { .. } | Outcome::Skip | Outcome::Snooze { .. })
+            )
+    }
+
     /// A snooze changes the list time. The timeline, adherence and action token keep the original slot.
     pub fn list_time(&self) -> Timestamp {
         match self.outcome {

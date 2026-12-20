@@ -77,6 +77,8 @@ pub struct TaskRow {
 
 #[derive(uniffi::Record)]
 pub struct Moment {
+    pub can_undo: bool,
+    pub actual_ms: Option<i64>,
     pub finished: Option<String>,
     pub archive: String,
     pub item: String,
@@ -92,7 +94,6 @@ pub struct Occurrence {
     pub when_ms: i64,
     pub available: bool,
     pub status: String,
-    pub recorded: bool,
 }
 
 impl Browse {
@@ -199,6 +200,7 @@ pub(super) fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
         Some(Outcome::Snooze { .. }) => "Snoozed",
         _ if slot.slot.paused => "Paused",
         _ if slot.slot.skipped => "Skipped",
+        _ if slot.slot.adjusted => "Clock change",
         _ => "Planned",
     };
     Ok(Some(Occurrence {
@@ -207,7 +209,6 @@ pub(super) fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
         when_ms: millis(slot.list_time()),
         available: slot.open(),
         status: status.into(),
-        recorded: slot.action.is_some() && !matches!(slot.outcome, Some(Outcome::Undo)),
     }))
 }
 

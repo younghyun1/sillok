@@ -109,8 +109,14 @@ impl App {
         self.access.reading = true;
         self.access.dirty = false;
         let announcement = self.error.as_deref().or(self.banner);
-        operate(Collect::new(self.size, scale, announcement))
-            .map(move |tree| Message::Access(Event::Publish(epoch, Box::new(tree))))
+        operate(Collect::new(
+            self.size,
+            scale,
+            announcement,
+            self.zone.clone(),
+            self.preferences.clock12,
+        ))
+        .map(move |tree| Message::Access(Event::Publish(epoch, Box::new(tree))))
     }
 
     pub fn assist(&mut self, event: Event) -> Task<Message> {

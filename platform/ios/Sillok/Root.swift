@@ -104,7 +104,7 @@ private struct EditTarget: Identifiable {
     var id: String { form.identity.item }
 }
 
-private struct HistoryTarget: Identifiable {
+struct HistoryTarget: Identifiable {
     let item: ItemRef
     var id: String { item.item }
 }

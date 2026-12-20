@@ -136,6 +136,7 @@ mod tests {
         let ticks: Vec<Tick> = (0..36)
             .map(|i| Tick {
                 key,
+                can_undo: false,
                 finished: None,
                 label: String::new(),
                 planned: matches!(i, 1 | 32 | 35).then_some(occasion),

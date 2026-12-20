@@ -173,6 +173,9 @@ pub struct Travel {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Tick {
+    /// Derived from live rights and the winning action. Older pages default to read-only history.
+    #[serde(default)]
+    pub can_undo: bool,
     /// A currently completed task transition or winning check-in at its actual time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished: Option<Uuid>,

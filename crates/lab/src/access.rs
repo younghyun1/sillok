@@ -38,7 +38,9 @@ fn launch(address: String) -> Result<Fixture> {
     }
     let command = |name| {
         let mut cmd = programs.command(&programs.sibling(name), &programs.profile);
-        cmd.env("DBUS_SESSION_BUS_ADDRESS", &address)
+        // Use the same civil clock as the generated schedule on every host.
+        cmd.env("TZ", "UTC")
+            .env("DBUS_SESSION_BUS_ADDRESS", &address)
             .env("DBUS_SYSTEM_BUS_ADDRESS", &address)
             .env("AT_SPI_BUS_ADDRESS", &address)
             .env("GSETTINGS_BACKEND", "memory")
@@ -66,17 +68,23 @@ fn launch(address: String) -> Result<Fixture> {
 /// A lock must discard labels and interactive targets before exposing the password form.
 async fn exercise(client: Client) -> Result<()> {
     let task = "Complete Share the new cover sketches";
-    match client
+    let initial = match client
         .wait("Select for bulk edit Share the new cover sketches")
         .await
     {
-        Ok(_) => {}
+        Ok(value) => value,
         Err(error) => return Err(error),
+    };
+    if !initial.iter().any(|node| {
+        node.actionable()
+            && node.label.starts_with("Done Drink a glass of water · ")
+            && node.label.ends_with(" 08:00")
+    }) {
+        return Err(anyhow::anyhow!(
+            "missing planned time in the accessible reminder control"
+        ));
     }
-    match client.wait("Done Drink a glass of water").await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
+    drop(initial);
     let before = match client.screen().await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -163,7 +171,7 @@ async fn exercise(client: Client) -> Result<()> {
     }
     println!(
         "{}",
-        serde_json::json!({"screen":before,"check_and_undo":true,"zoom_percent":200,"locked":true,"masked":true})
+        serde_json::json!({"screen":before,"check_and_undo":true,"timed_name":true,"zoom_percent":200,"locked":true,"masked":true})
     );
     Ok(())
 }

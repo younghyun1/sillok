@@ -7,14 +7,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import dev.cyh.sillok.nativecore.*
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun Timeline(screen: Screen, page: Agenda) {
     val query = screen.query
+    val preview = query.section == PaneKind.UPCOMING
+    var activity by remember(query.section) { mutableStateOf(query.section == PaneKind.HISTORY) }
+    val ticks = remember(page.timeline, activity) { page.timeline.filter { (it.slot == null) == activity } }
     LazyColumn(Modifier.fillMaxSize().pointerInput(query) {
         var distance = 0f
         detectHorizontalDragGestures(
@@ -34,31 +41,64 @@ fun Timeline(screen: Screen, page: Agenda) {
         )
     }, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 48.dp)) {
         item { Heading("Timeline") }
-        if (page.timeline.isEmpty()) item { Caption("No times on this day.") }
-        items(page.timeline) { moment ->
-            val slot = moment.slot
-            Panel {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(formatTime(moment.whenMs), color = MaterialTheme.colorScheme.primary)
-                    Text(moment.label, Modifier.weight(1f))
-                }
-                if (slot != null) {
-                    Caption(slot.status)
-                    Row {
-                        if (slot.available) {
-                            TextButton(onClick = { screen.check(slot, CheckIn.DONE, slot.amount) }) { Text("Done") }
-                            TextButton(onClick = { screen.chooseSnooze(slot) }) { Text("Snooze") }
-                            TextButton(onClick = { screen.check(slot, CheckIn.SKIP, slot.amount) }) { Text("Skip") }
-                        }
-                        if (slot.recorded) TextButton(onClick = {
-                            screen.check(slot, CheckIn.UNDO, slot.amount)
-                        }) { Text("Undo") }
-                    }
-                }
+        if (!preview) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!activity, { activity = false }, label = { Text("Planned") })
+                FilterChip(activity, { activity = true }, label = { Text("Activity") })
             }
         }
+        if (ticks.isEmpty()) item {
+            Caption(if (activity) "No changes on this day." else "No scheduled times.")
+        }
+        items(ticks) { moment -> MomentRow(screen, moment, preview) }
         if (page.condensed || page.cursor != null) item { Caption("Limited to this page. Narrow filters for more detail.") }
     }
+}
+
+private fun slotCaption(moment: Moment, slot: Occurrence): String {
+    val delayed = slot.whenMs != moment.whenMs
+    val at = if (delayed) slot.whenMs else moment.actualMs ?: return slot.status
+    val zone = ZoneId.systemDefault()
+    val sameDay = Instant.ofEpochMilli(at).atZone(zone).toLocalDate() ==
+        Instant.ofEpochMilli(moment.whenMs).atZone(zone).toLocalDate()
+    val time = formatTime(at, if (sameDay) "HH:mm" else "d MMM · HH:mm")
+    return if (delayed) "Snoozed until $time" else "${slot.status} at $time"
+}
+
+@Composable
+private fun MomentRow(screen: Screen, moment: Moment, preview: Boolean) {
+    val time = formatTime(moment.whenMs, if (preview) "EEE d MMM · HH:mm" else "HH:mm")
+    val title = "${moment.label} · $time"
+    Panel {
+        TextButton(onClick = {
+            screen.timeline = false
+            screen.activity = ItemRef(moment.archive, moment.item, moment.finished ?: "")
+        }, contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxWidth().semantics {
+            contentDescription = "History for $title"
+        }) {
+            Text(time, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Text(moment.label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        }
+        moment.slot?.let { slot ->
+            Caption(slotCaption(moment, slot))
+            if (slot.available || moment.canUndo) FlowRow {
+                if (slot.available) {
+                    MomentAction("Done", title) { screen.check(slot, CheckIn.DONE, slot.amount) }
+                    MomentAction("Snooze", title) { screen.chooseSnooze(slot) }
+                    MomentAction("Skip", title) { screen.check(slot, CheckIn.SKIP, slot.amount) }
+                }
+                if (moment.canUndo) MomentAction("Undo", title) { screen.check(slot, CheckIn.UNDO, slot.amount) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MomentAction(label: String, title: String, perform: () -> Unit) {
+    TextButton(onClick = perform, modifier = Modifier.semantics {
+        contentDescription = "$label · $title"
+    }) { Text(label) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

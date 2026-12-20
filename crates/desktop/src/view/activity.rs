@@ -69,7 +69,7 @@ pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
                 meta = meta
                     .push(small(format!(
                         "Next · {}",
-                        time::history(app, slot.slot.when)
+                        time::history(app, slot.list_time())
                     )))
                     .push(
                         row![

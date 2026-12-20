@@ -135,6 +135,14 @@ test("the isolated example supports capture, routine preview, insights and narro
   await action(page, "Insights").click();
   await expect(page.locator(".calendar-heatmap > button")).toHaveCount(91);
   await action(page, "Back to Today").click();
+  const rail = page.getByRole("complementary", { name: "Timeline" });
+  await rail.getByRole("button", { name: "Activity", exact: true }).click();
+  await expect(rail.getByRole("button", { name: "Activity", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await action(page, "Upcoming").click();
+  await expect(rail.getByRole("button", { name: "Activity", exact: true })).toHaveCount(0);
+  await expect(rail.locator(".tick-item").filter({ hasText: "Test weekly calendar" }).first()).toBeVisible();
+  await action(page, "Today").click();
+  await rail.getByRole("button", { name: "Planned", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await action(page, "Timeline").click();
   await expect(page.locator(".timeline")).toBeVisible();
