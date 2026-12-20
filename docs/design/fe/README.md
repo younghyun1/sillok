@@ -1,0 +1,89 @@
+# Sillok interface guide
+
+Open Today with the current date, an actionable list and a slim timeline. A person checking off a routine should be able to leave without seeing an editor, a chart or a sync dialog. Put the archive on the row and the destination beside quick capture. Keep the [glossy book mark](../../../assets/brand/README.md) in the application identity and use quiet flat surfaces for the working area.
+
+![Linux Today with a focused overdue task, nine open items across two archives and the adjacent timeline](today-linux.png)
+
+The examples on this page use disposable data. The desktop uses [iced](../../../crates/desktop/src/view/shell.rs), the browser uses [Solid and a WASM worker](../../../platform/web/src/frame.tsx), and [SwiftUI](../../../platform/ios/Sillok/Root.swift) and [Compose](../../../platform/android/app/src/main/kotlin/dev/cyh/sillok/Root.kt) provide the mobile interfaces. Keep dates, permissions and action semantics in the shared Rust model.
+
+## Information and actions
+
+| Surface | Primary action | What must stay visible |
+| --- | --- | --- |
+| Today | Complete a task or check off one routine slot | Selected date, current archive scope, urgency and the next time. Completion leaves future slots intact. |
+| Timeline | Act on a specific occurrence | Planned time, actual activity, available actions and any truncation. Undo addresses the original slot. |
+| Add and edit | Capture a title, then choose details as needed | Destination, unsaved changes and validation. Preview the next occurrences when changing a schedule. |
+| Lists and search | Find an item and open its current version | Archive, active filters, result bounds and a way to clear the query. A category is a filter across assignments. |
+| History | Review a date or find an item | By day shows every visible transition with its author. All items opens the full task browser. The inspector shows the selected item's changes. |
+| Insights | Understand a pattern, then open the relevant day | Date range, time zone, counts and labels. Distinguish no data, pause, upcoming, missed, partial, complete and skipped. |
+| Trash | Review and restore a record | Item, scope and reason when available. A missing or revoked item must not remain editable. |
+
+Use [day and history semantics](../../architecture/be/day-views.md) when a chart and a task appear to disagree. A backfill belongs to the day of the action. The title comes from the current record. A late check-in and an on-time one can close the same planned opportunity.
+
+## Responsive layout
+
+[Desktop](../../../crates/desktop/src/view/shell.rs) dimensions are logical units after zoom. At 1080 and wider, keep 192 for navigation. Below that, navigation moves into a menu. The timeline takes 24% of the window clamped to 264–360, with an explicit timeline control below 820. Insights and the day journal use the full content area. An editor replaces the rail at 378 wide and takes over the content below 900. Reduce list padding from 24 to 12 below 600. The supported zoom levels are 100%, 125%, 150% and 200%.
+
+[Web](../../../platform/web/src/styles/compact.css) uses a drawer through 67.5 rem and a timeline switch through 51.25 rem. Respect browser zoom and scale type in rem. Preserve document order when stacking controls. Keep horizontal scrolling inside the chart or table and leave the weekday labels readable. The phone clients expose Today, Lists, History and Insights as native tabs. A timeline, editor or history sheet can open from that context.
+
+| Desktop History at 420 × 740 | Browser Today at 390 × 844 |
+| --- | --- |
+| ![Narrow History view with date controls and author and archive on the second line](history-linux.png) | ![Mobile browser with Today, timeline switch, week strip and grouped tasks](today-web.png) |
+
+## Color and type
+
+The table follows the [desktop palette](../../../crates/desktop/src/controls/palette.rs). [Web styles](../../../platform/web/src/styles/base.css) share the roles and have their own dark surface colors. Choosing a category color changes its marker. Body text, focus, warnings and destructive actions retain their semantic colors.
+
+| Role | Light | Dark | Desktop high contrast |
+| --- | --- | --- | --- |
+| Canvas | `#F8F8F5` | `#151918` | `#000000` |
+| Paper | `#FFFFFF` | `#202624` | `#000000` |
+| Navigation | `#EFF2EE` | `#1A201E` | `#000000` |
+| Divider | `#D7DFD9` | `#39433F` | `#FFFFFF` |
+| Text | `#202625` | `#EDF2EF` | `#FFFFFF` |
+| Supporting text | `#56635F` | `#B1BFBA` | `#F4F7F7` |
+| Accent | `#12665C` | `#82DCC8` | `#6FFFE6` |
+| Text on accent | `#FFFFFF` | `#0B2822` | `#000000` |
+| Selection | `#DCEEE7` | `#1F3F37` | `#124A45` |
+| Danger | `#A73234` | `#FFA19E` | `#FFB6B5` |
+| Warning | `#91521A` | `#FFD190` | `#FFF486` |
+
+Use tabular digits for times and counts. Keep the primary title darker than secondary metadata in light mode. The browser uses a system sans stack with Inter when present, 0.9375 rem body, 0.8125 rem secondary text and a 1.375–1.75 rem page heading. Its light warning color is `#87501B`. Pair status colors with text or shape. Distinguish selected, focused and completed rows. Preserve each action's accessible name when its text becomes an icon.
+
+## Keyboard and assistive access
+
+Use Ctrl on Linux and Windows and Cmd on macOS. Browser and OS shortcuts can take precedence, so every action needs a visible control. The [desktop handler](../../../crates/desktop/src/app/hotkeys.rs), [browser workspace](../../../platform/web/src/frame.tsx) and [row handler](../../../platform/web/src/agenda.tsx) separate text entry from list commands.
+
+| Key | Effect |
+| --- | --- |
+| Ctrl+N | New task |
+| Ctrl+K, Ctrl+F | Search everywhere or filter the current scope. On desktop use `>` to find commands. |
+| Tab, Shift+Tab | Traverse controls in either direction |
+| ↑, ↓ on a task | Move between rows |
+| Enter, Space on a task | Open the row or complete it. Held keys cannot complete successive tasks. |
+| Shift+Space in the browser | Select rows. In selection mode Space toggles selection. |
+| Ctrl+Z | Undo the eligible action shown in the confirmation. Keep text editing undo local to the field. |
+| Escape | Dismiss the active layer, search or selection |
+| Ctrl+Enter on desktop | Save an edit |
+| Ctrl+L, Ctrl+, on desktop | Confirm Lock vault or open Settings |
+| Ctrl++, Ctrl+−, Ctrl+0 on desktop | Increase, decrease or reset zoom |
+
+In the [web chart](../../../platform/web/src/heatmap.tsx), Tab enters each grid once. In the day grid up and down move one day and left and right move one week. In the hour table up and down change weekday and left and right change hour. Home and End select the extremes. State the chosen date and counts in text, then provide **Open day**. Respect the locale's week start.
+
+![Browser Insights with a 13-week check-in grid, a selected day and numeric completion, miss, skip and timing counts](insights-web.png)
+
+## State and feedback
+
+- **First launch and unlock.** Explain the selected path, whether a vault already exists and how to store the recovery key. Keep local unlock separate from relay sign-in. A locked screen must remove task labels from the accessible tree as well as the visible window.
+- **Saving.** Preserve the row and its version until durable commit. Surface an error or conflict in place if the change fails. On success, move focus to an available sibling and expose Undo when there is an inverse. Desktop and browser confirmations last eight seconds. Keep history reachable after dismissal.
+- **Delivery.** Done closes the selected slot. Snooze moves the alert. Skip records a deliberate omission. Device mute and disabling a rule have different scopes. Preserve private notification text, indicate unavailable actions and direct the user to the app when the OS cannot offer buttons.
+- **Offline.** Keep local capture and history usable. Distinguish local-only, queued, sent and acknowledged changes. A peer may still ring while disconnected. Surface access loss and retained unsent content separately from a temporary network error.
+- **Privacy.** Closing the desktop window can leave the trusted helper active. **Lock vault** requests an explicit stop. Requiring a password again and continuing in the background are distinct choices. See the [trust boundaries](../../architecture/be/security.md).
+- **Motion.** [Desktop completion](../../../crates/desktop/src/app/motion.rs) fills for 90 ms, then collapses over 130 ms with a quadratic curve. Opening the inspector takes 160 ms. Use elapsed time and unsubscribe from animation frames at rest. Reduced motion skips the transition and preserves the final focus and confirmation. The browser honors the OS and app preferences. Native mobile sheets and lists follow platform conventions.
+
+## Review procedure
+
+1. With a disposable profile, capture a personal item from the combined view. Complete it by keyboard, undo, find both changes in History, move it to Trash and restore it. Repeat at 200% zoom and with reduced motion.
+2. Use a narrow window, long Unicode titles, two identically named categories in different archives and more events than a page holds. Check reachability of menu, dates, task details and the return path. Open yesterday and a day with a repeated hour.
+3. Test a recurrence crossing midnight, permission denial, a second offline device and explicit lock. Check the notification body, accessible labels and keyboard focus after each change. Reconnect and inspect the current occurrence and next deadline.
+4. Use the [Linux AT-SPI exercise](../../../crates/lab/src/access.rs) and [browser scenarios](../../../platform/web/tests) for regression coverage. Record physical screen-reader, high-contrast, large-type and touch results separately. Scripted checks cannot establish that someone understands the history grant or reminder scope.

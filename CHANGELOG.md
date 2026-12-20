@@ -13,6 +13,7 @@ This development preview changes the local storage and synchronization defaults.
 
 ### Added
 
+- **History.** [By day](docs/architecture/be/day-views.md) pages through activity with timestamps and authors. All items and each task’s history remain available on desktop, web and mobile.
 - **Desktop.** A Rust and Iced Today view, timeline, keyboard capture, scoped search, saved views, categories, bulk editing, check-in history, calendar insights, Trash, drafts, conflict review, reduced motion, accessible controls and text scaling.
 - **Reminders.** Recurring and one-off schedules, named time zones, quiet hours, measured targets, schedule previews, wake reconciliation, local mute and synchronized actions. Native capabilities depend on the OS.
 - **Local security.** SQLCipher profiles, protected IPC, optional OS credential storage, recovery kits, encrypted native backups, verification and restore.
