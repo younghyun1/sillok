@@ -9,14 +9,12 @@ use crate::{
 use reqwest::{Client, RequestBuilder};
 use serde::{Serialize, de::DeserializeOwned};
 use sillok_wire::{
-    OBJECT_LIMIT, PAGE_LIMIT,
     account::Session,
     authorization::{Exchange, Renew, Start},
+    codec::{BINARY, CAPABILITY, Codec},
     directory::{Admission, Head, ReceiptState},
-    download::Download,
     membership::{SNAPSHOT_LIMIT, Signed},
     protocol::Cursor,
-    transfer::{Accepted, Delivery, Range, Upload},
 };
 use std::error::Error as _;
 use uuid::Uuid;
@@ -110,6 +108,7 @@ impl Relay {
     pub fn user<'a>(&'a self, session: &'a Session) -> User<'a> {
         User {
             relay: self,
+            codec: Codec::Json,
             session,
         }
     }
@@ -117,6 +116,7 @@ impl Relay {
 
 pub struct User<'a> {
     pub(crate) relay: &'a Relay,
+    codec: Codec,
     pub(crate) session: &'a Session,
 }
 
@@ -138,73 +138,49 @@ impl User<'_> {
 
     /// Retrieve compact authorized heads, including pending invitations.
     pub async fn heads(&self) -> Result<Vec<Head>> {
-        send(self.get("streams"), 256 * 1024).await
-    }
-
-    /// First publish binds the owner identity and the public genesis checkpoint.
-    pub async fn publish(&self, doc: &Signed) -> Result<()> {
-        send(self.post("streams", doc), 256).await
-    }
-
-    /// Submit only envelopes already persisted in the vault. A large route accepts exactly one.
-    pub async fn upload(&self, upload: &Upload) -> Result<Accepted> {
-        let raw = match serde_json::to_vec(upload) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let large = raw.len() > PAGE_LIMIT;
-        match upload.batch.validate(raw.len(), large) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
+        match self.directory().await {
+            Ok((heads, _)) => Ok(heads),
+            Err(error) => Err(error),
         }
-        let stream = upload.checkpoint.scope.stream;
-        let kind = if large { "object" } else { "changes" };
-        let request = self
-            .relay
-            .http
-            .post(self.relay.origin.api(&format!("streams/{stream}/{kind}")))
-            .bearer_auth(&self.session.access)
-            .header("Content-Type", "application/json")
-            .body(raw);
-        send(request, 32768).await
     }
 
-    /// Resume from a captured head. The local database authenticates authors and commits the cursor.
-    pub async fn page(&self, id: Uuid, range: Range) -> Result<Delivery> {
-        let downloaded = match self.download(id, range).await {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        Ok(downloaded.into_parts().0)
-    }
-
-    /// Send an immutable checked response to the replica. Avoid re-encoding an entire sealed page.
-    pub async fn download(&self, id: Uuid, range: Range) -> Result<Download> {
+    /// Bind transfer negotiation to this directory snapshot. The returned user
+    /// borrows the same credentials and defaults to JSON on every older relay.
+    pub async fn directory(&self) -> Result<(Vec<Head>, Self)> {
         let request = self
-            .get(&format!("streams/{id}/changes"))
-            .query(&range)
+            .get("streams")
             .timeout(std::time::Duration::from_secs(35));
         let response = match open(request).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let raw = match io::body(response, OBJECT_LIMIT).await {
+        let mut advertised = response.headers().get_all(CAPABILITY).iter();
+        let codec = match (advertised.next(), advertised.next()) {
+            (Some(value), None) if value.as_bytes() == BINARY.as_bytes() => Codec::BinaryV1,
+            _ => Codec::Json,
+        };
+        let heads = match io::read(response, 256 * 1024).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let decoded = if raw.len() <= 32 * 1024 {
-            Download::decode(&raw, range)
-        } else {
-            match tokio::task::spawn_blocking(move || Download::decode(&raw, range)).await {
-                Ok(value) => value,
-                Err(_) => return Err(Error::Integrity),
-            }
-        };
-        match decoded {
-            Ok(value) => Ok(value),
-            Err(sillok_wire::Error::Scope) => Err(Error::Integrity),
-            Err(error) => Err(error.into()),
-        }
+        Ok((
+            heads,
+            Self {
+                codec,
+                relay: self.relay,
+                session: self.session,
+            },
+        ))
+    }
+
+    /// Never probe a server by retrying a potentially committed POST.
+    pub fn codec(&self) -> Codec {
+        self.codec
+    }
+
+    /// First publish binds the owner identity and the public genesis checkpoint.
+    pub async fn publish(&self, doc: &Signed) -> Result<()> {
+        send(self.post("streams", doc), 256).await
     }
 
     /// Retrieve an owner-authorized generation change over authenticated HTTPS.

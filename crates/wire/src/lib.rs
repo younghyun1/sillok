@@ -6,10 +6,15 @@ pub mod account;
 pub mod backup;
 pub mod box_key;
 pub mod checkpoint;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod codec;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod codec_tests;
 pub mod device;
 mod durable;
 pub mod envelope;
 pub mod grant;
+mod json_size;
 pub mod local;
 pub mod protocol;
 pub mod update;

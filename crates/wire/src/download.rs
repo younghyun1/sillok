@@ -4,7 +4,6 @@ use crate::{
     protocol::Cursor,
     transfer::{Delivery, Range},
 };
-use std::io::{self, Write};
 
 /// There is deliberately no mutable view or unchecked deserializer. The cursor and proof indexes
 /// are valid only for the bytes checked at ingress.
@@ -26,14 +25,27 @@ impl Download {
         Self::checked(page, range, raw.len())
     }
 
+    /// Both representations use the actual received size and identical proof checks.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn decode_as(raw: &[u8], range: Range, codec: crate::codec::Codec) -> Result<Self> {
+        match codec {
+            crate::codec::Codec::Json => Self::decode(raw, range),
+            crate::codec::Codec::BinaryV1 => {
+                let page = match crate::codec::binary(raw) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Self::checked(page, range, raw.len())
+            }
+        }
+    }
+
     /// Local fixtures and restoration tools can supply an owned page without retaining its encoding.
     pub fn local(page: Delivery, range: Range) -> Result<Self> {
-        let mut count = Size(0);
-        match serde_json::to_writer(&mut count, &page) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
+        match crate::json_size::count(&page) {
+            Ok(size) => Self::checked(page, range, size),
+            Err(error) => Err(error),
         }
-        Self::checked(page, range, count.0)
     }
 
     /// Check the captured high-water position, continuity, proof coverage and the correct byte cap.
@@ -55,25 +67,6 @@ impl Download {
     /// Consuming the capability also releases the constraint on mutating the message.
     pub fn into_parts(self) -> (Delivery, Cursor) {
         (self.page, self.next)
-    }
-}
-
-/// A local projection has no HTTP length. Count bytes while encoding without allocating another page.
-struct Size(usize);
-
-impl Write for Size {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0 = self.0.saturating_add(bytes.len());
-        if self.0 > OBJECT_LIMIT {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "page exceeds transfer limit",
-            ));
-        }
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 

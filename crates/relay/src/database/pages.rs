@@ -15,7 +15,7 @@ use bytes::Bytes;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection as Pg, RunQueryDsl};
 use sillok_wire::{
-    OBJECT_LIMIT, PAGE_LIMIT,
+    codec::Codec,
     protocol::Cursor,
     transfer::{Delivery, Range},
 };
@@ -25,6 +25,7 @@ use uuid::Uuid;
 /// Row-level security still enforces these limits when the payload must be fetched.
 async fn authorize(cx: &mut Pg, read: Read) -> Result<PageKey> {
     let Read {
+        codec,
         actor,
         range,
         stream,
@@ -64,6 +65,7 @@ async fn authorize(cx: &mut Pg, read: Read) -> Result<PageKey> {
         return Err(Error::Stale);
     }
     Ok(PageKey {
+        codec,
         archive,
         stream,
         generation,
@@ -129,6 +131,7 @@ impl PageKey {
 /// Direct typed access for the offline recovery comparison.
 pub async fn page(pool: &Pool, actor: Principal, id: Uuid, range: Range) -> Result<Delivery> {
     let read = Read {
+        codec: Codec::Json,
         actor,
         stream: id,
         range,
@@ -146,24 +149,17 @@ pub async fn page(pool: &Pool, actor: Principal, id: Uuid, range: Range) -> Resu
     }
 }
 
-/// Axum can return this buffer unchanged. Cache hits avoid JSON reconstruction on runtime threads.
+/// Cache the requested representation once, outside the database transaction.
 fn encode(key: PageKey, data: Data) -> Result<Page> {
     let delivery = match decode(key.cursor(), data) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let bytes = match serde_json::to_vec(&delivery) {
+    let bytes = match key.codec.delivery(&delivery) {
         Ok(value) => value,
+        Err(sillok_wire::Error::Limit) => return Err(Error::Limit),
         Err(error) => return Err(error.into()),
     };
-    let cap = if delivery.entries.len() <= 1 {
-        OBJECT_LIMIT
-    } else {
-        PAGE_LIMIT
-    };
-    if bytes.len() > cap {
-        return Err(Error::Limit);
-    }
     Ok(Page::Loaded(key, Bytes::from(bytes.into_boxed_slice())))
 }
 

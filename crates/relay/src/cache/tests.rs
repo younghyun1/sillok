@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 fn key() -> PageKey {
     PageKey {
+        codec: sillok_wire::codec::Codec::Json,
         stream: Uuid::now_v7(),
         archive: Uuid::now_v7(),
         generation: Uuid::now_v7(),
@@ -31,8 +32,12 @@ fn key() -> PageKey {
 }
 
 /// Change exactly one visibility or address component in each comparison.
-fn other_scopes(k: PageKey) -> [PageKey; 8] {
+fn other_scopes(k: PageKey) -> [PageKey; 9] {
     [
+        PageKey {
+            codec: sillok_wire::codec::Codec::BinaryV1,
+            ..k
+        },
         PageKey {
             stream: Uuid::now_v7(),
             ..k
@@ -133,6 +138,7 @@ impl FakeLog {
     }
     fn read(&self) -> Read {
         Read {
+            codec: self.key.codec,
             stream: self.key.stream,
             range: Range {
                 generation: self.key.generation,

@@ -139,26 +139,54 @@ pub fn derive_material(
 /// Binary strings have a single base64 spelling. Decoding is bounded before allocation.
 pub mod bytes {
     use data_encoding::BASE64URL_NOPAD;
-    use serde::{Deserialize, Deserializer, Serializer, de::Error};
-    use std::borrow::Cow;
+    use serde::{
+        Deserializer, Serializer,
+        de::{Error, Visitor},
+    };
+    use std::fmt;
 
-    /// Encode with no padding or line wraps.
+    /// Stream canonical base64 to JSON writers. A binary transfer carries the original bytes.
     pub fn serialize<S: Serializer>(data: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&BASE64URL_NOPAD.encode(data))
+        if serializer.is_human_readable() {
+            serializer.collect_str(&BASE64URL_NOPAD.encode_display(data))
+        } else {
+            serializer.serialize_bytes(data)
+        }
     }
 
-    /// Hard limit in addition to the enclosing frame bound.
+    /// Borrow the input directly. Neither representation needs an intermediate string.
     pub fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<Vec<u8>, D::Error> {
-        let text = match <Cow<'de, str>>::deserialize(reader) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        if text.len() > BASE64URL_NOPAD.encode_len(crate::OBJECT_LIMIT + 16) {
-            return Err(D::Error::custom("oversized data"));
+        if reader.is_human_readable() {
+            reader.deserialize_str(Octets)
+        } else {
+            reader.deserialize_bytes(Octets)
         }
-        match BASE64URL_NOPAD.decode(text.as_bytes()) {
-            Ok(bytes) => Ok(bytes),
-            Err(_) => Err(D::Error::custom("invalid data")),
+    }
+
+    struct Octets;
+
+    impl Visitor<'_> for Octets {
+        type Value = Vec<u8>;
+
+        fn expecting(&self, out: &mut fmt::Formatter) -> fmt::Result {
+            out.write_str("bounded binary data")
+        }
+
+        fn visit_str<E: Error>(self, text: &str) -> Result<Self::Value, E> {
+            if text.len() > BASE64URL_NOPAD.encode_len(crate::OBJECT_LIMIT + 16) {
+                return Err(E::custom("oversized data"));
+            }
+            match BASE64URL_NOPAD.decode(text.as_bytes()) {
+                Ok(bytes) => Ok(bytes),
+                Err(_) => Err(E::custom("invalid data")),
+            }
+        }
+
+        fn visit_bytes<E: Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
+            if bytes.len() > crate::OBJECT_LIMIT + 16 {
+                return Err(E::custom("oversized data"));
+            }
+            Ok(bytes.to_vec())
         }
     }
 }

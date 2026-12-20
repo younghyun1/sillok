@@ -22,6 +22,7 @@ pub struct Hint {
 #[serde(deny_unknown_fields)]
 pub struct Batch {
     pub generation: Uuid,
+    #[serde(deserialize_with = "crate::transfer::page_items")]
     pub changes: Vec<Envelope>,
 }
 

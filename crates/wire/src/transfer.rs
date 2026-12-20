@@ -3,7 +3,7 @@
 use crate::{
     Error, OBJECT_LIMIT, PAGE_COUNT, PAGE_LIMIT, Result,
     checkpoint::Checkpoint,
-    device::Identity,
+    device::{Device, Identity},
     envelope::Envelope,
     protocol::{Batch, Cursor, Receipt},
 };
@@ -20,6 +20,47 @@ pub struct Upload {
 }
 
 impl Upload {
+    /// Sign one group and check its JSON size without re-encoding the objects.
+    /// The empty changes array already supplies both brackets, leaving only
+    /// the canonical object bytes and one comma between adjacent entries.
+    pub fn signed(device: &Device, scope: Scope, batch: Batch) -> Result<Self> {
+        let Batch {
+            generation,
+            changes,
+        } = batch;
+        let (checkpoint, objects) = match Checkpoint::measure(device, scope, &changes) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let mut upload = Self {
+            batch: Batch {
+                generation,
+                changes: Vec::new(),
+            },
+            checkpoint,
+        };
+        let size = match upload.with_objects(objects, changes.len()) {
+            Ok(size) => size,
+            Err(error) => return Err(error),
+        };
+        upload.batch.changes = changes;
+        match upload.batch.validate(size, size > PAGE_LIMIT) {
+            Ok(()) => Ok(upload),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Sum the empty batch framing and the object bytes already hashed.
+    pub(crate) fn with_objects(&self, objects: usize, count: usize) -> Result<usize> {
+        let base = match crate::json_size::count(self) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(base
+            .saturating_add(objects)
+            .saturating_add(count.saturating_sub(1)))
+    }
+
     /// Verify both signatures, every ciphertext digest and the claimed operation class before storage.
     pub fn verify(
         &self,
@@ -28,6 +69,45 @@ impl Upload {
         role: Role,
         size: usize,
         large: bool,
+    ) -> Result<()> {
+        self.verify_with(identity, scope, role, size, large, |change| {
+            self.checkpoint.covers(change)
+        })
+    }
+
+    /// Only release canonical storage records after the entire group verifies.
+    pub fn verified_records(
+        &self,
+        identity: &Identity,
+        scope: Scope,
+        role: Role,
+        size: usize,
+        large: bool,
+    ) -> Result<Vec<Vec<u8>>> {
+        let mut records = Vec::with_capacity(self.batch.changes.len().min(PAGE_COUNT));
+        match self.verify_with(identity, scope, role, size, large, |change| {
+            match self.checkpoint.covered_bytes(change) {
+                Ok(data) => {
+                    records.push(data);
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            }
+        }) {
+            Ok(()) => Ok(records),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Validate all metadata and signatures before trusting a batch on either route.
+    fn verify_with(
+        &self,
+        identity: &Identity,
+        scope: Scope,
+        role: Role,
+        size: usize,
+        large: bool,
+        mut coverage: impl FnMut(&Envelope) -> Result<()>,
     ) -> Result<()> {
         match self.batch.validate(size, large) {
             Ok(_) => {}
@@ -51,7 +131,7 @@ impl Upload {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
-            match self.checkpoint.covers(change) {
+            match coverage(change) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
@@ -73,8 +153,48 @@ pub struct Accepted {
 pub struct Delivery {
     pub after: Cursor,
     pub head: i64,
+    #[serde(deserialize_with = "page_items")]
     pub entries: Vec<Delivered>,
+    #[serde(deserialize_with = "page_items")]
     pub proofs: Vec<Checkpoint>,
+}
+
+/// Both JSON arrays and binary lengths are untrusted. Reject counts before
+/// reserving storage, and bound readers that cannot report a count.
+pub(crate) fn page_items<'de, T, D>(reader: D) -> std::result::Result<Vec<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::{Error as _, SeqAccess, Visitor};
+    use std::{fmt, marker::PhantomData};
+    struct Items<T>(PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Items<T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("a bounded array of transfer items")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Vec<T>, A::Error> {
+            let mut items = match seq.size_hint() {
+                Some(n) if n > PAGE_COUNT => {
+                    return Err(A::Error::custom("too many transfer items"));
+                }
+                Some(n) => Vec::with_capacity(n),
+                None => Vec::new(),
+            };
+            loop {
+                match seq.next_element() {
+                    Ok(None) => return Ok(items),
+                    Ok(Some(item)) if items.len() < PAGE_COUNT => items.push(item),
+                    Ok(Some(_)) => return Err(A::Error::custom("too many transfer items")),
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+    }
+    reader.deserialize_seq(Items(PhantomData))
 }
 
 #[derive(Debug, Serialize, Deserialize)]

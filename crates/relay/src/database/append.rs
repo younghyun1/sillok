@@ -56,10 +56,11 @@ async fn prepare(
     };
     let worker = tokio::task::spawn_blocking(move || {
         let scope = upload.checkpoint.scope;
-        match upload.verify(&writer.identity, scope, Role::Editor, size, large) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
+        let records =
+            match upload.verified_records(&writer.identity, scope, Role::Editor, size, large) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
         let proof = match serde_json::to_vec(&upload.checkpoint) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -67,12 +68,15 @@ async fn prepare(
         if proof.len() > 65536 {
             return Err(Error::Limit);
         }
-        let mut entries = Vec::with_capacity(upload.batch.changes.len());
-        for object in upload.batch.changes {
-            let data = match serde_json::to_vec(&object) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
+        // Recovery and older clients use canonical JSON. A compact request
+        // must still fit the legacy proof and object budgets when expanded.
+        let total = proof.len() + records.iter().map(Vec::len).sum::<usize>();
+        match super::payload::check_group(records.len(), total) {
+            Ok(()) => {}
+            Err(error) => return Err(error),
+        }
+        let mut entries = Vec::with_capacity(records.len());
+        for (object, data) in upload.batch.changes.into_iter().zip(records) {
             let hash = *blake3::hash(&data).as_bytes();
             entries.push(Sealed {
                 id: object.header.operation,

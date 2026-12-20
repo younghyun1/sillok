@@ -219,7 +219,7 @@ pub async fn repeat(
     if page.entries.len() != count {
         return Err(anyhow::anyhow!("unexpected row count"));
     }
-    let expected = match serde_json::to_vec(&page) {
+    let expected = match user.codec().delivery(&page) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -231,7 +231,7 @@ pub async fn repeat(
             Err(error) => return Err(error.into()),
         };
         timings.push(start.elapsed().as_micros() as u64);
-        let bytes = match serde_json::to_vec(&actual) {
+        let bytes = match user.codec().delivery(&actual) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };

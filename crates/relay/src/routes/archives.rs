@@ -1,6 +1,7 @@
 //! Small versioned endpoints. Ciphertext and membership changes are authorized independently.
 
 use super::input::{Body, Path, Query};
+use super::transfer::{AcceptPage, UploadBody};
 use crate::{
     error::{Error, Result},
     repository::{changes::Read, directory::Memberships, session::Principal},
@@ -8,10 +9,10 @@ use crate::{
 };
 use axum::{Json, extract::State};
 use sillok_wire::{
-    directory::{Accept, Admission, Head, ReceiptState},
+    directory::{Accept, Admission, ReceiptState},
     membership::{Rotation, Signed},
     protocol::Cursor,
-    transfer::{Accepted, Range, Upload},
+    transfer::{Accepted, Range},
 };
 use uuid::Uuid;
 
@@ -55,12 +56,18 @@ pub async fn rotate(
 }
 
 /// Return only authorized streams, with their generation and acknowledgement status.
-pub async fn heads(State(app): State<App>, actor: Principal) -> Result<Json<Vec<Head>>> {
+pub async fn heads(
+    State(app): State<App>,
+    actor: Principal,
+) -> Result<impl axum::response::IntoResponse> {
     let items = match app.store.heads(actor, None).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    Ok(Json(items))
+    Ok((
+        [(sillok_wire::codec::CAPABILITY, sillok_wire::codec::BINARY)],
+        Json(items),
+    ))
 }
 
 /// Pending users receive the signed admission packet for their own device.
@@ -96,7 +103,7 @@ async fn append(
     app: App,
     actor: Principal,
     id: Uuid,
-    body: Body<Upload>,
+    body: UploadBody,
     large: bool,
 ) -> Result<Json<Accepted>> {
     match app
@@ -113,7 +120,7 @@ pub async fn changes(
     State(app): State<App>,
     actor: Principal,
     Path(id): Path<Uuid>,
-    body: Body<Upload>,
+    body: UploadBody,
 ) -> Result<Json<Accepted>> {
     append(app, actor, id, body, false).await
 }
@@ -123,7 +130,7 @@ pub async fn object(
     State(app): State<App>,
     actor: Principal,
     Path(id): Path<Uuid>,
-    body: Body<Upload>,
+    body: UploadBody,
 ) -> Result<Json<Accepted>> {
     append(app, actor, id, body, true).await
 }
@@ -134,8 +141,10 @@ pub async fn page(
     actor: Principal,
     Path(id): Path<Uuid>,
     Query(range): Query<Range>,
+    AcceptPage(codec): AcceptPage,
 ) -> Result<impl axum::response::IntoResponse> {
     let read = Read {
+        codec,
         actor,
         stream: id,
         range,
@@ -145,7 +154,10 @@ pub async fn page(
         Err(error) => return Err(error),
     };
     Ok((
-        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        [
+            (axum::http::header::CONTENT_TYPE, codec.media_type()),
+            (axum::http::header::VARY, "Accept"),
+        ],
         result,
     ))
 }

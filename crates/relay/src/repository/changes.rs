@@ -3,6 +3,7 @@ use super::session::Principal;
 use crate::error::Result;
 use bytes::Bytes;
 use sillok_wire::{
+    codec::Codec,
     directory::ReceiptState,
     protocol::Cursor,
     transfer::{Accepted, Range, Upload},
@@ -13,6 +14,7 @@ use uuid::Uuid;
 /// operation rows and batch proofs so two devices only share identical visibility.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct PageKey {
+    pub codec: Codec,
     pub archive: Uuid,
     pub stream: Uuid,
     pub generation: Uuid,
@@ -26,6 +28,7 @@ pub(crate) struct PageKey {
 /// A range may omit the upper bound. Only the authoritative snapshot may choose the head.
 #[derive(Clone, Copy)]
 pub(crate) struct Read {
+    pub codec: Codec,
     pub actor: Principal,
     pub stream: Uuid,
     pub range: Range,

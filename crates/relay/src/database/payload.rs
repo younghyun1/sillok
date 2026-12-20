@@ -10,6 +10,17 @@ use sillok_wire::{
 };
 use std::collections::BTreeMap;
 use uuid::Uuid;
+
+/// Keep one signed group recoverable. A single-object page also needs
+/// headroom for its cursor, proof reference and the enclosing JSON fields.
+pub(super) fn check_group(count: usize, total: usize) -> Result<()> {
+    match count {
+        1 if total <= OBJECT_LIMIT - 512 => Ok(()),
+        2..=PAGE_COUNT if total <= PAGE_LIMIT => Ok(()),
+        _ => Err(Error::Limit),
+    }
+}
+
 /// Sizes are known before PostgreSQL sends the potentially large ciphertext and proof values.
 struct Plan {
     bundles: BTreeMap<Uuid, u16>,
@@ -143,4 +154,20 @@ pub(super) fn decode(after: Cursor, (head, signatures, rows): Data) -> Result<De
         entries,
         proofs,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A compact binary upload still has to fit an older JSON reader and a repair stream.
+    #[test]
+    fn expansion_cannot_strand_a_legacy_reader() {
+        assert!(check_group(0, 0).is_err());
+        assert!(check_group(1, OBJECT_LIMIT - 512).is_ok());
+        assert!(check_group(1, OBJECT_LIMIT - 511).is_err());
+        assert!(check_group(2, PAGE_LIMIT).is_ok());
+        assert!(check_group(PAGE_COUNT, PAGE_LIMIT + 1).is_err());
+        assert!(check_group(PAGE_COUNT + 1, 256).is_err());
+    }
 }

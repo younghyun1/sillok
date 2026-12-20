@@ -53,7 +53,7 @@ impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Query<T
 }
 
 /// Only UTF-8 JSON is supported. Do not accept a media type by prefix.
-fn is_json(headers: &HeaderMap) -> bool {
+pub(super) fn is_json(headers: &HeaderMap) -> bool {
     let Some(raw) = headers.get(header::CONTENT_TYPE) else {
         return false;
     };

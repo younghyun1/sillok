@@ -48,6 +48,8 @@ mod screens;
 mod server;
 mod snapshot;
 #[cfg(unix)]
+mod transfers;
+#[cfg(unix)]
 mod valkey;
 
 use anyhow::{Context, Result};

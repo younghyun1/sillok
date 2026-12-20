@@ -46,24 +46,14 @@ impl Pending {
             }
             changes.push(object);
         }
-        let checkpoint = match Checkpoint::create(device, self.scope, &changes) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
         let batch = Batch {
             generation: self.generation,
             changes,
         };
-        let upload = Upload { batch, checkpoint };
-        let size = match serde_json::to_vec(&upload) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        match upload.batch.validate(size.len(), size.len() > PAGE_LIMIT) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
+        match Upload::signed(device, self.scope, batch) {
+            Ok(value) => Ok(value),
+            Err(error) => Err(error.into()),
         }
-        Ok(upload)
     }
 }
 

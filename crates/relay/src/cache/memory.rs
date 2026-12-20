@@ -115,6 +115,7 @@ mod tests {
     fn bounded_by_weight_and_entries_and_never_blocks() {
         let memory = Memory::new(8 * 1024 * 1024, Duration::from_secs(120));
         let mut key = PageKey {
+            codec: sillok_wire::codec::Codec::Json,
             archive: Uuid::nil(),
             stream: Uuid::nil(),
             generation: Uuid::nil(),

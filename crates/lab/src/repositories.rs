@@ -38,6 +38,9 @@ pub struct Options {
     /// Check expiration after the measured reads.
     #[arg(long)]
     check_expiry: bool,
+    /// Exercise the original client while the server supports both encodings.
+    #[arg(long)]
+    json_transfers: bool,
 }
 impl Options {
     fn ttl(&self) -> Duration {
@@ -76,9 +79,17 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
         Err(error) => return Err(error.into()),
     }
     drop(doc);
-    let heads = match user.heads().await {
+    let (heads, negotiated) = match user.directory().await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
+    };
+    if negotiated.codec() != sillok_wire::codec::Codec::BinaryV1 {
+        return Err(anyhow::anyhow!("relay did not advertise binary transfers"));
+    }
+    let (user, other) = if options.json_transfers {
+        (user, negotiated)
+    } else {
+        (negotiated, user)
     };
     let [head] = heads.as_slice() else {
         return Err(anyhow::anyhow!("unexpected stream inventory"));
@@ -94,29 +105,11 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
         key,
         cursor: head.cursor,
     };
-    let mut times = Vec::new();
-    for count in [1, 32, 128] {
-        let (_, request) = match producer.prepare(count) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let accepted = match user.upload(&request).await {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let range = Range {
-            generation: head.cursor.generation,
-            after: producer.cursor.position,
-            through: Some(accepted.cursor.position),
-        };
-        let result =
-            match cache_drill::repeat(&user, scope.stream, range, count, options.samples).await {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-        times.push(result);
-        producer.cursor = accepted.cursor;
-    }
+    let times = match crate::transfers::compare(&mut producer, &user, &other, options.samples).await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let before = match lab.pages() {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -160,6 +153,10 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
     };
     if old_page.head != 1 || old_page.entries.len() != 1 {
         return Err(anyhow::anyhow!("pinned head altered by a later upload"));
+    }
+    match crate::transfers::cross_read(&other, scope.stream, old, old_page).await {
+        Ok(()) => {}
+        Err(error) => return Err(error),
     }
     if options.check_expiry {
         match cache_drill::expiry(
@@ -216,7 +213,7 @@ async fn measure(lab: &Lab, options: &Options, fixture: Option<Instance>) -> Res
         Err(error) => return Err(error),
     };
     Ok(
-        json!({"storage":format!("{:?}",options.storage),"channel":format!("{:?}",options.channel),"expiry_checked":options.check_expiry,"workloads":times,"measured":before,"final":after,"logout_rejected":true,"reset_committed_once":true}),
+        json!({"media_type":user.codec().media_type(),"storage":format!("{:?}",options.storage),"channel":format!("{:?}",options.channel),"expiry_checked":options.check_expiry,"workloads":times,"measured":before,"final":after,"logout_rejected":true,"reset_committed_once":true}),
     )
 }
 

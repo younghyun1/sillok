@@ -43,23 +43,28 @@ pub struct Envelope {
 
 impl Header {
     /// An array with fixed field order independent of JSON object maps.
-    fn aad(&self) -> Result<Vec<u8>> {
+    fn aad(&self, extra: usize) -> Result<Vec<u8>> {
         let scope = self.scope;
-        let context = match serde_json::to_vec(&(
-            "sillok-object",
-            self.version,
-            self.suite,
-            scope.archive,
-            scope.stream,
-            scope.epoch,
-            self.device,
-            self.operation,
-            self.class,
-        )) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        Ok(context)
+        // The header has fixed identifiers. Reserve the following nonce and
+        // ciphertext too, so building the signature input takes one allocation.
+        let mut context = Vec::with_capacity(256 + extra);
+        match serde_json::to_writer(
+            &mut context,
+            &(
+                "sillok-object",
+                self.version,
+                self.suite,
+                scope.archive,
+                scope.stream,
+                scope.epoch,
+                self.device,
+                self.operation,
+                self.class,
+            ),
+        ) {
+            Ok(()) => Ok(context),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 
@@ -81,15 +86,15 @@ impl Envelope {
             operation: event.id,
             class: event.change.class(),
         };
-        let mut signed = match header.aad() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
         let payload = match serde_json::to_vec(event) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let payload = Zeroizing::new(payload);
+        let mut signed = match header.aad(24 + payload.len() + 16) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         let sealed = match key.seal(&signed, &payload) {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -110,6 +115,15 @@ impl Envelope {
 
     /// Authenticate the claimed sender against a previously trusted membership snapshot.
     pub fn verify(&self, identity: &Identity, scope: Scope, role: Role) -> Result<()> {
+        match self.verified_context(identity, scope, role) {
+            Ok(_) => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Reuse the authenticated header for opening. The signature covers the
+    /// header followed by the nonce and ciphertext in the original byte order.
+    fn verified_context(&self, identity: &Identity, scope: Scope, role: Role) -> Result<Vec<u8>> {
         if self.header.version != VERSION {
             return Err(Error::Version);
         }
@@ -122,13 +136,23 @@ impl Envelope {
         if self.sealed.data.len() > OBJECT_LIMIT + 16 || self.signature.len() != 64 {
             return Err(Error::Limit);
         }
-        let mut signed = match self.header.aad() {
+        let mut signed = match self
+            .header
+            .aad(self.sealed.nonce.len() + self.sealed.data.len())
+        {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let header_len = signed.len();
         signed.extend_from_slice(&self.sealed.nonce);
         signed.extend_from_slice(&self.sealed.data);
-        identity.check(&signed, &self.signature)
+        match identity.check(&signed, &self.signature) {
+            Ok(()) => {
+                signed.truncate(header_len);
+                Ok(signed)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Validate inner and outer identities and authorization. A reader with the symmetric key cannot forge the author.
@@ -140,11 +164,7 @@ impl Envelope {
         role: Role,
         key: &Key,
     ) -> Result<Event> {
-        match self.verify(identity, scope, role) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        let context = match self.header.aad() {
+        let context = match self.verified_context(identity, scope, role) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -152,6 +172,7 @@ impl Envelope {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        drop(context);
         let event: Event = match serde_json::from_slice(&payload) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),

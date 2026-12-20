@@ -60,6 +60,11 @@ impl Protection {
         for value in [key.epoch, key.since, key.floor, key.after, key.head] {
             hash.update(&value.to_be_bytes());
         }
+        // A rolling upgrade can share Valkey with a JSON-only writer. Its
+        // existing addresses remain valid exclusively for JSON requests.
+        if key.codec != sillok_wire::codec::Codec::Json {
+            hash.update(key.codec.media_type().as_bytes());
+        }
         let tag = *hash.finalize().as_bytes();
         let slot = u16::from_be_bytes([tag[0], tag[1]]) % 512;
         Address {

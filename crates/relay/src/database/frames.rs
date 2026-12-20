@@ -3,8 +3,8 @@
 use super::append::Sealed;
 use crate::error::{Error, Result};
 use sillok_wire::{
-    OBJECT_LIMIT, PAGE_COUNT, PAGE_LIMIT, checkpoint::Checkpoint, envelope::Envelope,
-    membership::Signed, recovery::Restoration,
+    OBJECT_LIMIT, checkpoint::Checkpoint, envelope::Envelope, membership::Signed,
+    recovery::Restoration,
 };
 use std::{
     fs::File,
@@ -130,16 +130,12 @@ impl Source {
                 Err(error) => return Err(error),
             };
             size += data.len();
-            if entries.len() >= PAGE_COUNT
-                || entries.len() >= checkpoint.digests.len()
-                || size
-                    > if entries.is_empty() {
-                        OBJECT_LIMIT - 512
-                    } else {
-                        PAGE_LIMIT
-                    }
-            {
+            if entries.len() >= checkpoint.digests.len() {
                 return Err(Error::Limit);
+            }
+            match super::payload::check_group(entries.len() + 1, size) {
+                Ok(()) => {}
+                Err(error) => return Err(error),
             }
             let object = match serde_json::from_slice::<Envelope>(&data) {
                 Ok(value) => value,
@@ -149,12 +145,8 @@ impl Source {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }
-            match checkpoint.covers(&object) {
-                Ok(_) => {}
-                Err(error) => return Err(error.into()),
-            }
-            // All positions commit to the same encoding that a client reconstructs on download.
-            let canonical = match serde_json::to_vec(&object) {
+            // Each restored position must have the encoding reconstructed on download.
+            let canonical = match checkpoint.covered_bytes(&object) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
