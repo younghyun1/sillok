@@ -27,7 +27,7 @@ impl Profile {
     }
 
     /// Return true to the original launcher after the isolated copy has completely finished.
-    pub async fn enter(&self, samples: u8, idle: u16, reverse: bool) -> Result<bool> {
+    pub async fn enter(&self) -> Result<bool> {
         if !cfg!(target_os = "linux") {
             return Err("Linux network namespaces are required for netem".into());
         }
@@ -44,22 +44,9 @@ impl Profile {
             child
                 .args(["--user", "--map-current-user", "--keep-caps", "--net", "--"])
                 .arg(exe)
-                .arg("measure")
-                .arg("--samples")
-                .arg(samples.to_string())
-                .arg("--idle")
-                .arg(idle.to_string())
-                .arg("--rtt-ms")
-                .arg(self.rtt_ms.to_string())
-                .arg("--loss-per-mille")
-                .arg(self.loss_per_mille.to_string())
-                .arg("--seed")
-                .arg(self.seed.to_string())
+                .args(std::env::args_os().skip(1))
                 .arg("--parent-net")
                 .arg(namespace);
-            if reverse {
-                child.arg("--reverse");
-            }
             let exit = match child.kill_on_drop(true).status().await {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),

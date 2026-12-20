@@ -29,6 +29,19 @@ pub async fn create(owner: &Installation) -> Result<(Ref, Occasion)> {
     let Reply::Archive(archive) = reply else {
         return Err("missing new archive ID".into());
     };
+    let (request, key, occasion) = match schedule(archive) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match owner.client.request(request).await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok((key, occasion))
+}
+
+/// Produce an immediately due interval with one active slot for an independent trial.
+pub fn schedule(archive: Uuid) -> Result<(Request, Ref, Occasion)> {
     let item = Uuid::now_v7();
     let revision = Uuid::now_v7();
     let from = match Timestamp::now().checked_sub(SignedDuration::from_mins(3)) {
@@ -97,14 +110,6 @@ pub async fn create(owner: &Installation) -> Result<(Ref, Occasion)> {
             },
         },
     ];
-    match owner
-        .client
-        .request(Request::Save { archive, mutations })
-        .await
-    {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
-    }
     let key = SlotKey {
         archive,
         series: item,
@@ -121,5 +126,9 @@ pub async fn create(owner: &Installation) -> Result<(Ref, Occasion)> {
         actual: None,
         eligible: true,
     };
-    Ok((Ref { archive, item }, occasion))
+    Ok((
+        Request::Save { archive, mutations },
+        Ref { archive, item },
+        occasion,
+    ))
 }

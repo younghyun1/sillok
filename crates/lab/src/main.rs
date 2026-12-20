@@ -1,6 +1,8 @@
 //! Disposable fixtures for release verification and live transport measurement.
 #![forbid(unsafe_code)]
 
+#[cfg(target_os = "linux")]
+mod alarms;
 mod auth;
 mod browser;
 mod exercise;
@@ -12,7 +14,11 @@ mod issuer;
 mod local;
 mod measure;
 mod metrics;
+#[cfg(target_os = "linux")]
+mod notification_bus;
 mod packet;
+#[cfg(target_os = "linux")]
+mod participants;
 mod path;
 mod permissions;
 mod postgres;
@@ -62,6 +68,16 @@ enum Action {
         idle: u16,
         #[arg(long)]
         reverse: bool,
+        #[command(flatten)]
+        network: path::Profile,
+    },
+    /// Two real Linux helper processes, private notification buses and a disposable relay.
+    #[cfg(target_os = "linux")]
+    Alarms {
+        #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u8).range(1..=100))]
+        samples: u8,
+        #[arg(long)]
+        quic: bool,
         #[command(flatten)]
         network: path::Profile,
     },
@@ -118,15 +134,16 @@ fn finish(result: Result<()>) -> ExitCode {
 
 /// Release all network resources before tearing down the disposable cluster, including on failure.
 async fn execute(command: Action) -> Result<()> {
-    if let Action::Measure {
-        samples,
-        idle,
-        reverse,
-        network,
-    } = &command
+    let path = match &command {
+        Action::Measure { network, .. } => Some(network),
+        #[cfg(target_os = "linux")]
+        Action::Alarms { network, .. } => Some(network),
+        _ => None,
+    };
+    if let Some(network) = path
         && network.simulated()
     {
-        match network.enter(*samples, *idle, *reverse).await {
+        match network.enter().await {
             Ok(true) => return Ok(()),
             Ok(false) => {}
             Err(error) => return Err(error),
@@ -163,6 +180,12 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             reverse,
             network,
         } => measure::run(lab, samples, idle, reverse, network).await,
+        #[cfg(target_os = "linux")]
+        Action::Alarms {
+            samples,
+            quic,
+            network,
+        } => alarms::run(lab, samples, quic, network).await,
         Action::Blocked => handshake::blocked(lab).await,
         Action::Handoff => Err("unexpected service command".into()),
         Action::Preview { .. } => {

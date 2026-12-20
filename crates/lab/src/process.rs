@@ -110,7 +110,12 @@ impl Programs<'_> {
 
     /// Measure helper startup separately. No private input is passed on a command line.
     fn helper(&self) -> Result<(Running, u128)> {
-        let mut cmd = self.command(&self.sibling("sillok-helper"), &self.profile);
+        let cmd = self.command(&self.sibling("sillok-helper"), &self.profile);
+        self.launch(cmd)
+    }
+
+    /// Accept extra environment isolation from the two-helper notification fixture.
+    pub(super) fn launch(&self, mut cmd: Command) -> Result<(Running, u128)> {
         cmd.arg("--store")
             .arg(&self.profile)
             .arg("--inherited")
