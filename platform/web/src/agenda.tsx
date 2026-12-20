@@ -181,7 +181,8 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
   const selected = () => app.selected().some(card => identity(card) === identity(row()));
   const canEdit = () => !app.readonly && row().editable && !row().trashed;
   const canAct = () => !app.readonly && !row().trashed && (row().scheduled ? !!row().next?.eligible : row().editable);
-  const description = () => row().scheduled ? "Check in" : row().completed ? "Reopen" : "Complete";
+  const checked = () => row().scheduled ? !row().next && row().summary.done + row().early > 0 : row().completed;
+  const description = () => row().scheduled ? checked() ? "Checked in" : "Check in" : checked() ? "Reopen" : "Complete";
   let container: HTMLLIElement | undefined;
 
   function toggle(): void {
@@ -207,10 +208,10 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
     buttons[index + (event.key === "ArrowUp" ? -1 : 1)]?.focus();
   }
 
-  return <li class={["task", { selected: selected(), completed: row().completed }]} ref={el => { container = el; }}>
+  return <li class={["task", { selected: selected(), completed: checked() }]} ref={el => { container = el; }}>
     <Show when={props.selecting} fallback={
       <button class="tick" aria-label={description() + " " + row().title} disabled={!canAct()} onClick={toggle}>
-        <span><Show when={row().completed}><Icon name={Check} size={14} /></Show></span>
+        <span><Show when={checked()}><Icon name={Check} size={14} /></Show></span>
       </button>}>
       <input type="checkbox" checked={selected()} disabled={!canEdit()} aria-label={"Select " + row().title}
         onClick={e => props.select(row(), e.shiftKey)} />

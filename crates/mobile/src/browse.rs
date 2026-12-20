@@ -210,6 +210,7 @@ pub(super) fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
 
 /// Preserve the original section marker with the native row.
 pub(super) fn row(card: Card) -> Result<TaskRow> {
+    let done = card.recorded();
     let slot = match occasion(card.next) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -236,7 +237,7 @@ pub(super) fn row(card: Card) -> Result<TaskRow> {
         muted: card.muted,
         alert: card.alert,
         updated: card.updated,
-        done: card.summary.done,
+        done,
         missed: card.summary.missed,
     })
 }

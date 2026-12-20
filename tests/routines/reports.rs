@@ -154,3 +154,52 @@ fn activity_and_planned_time_have_independent_sources() -> Result<(), Error> {
     assert!(water_only.refresh_ms.is_some());
     Ok(())
 }
+
+/// Local midnight splits the two hourly slots. The first is done before its due time.
+#[test]
+fn early_check_in_updates_the_row_without_changing_adherence() -> Result<(), Error> {
+    let tmp = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let now = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (mut vault, key, slot) = match setup(&tmp.path().join("early.db"), now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match vault.act(
+        Uuid::now_v7(),
+        slot,
+        super::Outcome::Done { amount: 1 },
+        None,
+        now,
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let mut query = Query::today(jiff::civil::date(2026, 3, 3), "America/Anchorage".into());
+    query.only = Some(key);
+    for (at, early, rate) in [(now, 1, None), (slot.slot.when, 0, Some(100))] {
+        query.pane = Pane::History;
+        let page = match vault.page(&query, at) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(page.items.len(), 1);
+        let row = &page.items[0];
+        assert!(row.next.is_none());
+        assert_eq!(row.early, early);
+        assert_eq!(row.recorded(), 1);
+        assert_eq!(row.summary.percent(), rate);
+        query.pane = Pane::Insights;
+        let report = match vault.report(&query, 1, at) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(report.days[0].counts.percent(), rate);
+    }
+    Ok(())
+}

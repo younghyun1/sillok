@@ -231,6 +231,7 @@ fn card(row: &Row<'_>) -> Result<Card, Error> {
         scheduled,
         editable,
         amount: 1,
+        early: 0,
         next: None,
         updated,
         alert,

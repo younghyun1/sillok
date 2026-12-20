@@ -40,7 +40,7 @@ export type Card = {
   key: Ref; version: string; title: string; icon: string; accent: number | null; due: string | null;
   objective: boolean; completed: boolean; status: Status; trashed: boolean; recurring: boolean; scheduled: boolean;
   amount: number; editable: boolean; next: Occasion | null; updated: number; alert: boolean; muted: boolean;
-  parent: string | null; summary: Summary;
+  parent: string | null; early: number; summary: Summary;
 };
 export type Tick = { key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };

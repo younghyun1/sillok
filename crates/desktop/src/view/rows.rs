@@ -61,7 +61,9 @@ pub(super) fn list<'a>(app: &'a App, page: &'a Page) -> View<'a> {
 fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     let key = card.key;
     let ink = app.ink();
-    let checked = card.completed || app.motion.completing == Some(key);
+    let recorded = card.scheduled && card.next.is_none() && card.recorded() > 0;
+    let checked =
+        recorded || (!card.scheduled && card.completed) || app.motion.completing == Some(key);
     let mark = if card.trashed {
         icon::trash_2()
     } else if checked {
@@ -72,7 +74,7 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
         icon::circle()
     };
     let enabled = if card.scheduled {
-        card.next.is_some()
+        !card.trashed && card.next.is_some_and(|slot| slot.open())
     } else {
         card.editable && !card.trashed
     };
@@ -86,7 +88,15 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     )
     .padding(0)
     .style(styles::button(Kind::Quiet))
-    .name("Complete")
+    .name(if recorded {
+        "Checked in"
+    } else if card.scheduled {
+        "Check in"
+    } else if card.completed {
+        "Reopen"
+    } else {
+        "Complete"
+    })
     .context(&card.title)
     .toggle(checked)
     .on_press_maybe(enabled.then(|| match card.next {

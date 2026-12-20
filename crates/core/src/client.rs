@@ -126,7 +126,17 @@ pub struct Card {
     pub updated: i64,
     pub alert: bool,
     pub muted: bool,
+    /// Completions already committed for future slots. They do not count toward adherence yet.
+    #[serde(default)]
+    pub early: u64,
     pub summary: Summary,
+}
+
+impl Card {
+    /// Number of check-ins shown on this row, including early completions.
+    pub fn recorded(&self) -> u64 {
+        self.summary.done.saturating_add(self.early)
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, params_from_iter};
 use sillok_core::{
     Error as Domain,
+    action::Outcome,
     client::{Card, Pane, Query, Ref, Tick},
     schedule::{clock::millis, rule::Cadence},
 };
@@ -57,6 +58,12 @@ pub(super) fn build(
         let complete = match visit.run(card.key, &version, |sample| {
             let mut at = sample.at;
             card.summary += sample.counts;
+            if !goal
+                && sample.counts.upcoming > 0
+                && matches!(at.outcome, Some(Outcome::Done { .. }))
+            {
+                card.early += 1;
+            }
             let actionable = at.eligible && (if goal { sample.goal_open } else { at.open() });
             if actionable {
                 let when = at.slot.when;
