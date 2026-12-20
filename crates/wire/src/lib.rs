@@ -60,3 +60,4 @@ pub mod directory;
 pub mod membership;
 mod rotation;
 pub mod transfer;
+pub mod web;

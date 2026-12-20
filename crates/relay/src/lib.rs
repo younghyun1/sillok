@@ -2,3 +2,5 @@
 #![forbid(unsafe_code)]
 pub mod database;
 pub mod error;
+pub mod routes;
+pub mod service;

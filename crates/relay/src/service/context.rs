@@ -1,0 +1,59 @@
+//! Process resources shared by the HTTP service and event channel.
+
+use super::{limit::Limits, provider::Provider};
+use crate::database::connect::Pool;
+use sillok_link::origin::Origin;
+use sillok_wire::protocol::Hint;
+use std::sync::Arc;
+use tokio::sync::{Semaphore, broadcast};
+use uuid::Uuid;
+
+/// Clients always reconcile from durable cursors. No secret or content appears on this channel.
+#[derive(Clone, Copy)]
+pub enum Wake {
+    Change(Hint),
+    Roster(Uuid),
+    Device(Uuid),
+    Session(Uuid),
+    All,
+}
+
+/// One instance owns a bounded fanout. A database listener may relay invalidations between instances.
+pub struct Service {
+    pub pool: Pool,
+    pub origin: Origin,
+    pub provider: Provider,
+    pub limits: Limits,
+    pub hints: broadcast::Sender<Wake>,
+    pub reads: Semaphore,
+    pub crypto: Semaphore,
+    pub sockets: Semaphore,
+    pub ready: std::sync::atomic::AtomicBool,
+}
+
+pub type State = Arc<Service>;
+
+impl Service {
+    /// Fixed admission budgets bound concurrent buffers, expensive signatures and parked stream handles.
+    pub fn shared(pool: Pool, origin: Origin, provider: Provider) -> State {
+        let (hints, _) = broadcast::channel(512);
+        Arc::new(Self {
+            pool,
+            origin,
+            provider,
+            hints,
+            limits: Limits::new(),
+            reads: Semaphore::new(48),
+            crypto: Semaphore::new(4),
+            sockets: Semaphore::new(512),
+            ready: std::sync::atomic::AtomicBool::new(true),
+        })
+    }
+
+    /// The absence of active subscribers never changes the commit result.
+    pub fn signal(&self, event: Wake) {
+        if self.hints.send(event).is_err() {
+            tracing::trace!("No active subscribers");
+        }
+    }
+}

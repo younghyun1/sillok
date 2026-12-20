@@ -1,7 +1,12 @@
 //! Bounded Diesel pool and separately authorized migration process.
 
 use crate::error::{Error, Result};
-use diesel::{ConnectionResult, result::ConnectionError};
+use diesel::{
+    ConnectionResult,
+    prelude::declare_sql_function,
+    result::ConnectionError,
+    sql_types::{BigInt, Bool},
+};
 use diesel_async::{
     AsyncPgConnection as Pg,
     async_connection_wrapper::AsyncConnectionWrapper,
@@ -80,7 +85,32 @@ fn invalid() -> ConnectionError {
     ConnectionError::BadConnection("PostgreSQL connection failed".into())
 }
 
+#[declare_sql_function]
+extern "SQL" {
+    fn pg_try_advisory_lock(key: BigInt) -> Bool;
+}
+
 impl Database {
+    /// Fence the migration process and the single active in-memory event publisher.
+    pub async fn exclusive(&self, migrate: bool) -> Result<Pg> {
+        use diesel_async::RunQueryDsl;
+        let mut cx = match connect(&self.dsn, self.channel.clone(), migrate).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let locked: bool = match diesel::select(pg_try_advisory_lock(0x53494c4c4f4b_i64))
+            .get_result(&mut cx)
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if !locked {
+            return Err(Error::Busy);
+        }
+        Ok(cx)
+    }
+
     /// One pool per service instance. Drop secret storage when all pool clones are released.
     pub async fn pool(self) -> Result<Pool> {
         let mut config = ManagerConfig::default();
@@ -94,7 +124,7 @@ impl Database {
             .max_size(8)
             .min_idle(Some(1))
             .connection_timeout(Duration::from_secs(4))
-            .test_on_check_out(false)
+            .test_on_check_out(true)
             .build(manager)
             .await
         {
@@ -115,9 +145,9 @@ impl Database {
 
     /// Migrations use a dedicated role and connection. Only the migration command can run them.
     pub async fn migrate(self) -> Result<usize> {
-        let conn = match connect(&self.dsn, self.channel, true).await {
+        let conn = match self.exclusive(true).await {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         let runner = tokio::task::spawn_blocking(move || {
             let mut connection = AsyncConnectionWrapper::<Pg>::from(conn);
