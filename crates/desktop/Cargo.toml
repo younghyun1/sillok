@@ -10,7 +10,7 @@ workspace = true
 
 [features]
 jemalloc = ["dep:tikv-jemallocator"]
-default = ["software", "jemalloc"]
+default = ["software", "gpu", "jemalloc"]
 probe = []
 software = ["iced/tiny-skia"]
 gpu = ["iced/wgpu"]

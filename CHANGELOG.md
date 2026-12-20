@@ -13,7 +13,7 @@ This development preview changes the local storage and synchronization defaults.
 
 ### Added
 
-- **Local builds.** [`cargo native`](README.md#optimize-for-this-machine) builds the four desktop executables and Rust standard library for the host CPU. Portable packages keep their existing target baselines.
+- **Local builds.** [`cargo build --release`](README.md#build-for-this-machine) builds the CLI, desktop, helper and updater for the host CPU in `target/release/`. Portable packages keep their existing target baselines.
 - **Server recovery.** [Encrypted Git snapshots](docs/architecture/be/git-backup.md) cover the full Sillok database and separately encrypted account and push keys. The host bundle includes OpenRC support, a Cronie entry and a systemd timer. Recovery can continue the existing branch after host loss.
 - **Mobile delivery.** [Opt-in background signals](docs/design/fe/mobile.md#mobile-wake-signals) use installation ID registration on Android and silent APNs on iOS. Native reminders remain local.
 - **History.** [By day](docs/architecture/be/day-views.md) pages through activity with timestamps and authors. All items and each task’s history remain available on desktop, web and mobile.

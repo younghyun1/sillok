@@ -1,10 +1,13 @@
 //! Commands receive argument vectors. Stop at the first unsuccessful step.
 use std::{fs, io, path::Path, process::Command};
 
-/// Build paths are fixed so Android Studio and Xcode never depend on a user's target override.
+/// Packages can run on another CPU. Drop local tuning and keep the SDK output paths stable.
 pub(crate) fn cargo() -> Command {
     let mut cmd = Command::new("cargo");
-    cmd.env("CARGO_TARGET_DIR", "target");
+    cmd.env("CARGO_ENCODED_RUSTFLAGS", "")
+        .env("HOST_CFLAGS", "")
+        .env("HOST_CXXFLAGS", "")
+        .env("CARGO_TARGET_DIR", "target");
     cmd
 }
 

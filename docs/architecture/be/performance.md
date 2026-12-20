@@ -11,7 +11,9 @@ Use the [lab](../../../crates/lab/src/main.rs) with a local PostgreSQL installat
 ```sh
 export CARGO_TARGET_DIR="$PWD/target/dev-measure"
 export CARGO_PROFILE_DEV_OPT_LEVEL=1
-cargo build --locked -p sillok -p sillok-lab -p sillok-helper -p sillok-desktop --features sillok-helper/quic,sillok-desktop/probe
+# Reproduce the portable CPU baseline of the original measurements.
+export CARGO_ENCODED_RUSTFLAGS="" HOST_CFLAGS="" HOST_CXXFLAGS=""
+cargo build --locked -p sillok -p sillok-lab -p sillok-helper -p sillok-desktop --no-default-features --features sillok-helper/default,sillok-desktop/software,sillok-desktop/jemalloc,sillok-desktop/probe
 lab="$CARGO_TARGET_DIR/debug/sillok-lab"
 mkdir -p target/bench
 "$lab" local --events 12500 --parent "$PWD/target/bench" --samples 100 --opens 30 --interactions 1800

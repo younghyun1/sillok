@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/logging", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings", "crates/pack", "crates/browser", "crates/web-canvas", "crates/update", "crates/fuzz", "crates/git", "crates/backup"]
 exclude = ["crates/sqlcipher-source", "crates/glyph-cache"]
-default-members = ["."]
+default-members = [".", "crates/desktop", "crates/helper", "crates/update"]
 resolver = "3"
 
 [workspace.package]
@@ -70,6 +70,7 @@ tikv-jemallocator = { version = "0.8.0", default-features = false, features = ["
 
 [package]
 name = "sillok"
+default-run = "sillok"
 version.workspace = true
 edition = "2024"
 description = "Local-first tasks, routines and work history in an encrypted vault."

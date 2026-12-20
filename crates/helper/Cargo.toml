@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [features]
-default = ["jemalloc"]
+default = ["jemalloc", "quic"]
 jemalloc = ["dep:tikv-jemallocator"]
 quic = ["sillok-replica/quic"]
 

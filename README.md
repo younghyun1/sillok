@@ -8,7 +8,20 @@ Sillok combines a daily task list, recurring reminders and a work journal. Today
 
 ## Try the desktop
 
-Use a checkout of this branch. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. The [workspace configuration](.cargo/config.toml) rebuilds the standard library. Install a native C/C++ toolchain, CMake, Perl and your platform's development libraries. The macOS application uses Xcode. Windows packaging uses the Windows SDK. Keep the CLI, desktop and helper from the same build together.
+Use a checkout of this branch. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl and your platform's development libraries. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
+
+### Build for this machine
+
+Run these commands from the workspace root. Keep the CLI, desktop, helper and updater together in `target/release/`.
+
+```sh
+cargo build --release
+./target/release/sillok-desktop
+```
+
+The [release profile](Cargo.toml) uses optimization level 3, full Rust LTO, one codegen unit per crate and stripped symbols. [Local desktop builds](.cargo/config.toml) tune Rust and the rebuilt standard library for the build CPU. The desktop includes both renderers and the helper includes QUIC support. Use `cargo build --release -p sillok` for the CLI alone.
+
+### Package a portable preview
 
 ```bash
 cargo run --locked -p sillok-pack -- desktop
@@ -28,16 +41,6 @@ sillok-desktop
 Create the vault, choose a password of at least 15 characters and record the recovery key offline. Temporary directories are for trials only. Press Ctrl+N or Cmd+N to add an item. Choose **Chore** to preview a schedule. Use Space on the focused row to finish it, or choose Done, Snooze or Skip for a specific time. Ctrl+Z or Cmd+Z undoes the latest eligible action during the eight-second confirmation.
 
 Closing the window can leave the unlocked helper running for notifications, local commands and sync. **Lock vault** stops it. Without a connection to other devices, local actions still work and another device may still alert. Use reminders as a convenience. OS permissions, sleep and power settings affect delivery.
-
-### Optimize for this machine
-
-Run `cargo native` from the workspace root to build the CLI, desktop, helper and updater with both renderers and QUIC support. The executables go in `target/<host>/native/`, where `rustc --print host-tuple` gives the host triple. On x86-64 Linux with glibc, launch `target/x86_64-unknown-linux-gnu/native/sillok-desktop`. Use the desktop packager for platform integration.
-
-The [native configuration](.cargo/native.toml) inherits the [release profile](Cargo.toml) with optimization level 3, full Rust LTO, one codegen unit per crate and stripped symbols. The nightly toolchain rebuilds the standard library for the local CPU. Target-specific C and C++ flags select `-O3 -march=native` on x86-64 and `-O3 -mcpu=native` on AArch64 with GCC or Clang. MSVC keeps its own compiler defaults.
-
-Use `cargo native-build -p sillok` for just the CLI or select other workspace packages with `-p`. Keep these binaries on the build machine. Ordinary `cargo build --release`, cross-compilation and packaging retain their portable CPU baselines.
-
-Run `cargo native -Zunstable-options --unit-graph` to inspect the selected profiles and features without compiling. If you set `RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS` or target-specific Rust flags, [Cargo's flag precedence](https://doc.rust-lang.org/cargo/reference/config.html#buildrustflags) can override the repository's `-Ctarget-cpu=native`.
 
 ## Start from the terminal
 

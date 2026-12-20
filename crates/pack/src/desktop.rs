@@ -39,11 +39,13 @@ pub(crate) fn stage(
         "sillok-helper",
         "-p",
         "sillok-update",
-        "--features",
-        "sillok-helper/quic",
     ]);
-    if gpu {
-        build.args(["--features", "sillok-desktop/gpu"]);
+    if !gpu {
+        build.args([
+            "--no-default-features",
+            "--features",
+            "sillok-desktop/software,sillok-desktop/jemalloc,sillok-helper/default",
+        ]);
     }
     if windows_gnu {
         build.args(["--target", "x86_64-pc-windows-gnu"]);
