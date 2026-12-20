@@ -57,9 +57,9 @@ pub fn insert(conn: &Connection, event: &Event) -> Result<bool, SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let record = event.body.kind.record_id().map(|id| id.as_bytes().to_vec());
+    let record = event.body.kind.record_id();
     match statement.execute(params![
-        event.id().as_bytes().to_vec(),
+        event.id(),
         event.body.kind.label(),
         record,
         event.body.event_at.as_millis(),
@@ -79,13 +79,13 @@ pub fn replace(conn: &Connection, event: &Event) -> Result<(), SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let record = event.body.kind.record_id().map(|id| id.as_bytes().to_vec());
+    let record = event.body.kind.record_id();
     match conn.execute(
         "UPDATE event SET event_json = ?2, event_kind = ?3, event_record_id = ?4,
             event_occurred_at_ms = ?5, event_recorded_at_ms = ?6, event_work_context_id = ?7
          WHERE event_id = ?1",
         params![
-            event.id().as_bytes().to_vec(),
+            event.id(),
             event.raw,
             event.body.kind.label(),
             record,
@@ -110,7 +110,7 @@ pub fn for_record(conn: &Connection, id: RecordId) -> Result<Vec<Event>, SillokE
         conn,
         "SELECT event_json FROM event WHERE event_record_id = ?1
          ORDER BY event_recorded_at_ms, event_id",
-        &[&id.as_bytes().to_vec()],
+        &[&id],
     )
 }
 
@@ -123,7 +123,7 @@ pub fn lines(conn: &Connection) -> Result<Vec<StoredLine>, SillokError> {
         };
     let rows = match statement.query_map([], |row| {
         Ok((
-            row.get::<_, Vec<u8>>(0),
+            row.get::<_, EventId>(0),
             row.get::<_, i64>(1),
             row.get::<_, String>(2),
         ))
@@ -134,14 +134,11 @@ pub fn lines(conn: &Connection) -> Result<Vec<StoredLine>, SillokError> {
     let mut out = Vec::new();
     for row in rows {
         match row {
-            Ok((Ok(id), Ok(recorded), Ok(raw))) => match EventId::from_slice(&id) {
-                Ok(event_id) => out.push(StoredLine {
-                    event_id,
-                    recorded_at: Timestamp::from_millis(recorded),
-                    raw,
-                }),
-                Err(error) => return Err(error),
-            },
+            Ok((Ok(event_id), Ok(recorded), Ok(raw))) => out.push(StoredLine {
+                event_id,
+                recorded_at: Timestamp::from_millis(recorded),
+                raw,
+            }),
             Ok(_) => {
                 return Err(SillokError::datashape(
                     "invalid_datashape",

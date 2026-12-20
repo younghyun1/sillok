@@ -26,7 +26,7 @@ pub fn upsert(conn: &Connection, record: &Record) -> Result<(), SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let id = record.id.as_bytes().to_vec();
+    let id = record.id;
     let mut statement = match conn.prepare_cached(
         "INSERT INTO record (record_id, record_kind, record_parent_record_id, record_status,
             record_prior_status, record_text, record_purpose, record_note, record_retraction_reason,
@@ -48,7 +48,7 @@ pub fn upsert(conn: &Connection, record: &Record) -> Result<(), SillokError> {
     if let Err(error) = statement.execute(params![
         id,
         record.kind.as_str(),
-        record.parent.map(|parent| parent.as_bytes().to_vec()),
+        record.parent,
         record.status.as_str(),
         record.prior_status.map(RecordStatus::as_str),
         record.text,
@@ -65,7 +65,7 @@ pub fn upsert(conn: &Connection, record: &Record) -> Result<(), SillokError> {
 }
 
 fn replace_tags(conn: &Connection, record: &Record) -> Result<(), SillokError> {
-    let id = record.id.as_bytes().to_vec();
+    let id = record.id;
     let mut delete =
         match conn.prepare_cached("DELETE FROM record_tag WHERE record_tag_record_id = ?1") {
             Ok(value) => value,
@@ -73,6 +73,10 @@ fn replace_tags(conn: &Connection, record: &Record) -> Result<(), SillokError> {
         };
     if let Err(error) = delete.execute([&id]) {
         return Err(error.into());
+    }
+    drop(delete);
+    if record.tags.is_empty() {
+        return Ok(());
     }
     let mut insert = match conn.prepare_cached(
         "INSERT INTO record_tag (record_tag_record_id, record_tag_text) VALUES (?1, ?2)",
@@ -120,7 +124,7 @@ pub fn load(
 
 /// Loads one record.
 pub fn fetch(conn: &Connection, id: RecordId) -> Result<Option<Record>, SillokError> {
-    match load(conn, "WHERE r.record_id = ?1", &[&id.as_bytes().to_vec()]) {
+    match load(conn, "WHERE r.record_id = ?1", &[&id]) {
         Ok(mut records) => Ok(records.pop()),
         Err(error) => Err(error),
     }
@@ -131,8 +135,7 @@ pub fn fetch_many(conn: &Connection, ids: &[RecordId]) -> Result<Vec<Record>, Si
     let mut out = Vec::with_capacity(ids.len());
     for chunk in ids.chunks(TAG_CHUNK) {
         let placeholders = placeholders(chunk.len());
-        let blobs: Vec<Vec<u8>> = chunk.iter().map(|id| id.as_bytes().to_vec()).collect();
-        let args: Vec<&dyn ToSql> = blobs.iter().map(|blob| blob as &dyn ToSql).collect();
+        let args: Vec<&dyn ToSql> = chunk.iter().map(|id| id as &dyn ToSql).collect();
         match load(
             conn,
             &format!("WHERE r.record_id IN ({placeholders})"),
@@ -153,36 +156,21 @@ fn attach_tags(conn: &Connection, records: &mut [Record]) -> Result<(), SillokEr
     for chunk in records.chunks(TAG_CHUNK) {
         let sql = format!(
             "SELECT record_tag_record_id, record_tag_text FROM record_tag
-             WHERE record_tag_record_id IN ({}) ORDER BY record_tag_text",
+             WHERE record_tag_record_id IN ({}) ORDER BY record_tag_record_id,record_tag_text",
             placeholders(chunk.len())
         );
-        let blobs: Vec<Vec<u8>> = chunk
-            .iter()
-            .map(|record| record.id.as_bytes().to_vec())
-            .collect();
-        let args: Vec<&dyn ToSql> = blobs.iter().map(|blob| blob as &dyn ToSql).collect();
+        let args = rusqlite::params_from_iter(chunk.iter().map(|record| &record.id));
         let mut statement = match conn.prepare_cached(&sql) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let rows = match statement.query_map(args.as_slice(), |row| {
-            Ok((row.get::<_, Vec<u8>>(0), row.get::<_, String>(1)))
-        }) {
+        let rows = match statement.query_map(args, |row| <(RecordId, String)>::try_from(row)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         for row in rows {
             match row {
-                Ok((Ok(id), Ok(tag))) => match RecordId::from_slice(&id) {
-                    Ok(record_id) => tags.entry(record_id).or_default().push(tag),
-                    Err(error) => return Err(error),
-                },
-                Ok(_) => {
-                    return Err(SillokError::datashape(
-                        "invalid_datashape",
-                        "tag row has unexpected types",
-                    ));
-                }
+                Ok((id, tag)) => tags.entry(id).or_default().push(tag),
                 Err(error) => return Err(error.into()),
             }
         }
@@ -197,10 +185,14 @@ fn attach_tags(conn: &Connection, records: &mut [Record]) -> Result<(), SillokEr
 
 /// `?1, ?2, ...` for an IN list.
 pub fn placeholders(count: usize) -> String {
-    (1..=count)
-        .map(|index| format!("?{index}"))
-        .collect::<Vec<_>>()
-        .join(", ")
+    let mut marks = String::with_capacity(count.saturating_mul(2));
+    for i in 0..count {
+        if i > 0 {
+            marks.push(',');
+        }
+        marks.push('?');
+    }
+    marks
 }
 
 /// Maps one row of `RECORD_SELECT`; the domain result rides inside the
@@ -217,11 +209,8 @@ fn column<T: rusqlite::types::FromSql>(row: &Row<'_>, index: usize) -> Result<T,
 }
 
 fn read_record(row: &Row<'_>) -> Result<Record, SillokError> {
-    let id = match column::<Vec<u8>>(row, 0) {
-        Ok(bytes) => match RecordId::from_slice(&bytes) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        },
+    let id = match column::<RecordId>(row, 0) {
+        Ok(value) => value,
         Err(error) => return Err(error),
     };
     let kind = match column::<String>(row, 1) {
@@ -231,12 +220,8 @@ fn read_record(row: &Row<'_>) -> Result<Record, SillokError> {
         },
         Err(error) => return Err(error),
     };
-    let parent = match column::<Option<Vec<u8>>>(row, 2) {
-        Ok(Some(bytes)) => match RecordId::from_slice(&bytes) {
-            Ok(value) => Some(value),
-            Err(error) => return Err(error),
-        },
-        Ok(None) => None,
+    let parent = match column::<Option<RecordId>>(row, 2) {
+        Ok(value) => value,
         Err(error) => return Err(error),
     };
     let status = match column::<String>(row, 3) {

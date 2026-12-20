@@ -57,9 +57,7 @@ impl Store {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let rows = match statement.query_map([low.to_vec(), high.to_vec()], |row| {
-            row.get::<_, Vec<u8>>(0)
-        }) {
+        let rows = match statement.query_map([low, high], |row| row.get::<_, RecordId>(0)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -71,7 +69,7 @@ impl Store {
             }
         }
         match found.as_slice() {
-            [only] => RecordId::from_slice(only),
+            [only] => Ok(*only),
             [] => Err(SillokError::RecordNotFound(raw.to_string())),
             _ => Err(SillokError::invalid(
                 "ambiguous_id",

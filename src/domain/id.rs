@@ -61,6 +61,10 @@ macro_rules! chronicle_id {
             }
         }
 
+        impl AsRef<[u8]> for $name{
+            fn as_ref(&self)->&[u8]{&self.0}
+        }
+
         impl Display for $name {
             fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
                 Display::fmt(&Uuid::from_bytes(self.0).hyphenated(), f)

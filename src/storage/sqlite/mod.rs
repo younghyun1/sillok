@@ -1,6 +1,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod doctor;
 pub mod events;
+mod identifiers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lookup;
 pub mod meta;

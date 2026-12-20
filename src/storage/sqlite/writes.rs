@@ -1,10 +1,10 @@
-//! Single-event writes: validate, append, and update the projection in one
-//! `BEGIN IMMEDIATE` transaction so concurrent agents cannot interleave a
-//! check and its write.
+//! Validate, append and update the Work projection in one immediate transaction.
 
+use rusqlite::Connection;
+#[cfg(not(target_arch = "wasm32"))]
+use rusqlite::OptionalExtension;
 #[cfg(not(target_arch = "wasm32"))]
 use rusqlite::TransactionBehavior;
-use rusqlite::{Connection, OptionalExtension};
 
 use crate::domain::event::context::WorkContext;
 use crate::domain::event::envelope::Event;
@@ -21,7 +21,7 @@ use crate::storage::sqlite::open::Store;
 use crate::storage::sqlite::records;
 
 /// Upper bound on ancestor walks; far above any real tree depth.
-const MAX_DEPTH: usize = 10_000;
+const MAX_DEPTH: i64 = 10_000;
 
 /// Who, when, and where for a new event.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -39,7 +39,7 @@ pub struct Stamp {
 pub fn next_recorded_at(stamped: Timestamp, floor: Option<Timestamp>) -> Timestamp {
     let now = Timestamp::now().max(stamped);
     match floor {
-        Some(value) if value >= now => Timestamp::from_millis(value.as_millis() + 1),
+        Some(value) if value >= now => Timestamp::from_millis(value.as_millis().saturating_add(1)),
         Some(_) | None => now,
     }
 }
@@ -49,7 +49,7 @@ fn updated_at(conn: &Connection, id: RecordId) -> Result<Option<Timestamp>, Sill
     match conn
         .query_row(
             "SELECT record_updated_at_ms FROM record WHERE record_id = ?1",
-            [id.as_bytes().to_vec()],
+            [id],
             |row| row.get::<_, i64>(0),
         )
         .optional()
@@ -276,35 +276,23 @@ fn is_self_or_descendant(
     record: RecordId,
     candidate: RecordId,
 ) -> Result<bool, SillokError> {
-    let mut statement = match conn
-        .prepare_cached("SELECT record_parent_record_id FROM record WHERE record_id = ?1")
-    {
+    // Traverse IDs only. The depth ceiling also terminates corrupt cycles outside this branch.
+    let mut statement = match conn.prepare_cached(
+        "WITH RECURSIVE path(node,depth) AS (
+        SELECT ?1,1 UNION ALL
+        SELECT record_parent_record_id,depth+1 FROM path JOIN record ON record_id=node
+        WHERE depth<?3 AND record_parent_record_id IS NOT NULL
+    ) SELECT EXISTS(SELECT 1 FROM path WHERE node=?2 OR depth>=?3)",
+    ) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut current = Some(candidate);
-    for _ in 0..MAX_DEPTH {
-        let id = match current {
-            Some(value) => value,
-            None => return Ok(false),
-        };
-        if id == record {
-            return Ok(true);
-        }
-        let parent: Option<Option<Vec<u8>>> = match statement
-            .query_row([id.as_bytes().to_vec()], |row| row.get(0))
-            .optional()
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        current = match parent {
-            Some(Some(bytes)) => match RecordId::from_slice(&bytes) {
-                Ok(value) => Some(value),
-                Err(error) => return Err(error),
-            },
-            Some(None) | None => None,
-        };
-    }
-    Ok(true)
+    let blocked = match statement
+        .query_row(rusqlite::params![candidate, record, MAX_DEPTH], |row| {
+            row.get(0)
+        }) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    Ok(blocked)
 }

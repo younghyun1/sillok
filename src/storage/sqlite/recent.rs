@@ -61,15 +61,15 @@ pub fn scope_clause(first: usize, scope: &Scope) -> String {
 
 /// Values for `scope_clause`: root, main checkout (the root again when there
 /// is none), then each remote spelling.
-pub fn scope_params(scope: &Scope) -> Vec<String> {
+pub fn scope_params(scope: &Scope) -> Vec<&str> {
     let main = match &scope.main_root {
-        Some(value) => value.clone(),
-        None => scope.root.clone(),
+        Some(value) => value.as_str(),
+        None => scope.root.as_str(),
     };
     let mut params = Vec::with_capacity(2 + scope.remotes.len());
-    params.push(scope.root.clone());
+    params.push(scope.root.as_str());
     params.push(main);
-    params.extend(scope.remotes.iter().cloned());
+    params.extend(scope.remotes.iter().map(String::as_str));
     params
 }
 
@@ -139,17 +139,14 @@ fn recent_ids_in_scope(
         args.push(value);
     }
     args.push(&limit);
-    let rows = match statement.query_map(args.as_slice(), |row| row.get::<_, Vec<u8>>(0)) {
+    let rows = match statement.query_map(args.as_slice(), |row| row.get::<_, RecordId>(0)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     let mut ids = Vec::new();
     for row in rows {
         match row {
-            Ok(bytes) => match RecordId::from_slice(&bytes) {
-                Ok(id) => ids.push(id),
-                Err(error) => return Err(error),
-            },
+            Ok(id) => ids.push(id),
             Err(error) => return Err(error.into()),
         }
     }

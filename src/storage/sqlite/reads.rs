@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::ToSql;
+use rusqlite::{ToSql, types::ValueRef};
 
 use crate::domain::event::context::Scope;
 use crate::domain::event::envelope::Event;
@@ -18,7 +18,7 @@ use crate::storage::sqlite::{events, records};
 pub type Activity = HashMap<RecordId, Vec<&'static str>>;
 
 /// Longest parent chain walked when adding ancestors for context.
-const MAX_ANCESTOR_DEPTH: usize = 64;
+const MAX_ANCESTOR_DEPTH: i64 = 64;
 
 /// Filters for `query` and the listing commands.
 #[derive(Debug, Clone, Default)]
@@ -54,13 +54,13 @@ impl Store {
     /// Filtered records, newest `limit` kept, returned oldest first.
     pub fn query(&self, filter: &RecordFilter) -> Result<Vec<Record>, SillokError> {
         let mut clauses: Vec<String> = Vec::new();
-        let mut args: Vec<Box<dyn ToSql>> = Vec::new();
+        let mut args: Vec<ValueRef<'_>> = Vec::with_capacity(5 + filter.tags.len());
         match filter.status {
             Some(status) => bind(
                 &mut clauses,
                 &mut args,
                 "r.record_status = #",
-                Box::new(status.as_str()),
+                ValueRef::Text(status.as_str().as_bytes()),
             ),
             None => clauses.push("r.record_status != 'retracted'".to_string()),
         }
@@ -72,7 +72,7 @@ impl Store {
                 &mut clauses,
                 &mut args,
                 "r.record_kind = #",
-                Box::new(kind.as_str()),
+                ValueRef::Text(kind.as_str().as_bytes()),
             );
         }
         if let Some(from) = filter.from {
@@ -80,7 +80,7 @@ impl Store {
                 &mut clauses,
                 &mut args,
                 "r.record_created_at_ms >= #",
-                Box::new(from.as_millis()),
+                ValueRef::Integer(from.as_millis()),
             );
         }
         if let Some(to) = filter.to {
@@ -88,7 +88,7 @@ impl Store {
                 &mut clauses,
                 &mut args,
                 "r.record_created_at_ms <= #",
-                Box::new(to.as_millis()),
+                ValueRef::Integer(to.as_millis()),
             );
         }
         for tag in &filter.tags {
@@ -96,7 +96,7 @@ impl Store {
                 &mut clauses,
                 &mut args,
                 "EXISTS (SELECT 1 FROM record_tag t WHERE t.record_tag_record_id = r.record_id AND t.record_tag_text = #)",
-                Box::new(tag.clone()),
+                ValueRef::Text(tag.as_bytes()),
             );
         }
         if let Some(text) = &filter.text {
@@ -104,7 +104,7 @@ impl Store {
                 &mut clauses,
                 &mut args,
                 "instr(lower(r.record_text), lower(#)) > 0",
-                Box::new(text.clone()),
+                ValueRef::Text(text.as_bytes()),
             );
         }
         if let Some(context) = &filter.context {
@@ -112,26 +112,26 @@ impl Store {
                 &mut clauses,
                 &mut args,
                 "instr(COALESCE(c.work_context_git_root, c.work_context_cwd, ''), #) > 0",
-                Box::new(context.clone()),
+                ValueRef::Text(context.as_bytes()),
             );
         }
         if let Some(scope) = &filter.scope {
             clauses.push(scope_clause(args.len() + 1, scope));
             for value in scope_params(scope) {
-                args.push(Box::new(value));
+                args.push(ValueRef::Text(value.as_bytes()));
             }
         }
         let limit = match i64::try_from(filter.limit) {
             Ok(value) => value,
             Err(_) => i64::MAX,
         };
-        args.push(Box::new(limit));
+        args.push(ValueRef::Integer(limit));
         let tail = format!(
             "WHERE {} ORDER BY r.record_created_at_ms DESC, r.record_id DESC LIMIT ?{}",
             clauses.join(" AND "),
             args.len()
         );
-        let refs: Vec<&dyn ToSql> = args.iter().map(|value| value.as_ref()).collect();
+        let refs: Vec<&dyn ToSql> = args.iter().map(|value| value as &dyn ToSql).collect();
         match records::load(&self.conn, &tail, &refs) {
             Ok(mut found) => {
                 found.reverse();
@@ -150,8 +150,7 @@ impl Store {
     pub fn children(&self, parents: &[RecordId]) -> Result<Vec<Record>, SillokError> {
         let mut out = Vec::new();
         for chunk in parents.chunks(500) {
-            let blobs: Vec<Vec<u8>> = chunk.iter().map(|id| id.as_bytes().to_vec()).collect();
-            let args: Vec<&dyn ToSql> = blobs.iter().map(|blob| blob as &dyn ToSql).collect();
+            let args: Vec<&dyn ToSql> = chunk.iter().map(|id| id as &dyn ToSql).collect();
             let tail = format!(
                 "WHERE r.record_parent_record_id IN ({}) AND r.record_status != 'retracted'",
                 records::placeholders(chunk.len())
@@ -164,58 +163,57 @@ impl Store {
         Ok(out)
     }
 
-    /// A record and all visible descendants, one query per tree level.
+    /// Walk visible descendants by index. UNION deduplicates IDs, including a malformed cycle.
     pub fn subtree(&self, root: Record) -> Result<Vec<Record>, SillokError> {
-        let mut seen: HashSet<RecordId> = HashSet::from([root.id]);
-        let mut frontier = vec![root.id];
-        let mut all = vec![root];
-        while !frontier.is_empty() {
-            let level = match self.children(&frontier) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            frontier = Vec::with_capacity(level.len());
-            for record in level {
-                if seen.insert(record.id) {
-                    frontier.push(record.id);
-                    all.push(record);
-                }
-            }
-        }
-        Ok(all)
+        let mut children = match records::load(
+            &self.conn,
+            "WHERE r.record_id IN (
+            WITH RECURSIVE branch(node) AS (
+                SELECT ?1 UNION
+                SELECT record_id FROM branch JOIN record ON record_parent_record_id=node
+                WHERE record_status!='retracted'
+            ) SELECT node FROM branch WHERE node<>?1
+        ) ORDER BY r.record_created_at_ms,r.record_id",
+            &[&root.id],
+        ) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        children.insert(0, root);
+        Ok(children)
     }
 
-    /// Adds the visible ancestors of `found`, walking one level per query.
-    /// A retracted ancestor stops the walk; its descendants show as roots.
+    /// Resolve all missing parent chains for a bounded batch. A retracted ancestor ends its branch.
     pub fn with_ancestors(&self, mut found: Vec<Record>) -> Result<Vec<Record>, SillokError> {
-        let mut present: HashSet<RecordId> = found.iter().map(|record| record.id).collect();
-        let mut wanted: Vec<RecordId> = found
+        let mut present: HashSet<RecordId> = found.iter().map(|r| r.id).collect();
+        let mut wanted: Vec<_> = found
             .iter()
-            .filter_map(|record| record.parent)
-            .filter(|parent| !present.contains(parent))
+            .filter_map(|r| r.parent)
+            .filter(|p| !present.contains(p))
             .collect();
-        for _ in 0..MAX_ANCESTOR_DEPTH {
-            wanted.sort();
-            wanted.dedup();
-            if wanted.is_empty() {
-                break;
-            }
-            let parents = match records::fetch_many(&self.conn, &wanted) {
+        wanted.sort_unstable();
+        wanted.dedup();
+        for batch in wanted.chunks(500) {
+            let mut args: Vec<&dyn ToSql> = batch.iter().map(|id| id as &dyn ToSql).collect();
+            args.push(&MAX_ANCESTOR_DEPTH);
+            let sql = format!(
+                "WHERE r.record_id IN (
+                WITH RECURSIVE ancestors(node,parent,depth) AS (
+                    SELECT record_id,record_parent_record_id,1 FROM record
+                    WHERE record_id IN ({}) AND record_status!='retracted'
+                    UNION
+                    SELECT record_id,record_parent_record_id,depth+1
+                    FROM ancestors JOIN record ON record_id=parent
+                    WHERE depth<? AND record_status!='retracted'
+                ) SELECT node FROM ancestors
+            )",
+                records::placeholders(batch.len())
+            );
+            let ancestors = match records::load(&self.conn, &sql, &args) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
-            wanted.clear();
-            for parent in parents {
-                if parent.status == RecordStatus::Retracted || !present.insert(parent.id) {
-                    continue;
-                }
-                if let Some(next) = parent.parent
-                    && !present.contains(&next)
-                {
-                    wanted.push(next);
-                }
-                found.push(parent);
-            }
+            found.extend(ancestors.into_iter().filter(|r| present.insert(r.id)));
         }
         Ok(found)
     }
@@ -247,11 +245,11 @@ impl Store {
 }
 
 /// Appends a clause whose `#` becomes the next numbered parameter.
-fn bind(
+fn bind<'a>(
     clauses: &mut Vec<String>,
-    args: &mut Vec<Box<dyn ToSql>>,
+    args: &mut Vec<ValueRef<'a>>,
     template: &str,
-    value: Box<dyn ToSql>,
+    value: ValueRef<'a>,
 ) {
     args.push(value);
     clauses.push(template.replace('#', &format!("?{}", args.len())));
