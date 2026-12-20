@@ -4,10 +4,8 @@
 //! local midnights in the zone chosen at query time (`--tz`, then
 //! `SILLOK_TZ`, then the system zone).
 
-use std::str::FromStr;
-
-use chrono::{Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
-use chrono_tz::Tz;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::{AmbiguousOffset, TimeZone};
 
 use crate::domain::time::Timestamp;
 use crate::error::SillokError;
@@ -21,15 +19,15 @@ const NAIVE_FORMATS: [&str; 4] = [
 ];
 
 /// A resolved IANA timezone.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct Zone {
-    tz: Tz,
+    tz: TimeZone,
 }
 
 impl Zone {
     /// UTC, used when the system zone cannot be determined.
     pub fn utc() -> Self {
-        Self { tz: Tz::UTC }
+        Self { tz: TimeZone::UTC }
     }
 
     /// Resolves an explicit zone name, or the system zone when absent.
@@ -38,25 +36,23 @@ impl Zone {
     /// because day views must still work on minimal containers.
     pub fn resolve(name: Option<&str>) -> Result<(Self, Option<String>), SillokError> {
         match name {
-            Some(raw) => match Tz::from_str(raw.trim()) {
-                Ok(tz) => Ok((Self { tz }, None)),
-                Err(error) => Err(SillokError::invalid(
+            Some(raw) => match TimeZone::get(raw.trim()) {
+                Ok(tz) if tz.iana_name().is_some() => Ok((Self { tz }, None)),
+                Ok(_) | Err(_) => Err(SillokError::invalid(
                     "invalid_timezone",
-                    format!("invalid timezone `{raw}`: {error}"),
+                    format!("invalid timezone `{raw}`"),
                 )),
             },
-            None => match iana_time_zone::get_timezone() {
-                Ok(system) => match Tz::from_str(&system) {
-                    Ok(tz) => Ok((Self { tz }, None)),
-                    Err(_) => Ok((
-                        Self::utc(),
-                        Some(format!("system timezone `{system}` is unknown; using UTC")),
-                    )),
-                },
+            None => match TimeZone::try_system() {
+                Ok(tz) if tz.iana_name().is_some() => Ok((Self { tz }, None)),
+                Ok(_) => Ok((
+                    Self::utc(),
+                    Some("system timezone is unnamed, using UTC".into()),
+                )),
                 Err(error) => Ok((
                     Self::utc(),
                     Some(format!(
-                        "could not read system timezone ({error}); using UTC"
+                        "could not read system timezone ({error}), using UTC"
                     )),
                 )),
             },
@@ -64,23 +60,28 @@ impl Zone {
     }
 
     /// Returns the IANA name.
-    pub fn name(&self) -> &'static str {
-        self.tz.name()
+    pub fn name(&self) -> &str {
+        match self.tz.iana_name() {
+            Some(name) => name,
+            None => "UTC",
+        }
     }
 
     /// Parses RFC 3339 (offset kept) or a naive local time in this zone.
     pub fn parse_instant(&self, raw: &str) -> Result<Timestamp, SillokError> {
         let trimmed = raw.trim();
-        if let Ok(value) = Timestamp::parse_rfc3339(trimmed) {
-            return Ok(value);
+        if trimmed.len() >= 20 {
+            return Timestamp::parse_rfc3339(trimmed);
         }
         for format in NAIVE_FORMATS {
-            if let Ok(naive) = NaiveDateTime::parse_from_str(trimmed, format) {
-                return self.local_to_instant(naive, trimmed);
+            match DateTime::strptime(format, trimmed) {
+                Ok(naive) => return self.local_to_instant(naive, trimmed),
+                Err(_) => continue,
             }
         }
-        if let Ok(date) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
-            return self.start_of(date);
+        match Date::strptime("%Y-%m-%d", trimmed) {
+            Ok(date) => return self.start_of(date),
+            Err(_) => {}
         }
         Err(SillokError::invalid(
             "invalid_timestamp",
@@ -89,8 +90,8 @@ impl Zone {
     }
 
     /// Parses a `YYYY-MM-DD` calendar date.
-    pub fn parse_date(&self, raw: &str) -> Result<NaiveDate, SillokError> {
-        match NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d") {
+    pub fn parse_date(&self, raw: &str) -> Result<Date, SillokError> {
+        match Date::strptime("%Y-%m-%d", raw.trim()) {
             Ok(date) => Ok(date),
             Err(error) => Err(SillokError::invalid(
                 "invalid_date",
@@ -100,22 +101,22 @@ impl Zone {
     }
 
     /// Returns the local calendar date of an instant.
-    pub fn date_of(&self, ts: Timestamp) -> Result<NaiveDate, SillokError> {
+    pub fn date_of(&self, ts: Timestamp) -> Result<Date, SillokError> {
         match ts.to_datetime() {
-            Ok(value) => Ok(value.with_timezone(&self.tz).date_naive()),
+            Ok(value) => Ok(self.tz.to_datetime(value).date()),
             Err(error) => Err(error),
         }
     }
 
     /// Returns the half-open instant window `[start, end)` of a local date.
-    pub fn day_window(&self, date: NaiveDate) -> Result<(Timestamp, Timestamp), SillokError> {
+    pub fn day_window(&self, date: Date) -> Result<(Timestamp, Timestamp), SillokError> {
         let start = match self.start_of(date) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let next = match date.checked_add_signed(Duration::days(1)) {
-            Some(value) => value,
-            None => {
+        let next = match date.tomorrow() {
+            Ok(value) => value,
+            Err(_) => {
                 return Err(SillokError::invalid(
                     "invalid_date",
                     format!("date `{date}` is out of range"),
@@ -131,9 +132,10 @@ impl Zone {
     /// Formats an instant as local wall-clock time for human output.
     pub fn format_human(&self, ts: Timestamp) -> String {
         match ts.to_datetime() {
-            Ok(value) => value
-                .with_timezone(&self.tz)
-                .format("%Y-%m-%d %H:%M")
+            Ok(value) => self
+                .tz
+                .to_datetime(value)
+                .strftime("%Y-%m-%d %H:%M")
                 .to_string(),
             Err(_) => ts.to_rfc3339(),
         }
@@ -141,17 +143,15 @@ impl Zone {
 
     /// First instant of a local date. Zones that skip midnight for DST (for
     /// example America/Santiago) start the day at the first valid hour.
-    fn start_of(&self, date: NaiveDate) -> Result<Timestamp, SillokError> {
+    fn start_of(&self, date: Date) -> Result<Timestamp, SillokError> {
         for hour in 0..24 {
-            let time = match NaiveTime::from_hms_opt(hour, 0, 0) {
-                Some(value) => value,
-                None => continue,
-            };
-            match self.tz.from_local_datetime(&date.and_time(time)) {
-                LocalResult::Single(value) | LocalResult::Ambiguous(value, _) => {
-                    return Ok(Timestamp::from_datetime(value.to_utc()));
-                }
-                LocalResult::None => continue,
+            let local = self.tz.to_ambiguous_timestamp(date.at(hour, 0, 0, 0));
+            if matches!(local.offset(), AmbiguousOffset::Gap { .. }) {
+                continue;
+            }
+            match local.earlier() {
+                Ok(value) => return Ok(Timestamp::from_datetime(value)),
+                Err(error) => return Err(SillokError::invalid("invalid_date", error.to_string())),
             }
         }
         Err(SillokError::invalid(
@@ -160,14 +160,19 @@ impl Zone {
         ))
     }
 
-    fn local_to_instant(&self, naive: NaiveDateTime, raw: &str) -> Result<Timestamp, SillokError> {
-        match self.tz.from_local_datetime(&naive) {
-            LocalResult::Single(value) => Ok(Timestamp::from_datetime(value.to_utc())),
-            LocalResult::Ambiguous(_, _) => Err(SillokError::invalid(
+    /// CLI input requires an explicit offset when the clock repeats.
+    fn local_to_instant(&self, naive: DateTime, raw: &str) -> Result<Timestamp, SillokError> {
+        let local = self.tz.to_ambiguous_timestamp(naive);
+        match local.offset() {
+            AmbiguousOffset::Unambiguous { .. } => match local.unambiguous() {
+                Ok(value) => Ok(Timestamp::from_parsed(value, raw.ends_with(":60"))),
+                Err(error) => Err(SillokError::invalid("invalid_timestamp", error.to_string())),
+            },
+            AmbiguousOffset::Fold { .. } => Err(SillokError::invalid(
                 "ambiguous_timestamp",
                 format!("`{raw}` is ambiguous in {}; add an offset", self.name()),
             )),
-            LocalResult::None => Err(SillokError::invalid(
+            AmbiguousOffset::Gap { .. } => Err(SillokError::invalid(
                 "invalid_timestamp",
                 format!("`{raw}` does not exist in {}", self.name()),
             )),
@@ -220,6 +225,48 @@ mod tests {
         let denver = zone("America/Denver");
         let parsed = denver.parse_instant("2026-03-08T02:30:00");
         assert!(matches!(parsed, Err(error) if error.code() == "invalid_timestamp"));
+    }
+
+    #[test]
+    fn transition_windows_and_skipped_days() -> Result<(), crate::error::SillokError> {
+        for (name, day, minutes) in [
+            ("America/Denver", "2026-11-01", 1_500),
+            ("Australia/Lord_Howe", "2026-04-05", 1_470),
+            ("America/Santiago", "2024-09-08", 1_380),
+        ] {
+            let zone = zone(name);
+            let date = match zone.parse_date(day) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            let (start, end) = match zone.day_window(date) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            assert_eq!(end.as_millis() - start.as_millis(), minutes * 60_000);
+        }
+        assert!(
+            matches!(zone("Pacific/Apia").parse_instant("2011-12-30"), Err(error) if error.code() == "invalid_date")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn repeated_clock_requires_an_explicit_offset() {
+        let denver = zone("America/Denver");
+        assert!(
+            matches!(denver.parse_instant("2026-11-01T01:30"), Err(error) if error.code() == "ambiguous_timestamp")
+        );
+        let early = denver.parse_instant("2026-11-01T01:30:00-06:00");
+        let late = denver.parse_instant("2026-11-01T01:30:00-07:00");
+        assert!(matches!((early,late), (Ok(a), Ok(b)) if b.as_millis()-a.as_millis()==3_600_000));
+    }
+
+    #[test]
+    fn local_leap_second_carries_into_next_day() {
+        assert!(
+            matches!(Zone::utc().parse_instant("2016-12-31 23:59:60"), Ok(value) if value.to_rfc3339() == "2017-01-01T00:00:00.000Z")
+        );
     }
 
     #[test]

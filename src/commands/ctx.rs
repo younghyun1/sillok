@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use crate::context::capture;
 use crate::domain::id::RecordId;
@@ -152,7 +152,7 @@ impl Ctx {
     }
 
     /// Local date named by `raw`, or the date of `--at`/now.
-    pub fn date(&self, raw: Option<&str>) -> Result<NaiveDate, SillokError> {
+    pub fn date(&self, raw: Option<&str>) -> Result<Date, SillokError> {
         match raw {
             Some(value) => self.zone.parse_date(value),
             None => self.zone.date_of(match self.at {

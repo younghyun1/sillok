@@ -4,10 +4,11 @@
 //! strings with millisecond precision (`2026-09-30T01:40:35.773Z`), which keeps
 //! event JSON byte-stable and readable in Git diffs.
 
+use std::borrow::Cow;
 use std::fmt::{Display, Formatter};
 
-use chrono::{DateTime, SecondsFormat, Utc};
-use serde::de::Error as DeError;
+use jiff::Timestamp as Instant;
+use serde::de::{Error as DeError, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::SillokError;
@@ -19,7 +20,7 @@ pub struct Timestamp(i64);
 impl Timestamp {
     /// Returns the current instant.
     pub fn now() -> Self {
-        Self(Utc::now().timestamp_millis())
+        Self::from_datetime(Instant::now())
     }
 
     /// Wraps raw milliseconds since the Unix epoch.
@@ -32,16 +33,21 @@ impl Timestamp {
         self.0
     }
 
-    /// Converts a chrono instant, truncating to milliseconds.
-    pub fn from_datetime(value: DateTime<Utc>) -> Self {
-        Self(value.timestamp_millis())
+    /// Floor signed fractions so that −0.1 ms stays in the previous UTC day.
+    pub fn from_datetime(value: Instant) -> Self {
+        Self(value.as_second() * 1_000 + i64::from(value.subsec_nanosecond()).div_euclid(1_000_000))
     }
 
-    /// Converts into a chrono instant.
-    pub fn to_datetime(self) -> Result<DateTime<Utc>, SillokError> {
-        match DateTime::<Utc>::from_timestamp_millis(self.0) {
-            Some(value) => Ok(value),
-            None => Err(SillokError::invalid(
+    /// The previous reader carried leap seconds into the next minute. Jiff clamps to 59.
+    pub(super) fn from_parsed(value: Instant, leap_second: bool) -> Self {
+        Self(Self::from_datetime(value).0 + i64::from(leap_second) * 1_000)
+    }
+
+    /// Convert a stored instant into Jiff's representable range.
+    pub fn to_datetime(self) -> Result<Instant, SillokError> {
+        match Instant::from_millisecond(self.0) {
+            Ok(value) => Ok(value),
+            Err(_) => Err(SillokError::invalid(
                 "invalid_timestamp",
                 format!("timestamp out of range: {} ms", self.0),
             )),
@@ -50,8 +56,17 @@ impl Timestamp {
 
     /// Parses an RFC 3339 instant with any offset.
     pub fn parse_rfc3339(raw: &str) -> Result<Self, SillokError> {
-        match DateTime::parse_from_rfc3339(raw) {
-            Ok(value) => Ok(Self::from_datetime(value.with_timezone(&Utc))),
+        let input = match rfc3339_input(raw) {
+            Some(input) => input,
+            None => {
+                return Err(SillokError::invalid(
+                    "invalid_timestamp",
+                    format!("invalid RFC 3339 timestamp `{raw}`"),
+                ));
+            }
+        };
+        match input.parse::<Instant>() {
+            Ok(value) => Ok(Self::from_parsed(value, raw.get(17..19) == Some("60"))),
             Err(error) => Err(SillokError::invalid(
                 "invalid_timestamp",
                 format!("invalid timestamp `{raw}`: {error}"),
@@ -62,16 +77,13 @@ impl Timestamp {
     /// Formats as RFC 3339 UTC with milliseconds; out-of-range values fall
     /// back to raw milliseconds so rendering never fails.
     pub fn to_rfc3339(self) -> String {
-        match self.to_datetime() {
-            Ok(value) => value.to_rfc3339_opts(SecondsFormat::Millis, true),
-            Err(_) => self.0.to_string(),
-        }
+        self.to_string()
     }
 
     /// Returns the `YYYY-MM` UTC month used to bucket sync files.
     pub fn utc_month(self) -> String {
         match self.to_datetime() {
-            Ok(value) => value.format("%Y-%m").to_string(),
+            Ok(value) => value.strftime("%Y-%m").to_string(),
             Err(_) => "invalid".to_string(),
         }
     }
@@ -79,27 +91,72 @@ impl Timestamp {
 
 impl Display for Timestamp {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.to_rfc3339())
+        match self.to_datetime() {
+            Ok(value) => write!(f, "{value:.3}"),
+            Err(_) => Display::fmt(&self.0, f),
+        }
     }
 }
 
 impl Serialize for Timestamp {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_rfc3339())
+        serializer.collect_str(self)
     }
 }
 
 impl<'de> Deserialize<'de> for Timestamp {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = match <std::borrow::Cow<'de, str>>::deserialize(deserializer) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        match DateTime::parse_from_rfc3339(&raw) {
-            Ok(value) => Ok(Self::from_datetime(value.with_timezone(&Utc))),
-            Err(error) => Err(D::Error::custom(error)),
+        deserializer.deserialize_str(TimestampVisitor)
+    }
+}
+
+/// Visit JSON strings without an intermediate owned buffer.
+struct TimestampVisitor;
+
+impl Visitor<'_> for TimestampVisitor {
+    type Value = Timestamp;
+
+    fn expecting(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str("an RFC 3339 timestamp")
+    }
+
+    fn visit_str<E: DeError>(self, raw: &str) -> Result<Timestamp, E> {
+        match Timestamp::parse_rfc3339(raw) {
+            Ok(value) => Ok(value),
+            Err(error) => Err(E::custom(error)),
         }
     }
+}
+
+/// Keep the archive grammar narrower than Temporal. Only long fractions need rewriting.
+fn rfc3339_input(raw: &str) -> Option<Cow<'_, str>> {
+    let suffix = match raw.split_at_checked(19) {
+        Some((clock, suffix)) if clock.as_bytes().get(16) == Some(&b':') => suffix,
+        _ => return None,
+    };
+    let offset = match suffix.strip_prefix('.') {
+        Some(digits) => {
+            let tail = digits.trim_start_matches(|c: char| c.is_ascii_digit());
+            if tail.len() == digits.len() {
+                return None;
+            }
+            tail
+        }
+        None => suffix,
+    };
+    match offset.as_bytes() {
+        [b'Z' | b'z'] => {}
+        [b'+' | b'-', tens, ones, b':', _, _] if (*tens, *ones) <= (b'2', b'3') => {}
+        _ => return None,
+    }
+    if suffix.len() - offset.len() > 10 {
+        let millis = match raw.get(..23) {
+            Some(value) => value,
+            None => return None,
+        };
+        return Some(Cow::Owned(format!("{millis}{offset}")));
+    }
+    Some(Cow::Borrowed(raw))
 }
 
 #[cfg(test)]
@@ -117,6 +174,45 @@ mod tests {
     fn parse_accepts_offsets() {
         let parsed = Timestamp::parse_rfc3339("2026-09-29T19:40:35.773-06:00");
         assert!(matches!(parsed, Ok(ts) if ts.as_millis() == 1_790_732_435_773));
+    }
+
+    #[test]
+    fn previous_release_precision_and_offsets() {
+        for (input, expected) in [
+            ("1969-12-31T23:59:59.9999Z", "1969-12-31T23:59:59.999Z"),
+            ("1969-12-31T23:59:58.999999999Z", "1969-12-31T23:59:58.999Z"),
+            ("2016-12-31T23:59:60Z", "2017-01-01T00:00:00.000Z"),
+            (
+                "2016-12-31T23:59:59.123456789123Z",
+                "2016-12-31T23:59:59.123Z",
+            ),
+            ("2026-01-01T00:00:00+23:59", "2025-12-31T00:01:00.000Z"),
+        ] {
+            assert!(
+                matches!(Timestamp::parse_rfc3339(input), Ok(value) if value.to_rfc3339() == expected),
+                "{input}"
+            );
+        }
+        assert_eq!(
+            Timestamp::from_millis(i64::MAX).to_rfc3339(),
+            i64::MAX.to_string()
+        );
+        assert_eq!(Timestamp::from_millis(i64::MIN).utc_month(), "invalid");
+    }
+
+    #[test]
+    fn reject_non_archive_temporal_forms() {
+        for raw in [
+            "2026-01-01T12:00Z",
+            "2026-01-01T12:00:00+0100",
+            "2026-01-01T12:00:00.5",
+            "2026-01-01T12:00:00+24:00",
+            "2026-01-01T12:00:00Z[UTC]",
+        ] {
+            assert!(
+                matches!(Timestamp::parse_rfc3339(raw), Err(error) if error.code() == "invalid_timestamp")
+            );
+        }
     }
 
     #[test]

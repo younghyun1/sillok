@@ -26,8 +26,21 @@ fn previous_release_outputs_survive_reopen() -> TestResult {
         ("events.jsonl", &["export", "--events"]),
         ("day.json", &["day", "--date", "2026-03-08"]),
         ("day.human", &["--human", "day", "--date", "2026-03-08"]),
-        ("query.json", &["--full", "query", "--from", "2026-03-07", "--to", "2026-03-09"]),
-        ("tree.json", &["tree", "01a291d0-8d58-7554-a784-d233b3ce8b21"]),
+        (
+            "query.json",
+            &[
+                "--full",
+                "query",
+                "--from",
+                "2026-03-07",
+                "--to",
+                "2026-03-09",
+            ],
+        ),
+        (
+            "tree.json",
+            &["tree", "01a291d0-8d58-7554-a784-d233b3ce8b21"],
+        ),
         ("events.jsonl", &["export", "--events"]),
     ];
     for (name, args) in probes {
@@ -35,7 +48,12 @@ fn previous_release_outputs_survive_reopen() -> TestResult {
             Ok(bytes) => bytes,
             Err(error) => return Err(Box::new(error)),
         };
-        let output = match run_with(&sandbox.store, sandbox.dir.path(), args, &[("SILLOK_TZ", "America/Denver")]) {
+        let output = match run_with(
+            &sandbox.store,
+            sandbox.dir.path(),
+            args,
+            &[("SILLOK_TZ", "America/Denver")],
+        ) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
