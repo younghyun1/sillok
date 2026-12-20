@@ -9,7 +9,7 @@ use sillok_core::{
 use unicode_normalization::UnicodeNormalization;
 
 /// Fold only when needed. Preserve accent distinctions and match canonically equivalent names.
-fn normalize(text: &str) -> String {
+pub(super) fn normalize(text: &str) -> String {
     text.chars().flat_map(char::to_lowercase).nfc().collect()
 }
 
@@ -26,7 +26,33 @@ pub(super) fn register(conn: &Connection) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
+    match conn.create_scalar_function("sillok_terms", 1, flags, |ctx| match ctx.get_raw(0) {
+        ValueRef::Text(bytes) => match std::str::from_utf8(bytes) {
+            Ok(value) => Ok(Some(terms(value))),
+            Err(error) => Err(error.into()),
+        },
+        _ => Ok(None),
+    }) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
     Ok(())
+}
+
+/// Preserve matches for both the native ASCII lower() path and the NFC
+/// Unicode path. A combining mark can otherwise absorb the last ASCII letter.
+fn terms(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
+    let lower: String = text.chars().flat_map(char::to_lowercase).collect();
+    if unicode_normalization::is_nfc(&lower) {
+        return lower;
+    }
+    let mut combined: String = lower.nfc().collect();
+    combined.push('\n');
+    combined.push_str(&lower);
+    combined
 }
 
 /// A named parameter reuses one binding even inside report queries with preceding positional bindings.

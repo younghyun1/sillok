@@ -86,10 +86,14 @@ mod root_key;
 pub mod samples;
 pub mod schema;
 mod search;
+mod search_index;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod search_tests;
 pub mod sections;
 pub mod security;
 pub mod selection;
 pub mod shelf;
+mod shortlist;
 mod signed_history;
 pub mod snooze;
 #[cfg(not(target_arch = "wasm32"))]

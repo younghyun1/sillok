@@ -97,6 +97,10 @@ pub fn initialize(conn: &Connection, _path: &Path, profile: Uuid) -> Result<(), 
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match super::search_index::build(conn) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match conn.execute("INSERT INTO store_meta VALUES('store_version',?1) ON CONFLICT(store_meta_key) DO UPDATE SET store_meta_value=excluded.store_meta_value",[VAULT_VERSION]) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),

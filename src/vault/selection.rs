@@ -53,6 +53,10 @@ impl Selection {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        match super::shortlist::narrow(conn, query, &mut sel) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         match query.pane {
             Pane::Inbox => sel
                 .sql

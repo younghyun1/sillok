@@ -40,7 +40,22 @@ pub(super) fn open(conn: &mut Connection, profile: Uuid) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     match revision.as_deref() {
-        Some("6") => return Ok(()),
+        Some("7") => return Ok(()),
+        Some("6") => {
+            let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            match super::search_index::install(&tx) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            match tx.commit() {
+                Ok(_) => {}
+                Err(error) => return Err(error.into()),
+            }
+            return Ok(());
+        }
         Some("5") => {
             let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
                 Ok(value) => value,

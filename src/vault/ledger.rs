@@ -124,6 +124,12 @@ pub(crate) fn finish(
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
+    if generation.rem_euclid(32) == 0 {
+        match super::search_index::flush(conn) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
     Ok(())
 }
 

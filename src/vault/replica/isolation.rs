@@ -18,7 +18,7 @@ pub(in crate::vault) fn install(conn: &Connection) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    Ok(())
+    crate::vault::search_index::install(conn)
 }
 
 /// Writes follow ledger order. Once an unpublished operation is refused, a
