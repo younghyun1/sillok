@@ -100,7 +100,11 @@ impl App {
         }
         if self.session.is_none() {
             match intent {
-                Ui::Gate(value) => self.gate.input(value),
+                Ui::Gate(super::gate::GateInput::Browse) => return self.gate.choose_file(),
+                Ui::Gate(value) => {
+                    self.error = None;
+                    self.gate.input(value)
+                }
                 Ui::SubmitGate => return self.submit_gate(false),
                 Ui::Keychain => return self.submit_gate(true),
                 Ui::Retry => return self.run(Job::Inspect, Work::Inspect),

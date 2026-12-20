@@ -10,6 +10,10 @@ mod audit_outcomes;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod branch_tests;
 mod briefing;
+#[cfg(not(target_arch = "wasm32"))]
+mod bundle;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod bundle_tests;
 pub mod callbacks;
 pub mod candidates;
 pub mod catalog;
@@ -67,6 +71,8 @@ pub mod replica;
 pub mod report;
 pub mod reservation;
 pub mod responsibility;
+#[cfg(not(target_arch = "wasm32"))]
+mod restore;
 pub mod review;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod review_tests;

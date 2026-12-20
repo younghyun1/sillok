@@ -161,3 +161,74 @@ fn wrap(
     };
     wrapper.seal(&context, key.expose())
 }
+
+/// Only the high-entropy offline kit protects an exported, independently
+/// keyed SQLCipher image. The entire encrypted file digest is authenticated.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Backup {
+    version: u16,
+    pub profile: Uuid,
+    pub bytes: u64,
+    pub digest: [u8; 32],
+    wrapped: Ciphertext,
+}
+
+impl Backup {
+    /// Bind the size and digest to the profile before copying the image.
+    pub fn create(
+        kit: &Kit,
+        profile: Uuid,
+        bytes: u64,
+        digest: [u8; 32],
+        key: &Key,
+    ) -> Result<Self> {
+        let context = match serde_json::to_vec(&(
+            "sillok-sqlcipher-backup-v1",
+            VERSION,
+            profile,
+            bytes,
+            digest,
+        )) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let wrapped = match kit.0.seal(&context, key.expose()) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            version: VERSION,
+            profile,
+            bytes,
+            digest,
+            wrapped,
+        })
+    }
+
+    /// Opening the wrapping key never implies that the image itself was verified.
+    pub fn open(&self, kit: &Kit) -> Result<Key> {
+        if self.version != VERSION
+            || self.profile.is_nil()
+            || self.bytes == 0
+            || !self.bytes.is_multiple_of(4096)
+        {
+            return Err(Error::Version);
+        }
+        let context = match serde_json::to_vec(&(
+            "sillok-sqlcipher-backup-v1",
+            self.version,
+            self.profile,
+            self.bytes,
+            self.digest,
+        )) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let key = match kit.0.open(&context, &self.wrapped) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Key::read(&key)
+    }
+}

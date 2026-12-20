@@ -73,6 +73,7 @@ fun Settings(screen: Screen, library: Library, openBrowser: (String) -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Heading("Settings")
+            Caption("Lock Vault to save or verify an encrypted backup with your offline key.")
             Panel {
                 Heading("Reminders")
                 if (!screen.app.trusted) Caption("Unlock again with background access to allow actions after restart.")

@@ -15,6 +15,12 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun Gate(screen: Screen) {
+    var backup by remember { mutableStateOf<BackupMode?>(null) }
+    val mode = backup
+    if (mode != null) {
+        BackupFiles(screen, mode) { backup = null }
+        return
+    }
     val enrolled = screen.enrolled
     var recovery by remember { mutableStateOf(false) }
     var kit by remember { mutableStateOf("") }
@@ -60,6 +66,13 @@ fun Gate(screen: Screen) {
                     enabled = password.isNotEmpty() && (!fresh || (password.trim().length >= 15 && password == repeat && proof.length == 8 && kit.endsWith(proof))) &&
                         (!recovery || prior.length >= 52)) {
                     Text(if (recovery) "Replace password and key" else if (fresh) "Create vault" else "Unlock")
+                }
+                if (!recovery) {
+                    val option = if (enrolled) BackupMode.Save else BackupMode.Restore
+                    Row {
+                        TextButton(onClick = { backup = option }) { Text(option.title) }
+                        TextButton(onClick = { backup = BackupMode.Check }) { Text(BackupMode.Check.title) }
+                    }
                 }
                 if (enrolled) TextButton(onClick = {
                     recovery = !recovery

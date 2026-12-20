@@ -19,8 +19,8 @@ use zeroize::Zeroizing;
 
 #[derive(uniffi::Object)]
 pub struct Mobile {
-    path: PathBuf,
-    host: Mutex<Option<Host>>,
+    pub(crate) path: PathBuf,
+    pub(crate) host: Mutex<Option<Host>>,
 }
 
 #[uniffi::export]

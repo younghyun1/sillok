@@ -73,7 +73,11 @@ pub(super) fn select(path: &Path) -> Result<Header, Error> {
             ));
         }
     }
-    files::header(&with_suffix(path, ".keys"))
+    let keys = with_suffix(path, ".keys");
+    if !keys.exists() && path.exists() && with_suffix(path, ".restoring").exists() {
+        return super::restore::pending(path);
+    }
+    files::header(&keys)
 }
 
 /// Nothing may write to a database while the journal selects a stale header.
@@ -197,7 +201,7 @@ impl Vault {
     }
 
     /// Stop WAL writes before copying. Until publication, failure leaves the original credentials usable.
-    fn prepare(&self, key: &Key) -> Result<NamedTempFile, Error> {
+    pub(super) fn prepare(&self, key: &Key) -> Result<NamedTempFile, Error> {
         match current(&self.path, &self.header) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -205,16 +209,6 @@ impl Vault {
         match cipher::checkpoint(&self.conn) {
             Ok(_) => {}
             Err(error) => return Err(error),
-        }
-        let mode = match self
-            .conn
-            .query_row("PRAGMA journal_mode=DELETE", [], |r| r.get::<_, String>(0))
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if mode != "delete" {
-            return Err(Error::Busy("stop all clients before recovery".into()));
         }
         let mut input = match File::open(&self.path) {
             Ok(value) => value,
@@ -240,6 +234,15 @@ impl Vault {
         match schema::verify(&copy, self.profile()) {
             Ok(_) => {}
             Err(error) => return Err(error),
+        }
+        let mode = match copy.query_row("PRAGMA journal_mode=DELETE", [], |row| {
+            row.get::<_, String>(0)
+        }) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if mode != "delete" {
+            return Err(Error::Busy("database copy is busy".into()));
         }
         match clear_credentials(&mut copy) {
             Ok(_) => {}

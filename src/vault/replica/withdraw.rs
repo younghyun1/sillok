@@ -218,7 +218,7 @@ pub(super) fn fence(conn: &Connection, id: Uuid, role: Role, now: Timestamp) -> 
 
 /// Promotion re-arms previously inert reminders in the same transaction as the role update.
 /// Page by key so memory stays bounded even for a large shared list.
-pub(super) fn enable(
+pub(in crate::vault) fn enable(
     conn: &Connection,
     archive: Uuid,
     account: Uuid,

@@ -175,6 +175,16 @@ struct Gate: View {
                         }
                     }
                 }
+                if let enrolled = model.enrolled, !recovering, !model.busy {
+                    Section("Encrypted backups") {
+                        if enrolled {
+                            NavigationLink("Back up vault") { BackupFiles(model: model, mode: .save) }
+                        } else {
+                            NavigationLink("Restore a lost device") { BackupFiles(model: model, mode: .restore) }
+                        }
+                        NavigationLink("Verify backup") { BackupFiles(model: model, mode: .drill) }
+                    }
+                }
             }
         }
     }

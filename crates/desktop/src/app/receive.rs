@@ -32,6 +32,21 @@ impl App {
         }
         let reply = match result {
             Err(error) => return self.rejected(job, error),
+            Ok(Payload::File(message)) => {
+                let stage = if self
+                    .gate
+                    .report
+                    .as_ref()
+                    .is_some_and(|info| info.version.is_none())
+                {
+                    super::gate::Stage::Create
+                } else {
+                    super::gate::Stage::Unlock
+                };
+                self.gate.input(super::gate::GateInput::Visit(stage));
+                self.gate.notice = Some(message);
+                return Task::none();
+            }
             Ok(Payload::Found(report)) => {
                 self.gate.found(report);
                 return operation::focus("password");

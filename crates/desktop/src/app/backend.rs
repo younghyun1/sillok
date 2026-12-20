@@ -2,7 +2,7 @@
 
 use super::{
     events::Message,
-    gate::{Gate, Stage},
+    gate::{Gate, Stage, Transfer},
     jobs::{Job, Payload, Work},
     model::App,
 };
@@ -99,6 +99,58 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
             }
         }
         Work::Unlock(mut gate, device) => {
+            if let Stage::File(transfer) = gate.source {
+                let Some(file) = gate.file.as_deref() else {
+                    return Err(unexpected());
+                };
+                let current = match Kit::parse(&gate.old_kit) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                match transfer {
+                    Transfer::Backup => {
+                        let vault = match Vault::unlock(path, &gate.password) {
+                            Ok(value) => value,
+                            Err(error) => return Err(error),
+                        };
+                        match vault.backup_file(file, &current) {
+                            Ok(_) => {}
+                            Err(error) => return Err(error),
+                        }
+                        return Ok(Payload::File(
+                            "Backup saved and verified. Keep the recovery key separate.",
+                        ));
+                    }
+                    Transfer::Drill => {
+                        match Vault::check_backup(file, &current) {
+                            Ok(_) => {}
+                            Err(error) => return Err(error),
+                        }
+                        return Ok(Payload::File(
+                            "Backup verified in temporary storage. No profile was replaced.",
+                        ));
+                    }
+                    Transfer::Restore => {
+                        let Some(kit) = &gate.kit else {
+                            return Err(unexpected());
+                        };
+                        let next = match Kit::parse(kit) {
+                            Ok(value) => value,
+                            Err(error) => return Err(error.into()),
+                        };
+                        let cost = match Cost::DESKTOP.calibrate() {
+                            Ok(value) => value,
+                            Err(error) => return Err(error.into()),
+                        };
+                        match Vault::restore_file(path, file, &current, &gate.password, &next, cost)
+                        {
+                            Ok(_) => {}
+                            Err(error) => return Err(error),
+                        }
+                        gate.source = Stage::Unlock;
+                    }
+                }
+            }
             match unlock(path, &mut gate, device) {
                 Ok(_) => {}
                 Err(error) => return Err(error),

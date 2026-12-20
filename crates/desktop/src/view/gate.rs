@@ -30,6 +30,7 @@ pub fn screen(app: &App) -> View<'_> {
     }
     let gate = &app.gate;
     let (title, description, submit) = match gate.stage {
+        Stage::File(transfer) => super::backups::words(transfer),
         Stage::Inspect => (
             "Opening Sillok",
             "Checking this profile on your device.",
@@ -70,11 +71,20 @@ pub fn screen(app: &App) -> View<'_> {
     if matches!(gate.stage, Stage::Create | Stage::Upgrade | Stage::Recover) {
         fields=fields.push(small("Development build. Use test data until encryption and recovery have had independent review.").color(app.ink().warning));
     }
+    if let Some(message) = gate.notice {
+        fields = fields.push(small(message).color(app.ink().accent));
+    }
     if let Some(error) = &app.error {
         fields = fields.push(text(error.as_str()).size(14).color(app.ink().danger));
     }
     if app.busy {
-        fields = fields.push(small("Unlocking locally…"));
+        fields = fields.push(small(if matches!(gate.stage, Stage::File(_)) {
+            "Verifying encrypted backup…"
+        } else {
+            "Unlocking locally…"
+        }));
+    } else if let Stage::File(transfer) = gate.stage {
+        fields = fields.push(super::backups::form(gate, transfer, submit));
     } else if gate.stage == Stage::Inspect {
         if app.error.is_some() {
             fields = fields.push(labelled("Retry", Ui::Retry, Kind::Outline));
@@ -177,6 +187,9 @@ pub fn screen(app: &App) -> View<'_> {
                 Ui::Gate(Input::ToggleRecovery),
                 Kind::Quiet,
             ));
+        }
+        if matches!(gate.stage, Stage::Create | Stage::Unlock) {
+            fields = fields.push(super::backups::choices(gate.stage));
         }
         fields = fields.push(
             row![

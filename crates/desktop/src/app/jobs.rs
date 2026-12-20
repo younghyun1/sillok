@@ -63,6 +63,7 @@ impl Write {
 /// Gate inspection never requires starting a helper.
 pub enum Payload {
     Found(Inspection),
+    File(&'static str),
     Reply(Reply),
 }
 

@@ -14,7 +14,15 @@ pub enum Stage {
     Resume,
     Unlock,
     Recover,
+    File(Transfer),
     Kit,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Transfer {
+    Backup,
+    Drill,
+    Restore,
 }
 
 #[derive(Clone)]
@@ -26,12 +34,17 @@ pub enum GateInput {
     Remember,
     ToggleRecovery,
     Back,
+    Visit(Stage),
+    Browse,
+    Chosen(Option<std::path::PathBuf>),
     Reviewed,
 }
 
 #[derive(Default)]
 pub struct Gate {
     pub stage: Stage,
+    pub file: Option<std::path::PathBuf>,
+    pub notice: Option<&'static str>,
     pub source: Stage,
     pub report: Option<Inspection>,
     pub password: Zeroizing<String>,
@@ -81,6 +94,18 @@ impl Gate {
                     ..Self::default()
                 };
             }
+            GateInput::Visit(stage) => {
+                *self = Self {
+                    stage,
+                    source: stage,
+                    report: self.report.take(),
+                    ..Self::default()
+                };
+            }
+            GateInput::Chosen(Some(file)) if matches!(self.stage, Stage::File(_)) => {
+                self.file = Some(file)
+            }
+            GateInput::Browse | GateInput::Chosen(_) => {}
             GateInput::Back => {
                 self.stage = self.source;
                 self.kit = None;
@@ -94,13 +119,29 @@ impl Gate {
         if device && self.stage == Stage::Unlock {
             return Ok(true);
         }
+        if let Stage::File(transfer) = self.stage {
+            if !self.file.as_ref().is_some_and(|path| path.is_absolute()) {
+                return Err("Choose a local file.");
+            }
+            if Kit::parse(&self.old_kit).is_err() {
+                return Err("Enter the complete offline recovery key.");
+            }
+            if transfer == Transfer::Drill {
+                return Ok(true);
+            }
+            if transfer == Transfer::Restore && !self.reviewed {
+                return Err("Confirm that the old installation is retired.");
+            }
+        }
         if self.password.is_empty() || self.password.len() > 1024 {
             return Err("Enter a password.");
         }
         match self.stage {
             Stage::Inspect => Err("Finish inspecting the profile first."),
-            Stage::Unlock | Stage::Resume => Ok(true),
-            Stage::Create | Stage::Upgrade | Stage::Recover => {
+            Stage::Unlock | Stage::Resume | Stage::File(Transfer::Backup | Transfer::Drill) => {
+                Ok(true)
+            }
+            Stage::Create | Stage::Upgrade | Stage::Recover | Stage::File(Transfer::Restore) => {
                 if self.password.trim().chars().count() < 15 {
                     return Err("Choose a password of at least 15 characters.");
                 }
@@ -132,5 +173,27 @@ impl Gate {
                 }
             }
         }
+    }
+}
+
+impl Gate {
+    /// Use the OS document picker. Only the local UI observes the chosen path.
+    pub fn choose_file(&self) -> iced::Task<super::events::Message> {
+        use super::events::{Message, Ui};
+        let Stage::File(transfer) = self.stage else {
+            return iced::Task::none();
+        };
+        iced::Task::perform(
+            async move {
+                let dialog = rfd::AsyncFileDialog::new().add_filter("Sillok backup", &["sillok"]);
+                let file = if transfer == Transfer::Backup {
+                    dialog.set_file_name("Sillok.sillok").save_file().await
+                } else {
+                    dialog.pick_file().await
+                };
+                file.map(|handle| handle.path().to_owned())
+            },
+            |file| Message::Ui(Ui::Gate(GateInput::Chosen(file))),
+        )
     }
 }

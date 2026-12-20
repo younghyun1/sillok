@@ -2,6 +2,7 @@ pub mod activity;
 pub mod agenda;
 pub mod archives;
 pub mod art;
+pub mod backups;
 pub mod details;
 pub mod gate;
 pub mod heatmap;

@@ -62,6 +62,9 @@ struct SettingsView: View {
                         Sharing(model: model, account: account, library: library)
                     }
                 }
+                Section("Encrypted backups") {
+                    Text("Lock Vault to save or verify an encrypted backup with your offline recovery key.").font(.footnote)
+                }
                 Section("Encryption and sync policy") {
                     ForEach(layers, id: \.self) { Text($0).font(.footnote) }
                 }

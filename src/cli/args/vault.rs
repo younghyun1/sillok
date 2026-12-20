@@ -64,8 +64,27 @@ pub enum Operation {
         #[arg(long)]
         kit_out: PathBuf,
     },
-    /// Verify and write an encrypted, self-contained database and key header.
-    Backup { destination: PathBuf },
+    /// Back up the native vault. With --kit, create a portable .sillok file.
+    Backup {
+        destination: PathBuf,
+        /// Current offline kit. Without it, keep the original two-file database format.
+        #[arg(long)]
+        kit: Option<PathBuf>,
+    },
+    /// Verify a portable .sillok backup in an isolated directory without installing it.
+    VerifyBackup {
+        source: PathBuf,
+        #[arg(long)]
+        kit: PathBuf,
+    },
+    /// Restore a lost installation to a new --store path. Never run both copies.
+    RestoreBackup {
+        source: PathBuf,
+        #[arg(long)]
+        kit: PathBuf,
+        #[arg(long)]
+        kit_out: PathBuf,
+    },
     /// Recover the original plaintext bytes to a new path before any v2 edits.
     Rollback {
         destination: PathBuf,

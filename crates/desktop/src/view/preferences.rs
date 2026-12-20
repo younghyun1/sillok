@@ -84,6 +84,7 @@ pub fn settings(app: &App) -> View<'_> {
         .push(small("After unlock the local helper can sync, read the vault and handle private reminders while this window is closed."))
         .push(action(icon::users(),"Accounts and archives",Ui::Setting(S::Login),Kind::Outline))
         .push(labelled("Forget the device key",Ui::Setting(S::Forget),Kind::Danger))
+        .push(small("Lock first to make or check an encrypted backup. Restoring a lost device requires an empty profile and the original recovery key."))
         .push(action(icon::lock_keyhole(),"Lock vault",Ui::Panel(Panel::ConfirmLock),Kind::Primary))
         .push(rule::horizontal(1)).push(heading("Encryption and sync policy",17));
     for layer in &app.security {

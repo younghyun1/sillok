@@ -2,6 +2,7 @@
 uniffi::setup_scaffolding!();
 pub mod account;
 pub mod actions;
+pub mod backup;
 pub mod browse;
 pub mod code;
 pub mod composer;

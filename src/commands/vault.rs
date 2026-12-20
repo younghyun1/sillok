@@ -259,17 +259,15 @@ pub fn dispatch(
             }
             json!({"changed":true})
         }
-        Operation::Backup { destination } => {
-            let vault = match open(path, stdin) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            match vault.backup(&destination) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-            json!({"encrypted":true,"verified":true})
+        Operation::Backup { destination, kit } => {
+            return super::backup::export(path, stdin, &destination, kit.as_deref());
         }
+        Operation::VerifyBackup { source, kit } => return super::backup::check(&source, &kit),
+        Operation::RestoreBackup {
+            source,
+            kit,
+            kit_out,
+        } => return super::backup::restore(path, stdin, &source, &kit, &kit_out),
         Operation::Rollback {
             destination,
             plaintext: true,

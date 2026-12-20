@@ -112,6 +112,10 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        match super::restore::finish(path, &header) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         let mode =
             match conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0)) {
                 Ok(value) => value,
@@ -232,11 +236,19 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let snapshot = match cipher::connect(target, &self.key) {
+        let mut snapshot = match cipher::connect(target, &self.key) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
         match schema::verify(&snapshot, self.profile()) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match super::replica::status::clear_credentials(&mut snapshot) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match cipher::checkpoint(&snapshot) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
