@@ -2,3 +2,7 @@
 # Local profiling may opt into RUSTFLAGS=-Ctarget-cpu=native.
 [unstable]
 build-std = ["core", "alloc", "std", "panic_unwind"]
+[env]
+# Use version-prefixed AWS-LC symbols. Some distributions also expose AWS-LC
+# as libcrypto.so, masking the OpenSSL API required by bundled SQLCipher.
+AWS_LC_SYS_USE_SYSTEM = "0"
