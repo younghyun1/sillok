@@ -1,0 +1,36 @@
+[package]
+name = "sillok-helper"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sillok.workspace = true
+sillok-wire.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+tokio = { workspace = true, features = ["signal", "process", "io-util"] }
+crossbeam-channel.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
+
+[target.'cfg(unix)'.dependencies]
+tikv-jemallocator.workspace = true
+rustix = { workspace = true, features = ["time"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-util.workspace = true
+zbus = { version = "6.8.0", default-features = false, features = ["tokio", "proxy", "service"] }
+ksni = { version = "0.3.9", default-features = false, features = ["tokio"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security", "Win32_System_WinRT", "Win32_System_RemoteDesktop", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Foundation", "Data_Xml_Dom", "UI_Notifications"] }

@@ -45,13 +45,43 @@ impl Vault {
         Self::open(path, header, key)
     }
 
-    /// Accept a trusted OS credential only after interactive authorization by its adapter.
-    pub fn trusted(path: &Path, key: Key) -> Result<Self, Error> {
+    /// An OS credential is a separate wrapping key. Its ciphertext is bound to the current password header.
+    pub fn trusted(path: &Path, wrapping: &Key) -> Result<Self, Error> {
         let header = match read_header(path) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let context = match serde_json::to_vec(&("sillok-device-unlock-v1", &header)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let sealed = match files::header(&with_suffix(path, ".trusted")) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let bytes = match wrapping.open(&context, &sealed) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let key = match Key::read(&bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        drop(bytes);
         Self::open(path, header, key)
+    }
+
+    /// Keep the OS key out of the vault and the database key out of the OS credential store.
+    pub fn remember(&self, wrapping: &Key) -> Result<(), Error> {
+        let context = match serde_json::to_vec(&("sillok-device-unlock-v1", &self.header)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let sealed = match wrapping.seal(&context, self.key.expose()) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        files::write(&with_suffix(&self.path, ".trusted"), &sealed, true)
     }
 
     /// Recovery rotates the password and kit. Neither old credential can unlock the new wrapper.

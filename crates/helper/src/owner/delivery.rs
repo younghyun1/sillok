@@ -1,0 +1,101 @@
+//! Native result handling and subscription invalidation.
+use super::{Error, Event, Owner, Platform, Reply, Timestamp};
+impl Owner {
+    /// Process adapter acknowledgements only in the originating vault.
+    pub(super) fn native(&mut self, event: Event) -> Result<(), Error> {
+        let now = Timestamp::now();
+        match event {
+            Event::Wake if !self.muted => {
+                let due = match self.vault.claim(now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                if let Some(alert) = due
+                    && self.out.platform.try_send(Platform::Send(alert)).is_err()
+                {
+                    match self.vault.submitted(alert.handle, None, now) {
+                        Ok(_) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+            Event::Reconcile => return self.rearm(),
+            Event::Submitted { handle, platform } => {
+                let valid = match self.vault.submitted(handle, platform.as_deref(), now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                if platform.is_none() {
+                    self.issue(
+                        "The notification service declined a request. A retry is scheduled.",
+                    );
+                }
+                if !valid && platform.is_some() {
+                    let cancel = sillok::vault::delivery::Cancellation { handle, platform };
+                    if self
+                        .out
+                        .platform
+                        .try_send(Platform::Cancel(cancel))
+                        .is_err()
+                    {
+                        self.issue("Could not remove a stale banner.");
+                    }
+                }
+            }
+            Event::Withdrawn(handle) => {
+                self.pending.remove(&handle);
+                match self.vault.withdrawn(handle) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            Event::Action(handle, click) => match self.vault.click(handle, click, now) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            },
+            Event::Screen(locked) => {
+                self.hidden = locked;
+                self.notify();
+            }
+            Event::Mute => return self.toggle(),
+            Event::Fault(message) => self.issue(message),
+            Event::Wake | Event::Local(..) | Event::Quit => {}
+        }
+        Ok(())
+    }
+
+    /// Device-wide mute lasts until explicitly resumed or the session ends.
+    pub(super) fn toggle(&mut self) -> Result<(), Error> {
+        if self.muted {
+            match self.rearm() {
+                Ok(()) => {}
+                Err(error) => return Err(error),
+            }
+            self.muted = false;
+            self.arm(None);
+            Ok(())
+        } else {
+            match self.vault.cancel_all() {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            self.muted = true;
+            self.arm(None);
+            Ok(())
+        }
+    }
+
+    /// A fresh generation signals subscribers, who reload only their active view.
+    pub(super) fn notify(&mut self) {
+        for stream in self.waiters.drain(..) {
+            let result = if self.hidden {
+                Reply::Locked
+            } else {
+                Reply::Changed(self.generation)
+            };
+            if self.out.replies.try_send((stream, result)).is_err() {
+                tracing::debug!("Waiter disconnected");
+            }
+        }
+    }
+}

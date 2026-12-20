@@ -149,7 +149,12 @@ impl Vault {
                 };
                 Ok(Reply::Work(outcome))
             }
-            Request::Wait { .. } | Request::Lock => Err(super::api::unexpected()),
+            Request::Diagnostics
+            | Request::TestAlert
+            | Request::ForgetDevice
+            | Request::ToggleMute
+            | Request::Wait { .. }
+            | Request::Lock => Err(super::api::unexpected()),
         }
     }
 }

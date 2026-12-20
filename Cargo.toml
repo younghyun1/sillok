@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/wire"]
+members = ["crates/core", "crates/wire", "crates/helper"]
 exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"
@@ -16,6 +16,11 @@ repository = "https://github.com/younghyun1/sillok"
 sqlcipher-src = { path = "crates/sqlcipher-source" }
 
 [workspace.dependencies]
+tokio = { version = "1.54.2", default-features = false, features = ["sync", "net", "macros", "parking_lot", "rt", "time"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
+crossbeam-channel = { version = "0.5.17", default-features = false, features = ["std"] }
+windows = { version = "0.101.0", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["std", "fmt", "json", "env-filter", "smallvec"] }
 sillok = { path = ".", version = "2.0.0-alpha.1" }
 interprocess = { version = "2.4.11", default-features = false }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
@@ -105,7 +110,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-tracing-subscriber = { version = "0.3.24", default-features = false, features = ["std", "fmt", "json", "env-filter", "smallvec"] }
+tracing-subscriber.workspace = true
 uuid = { workspace = true, features = ["v7", "v5", "v4"] }
 zstd = { version = "0.14.5", default-features = false }
 

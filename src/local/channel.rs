@@ -29,7 +29,12 @@ impl Client {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let location = match socket::path(header.profile, false) {
+        Self::profile(header.profile)
+    }
+
+    /// Resolve a local activation without accepting any caller-controlled filesystem path.
+    pub fn profile(profile: Uuid) -> Result<Self, Error> {
+        let location = match socket::path(profile, false) {
             Ok(value) => value,
             Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Err(locked());

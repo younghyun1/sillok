@@ -23,6 +23,10 @@ use uuid::Uuid;
 )]
 pub enum Request {
     State,
+    Diagnostics,
+    ToggleMute,
+    TestAlert,
+    ForgetDevice,
     Page(Query),
     Report {
         query: Query,
@@ -92,6 +96,11 @@ pub struct State {
 )]
 pub enum Reply {
     State(Box<State>),
+    Diagnostics {
+        wake: Option<i64>,
+        muted: bool,
+        issues: Vec<String>,
+    },
     Page(Page),
     Report(Report),
     Detail(Box<Detail>),

@@ -1,0 +1,184 @@
+import AppKit
+import UserNotifications
+
+/// The signed status item has no vault access. Its only input is an inherited pipe.
+struct Registration: Decodable, Sendable {
+    let op: String
+    var handle: UUID?
+    var strong: Bool?
+    var wake: Int64?
+    var muted: Bool?
+}
+
+@main
+@MainActor
+final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    private let center = UNUserNotificationCenter.current()
+    private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private var live = Set<String>()
+    private var muted = false
+    private var wake: Int64?
+
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = SillokReminders()
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        center.delegate = self
+        let actions = [("done", "Done"), ("snooze", "Snooze"), ("skip", "Skip")].map {
+            UNNotificationAction(identifier: $0.0, title: $0.1, options: [])
+        }
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "REMINDER", actions: actions, intentIdentifiers: [], options: [.customDismissAction])
+        ])
+        status.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "Sillok")
+        rebuildMenu()
+        observeSession()
+        Task.detached {
+            while let line = readLine() {
+                guard line.utf8.count <= 2048, let command = try? JSONDecoder().decode(Registration.self, from: Data(line.utf8)) else {
+                    await self.emit(["event": "fault"])
+                    continue
+                }
+                await self.dispatch(command)
+            }
+            await self.close()
+        }
+    }
+
+    private func observeSession() {
+        let distributed = DistributedNotificationCenter.default()
+        for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+            distributed.addObserver(self, selector: #selector(screen(_:)), name: Notification.Name(name), object: nil)
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refresh), name: NSWorkspace.didWakeNotification, object: nil)
+        for name in [Notification.Name.NSSystemTimeZoneDidChange, Notification.Name.NSSystemClockDidChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+        }
+    }
+
+    private func rebuildMenu() {
+        let menu = NSMenu()
+        let text: String
+        if let wake, !muted {
+            let date = Date(timeIntervalSince1970: Double(wake) / 1000)
+            text = "Next " + date.formatted(date: .abbreviated, time: .shortened)
+        } else {
+            text = muted ? "Reminders muted" : "No pending reminders"
+        }
+        menu.addItem(withTitle: text, action: nil, keyEquivalent: "")
+        for (label, action) in [
+            ("Open Today", #selector(open)),
+            (muted ? "Resume reminders" : "Mute here", #selector(mute)),
+            ("Lock vault and stop reminders", #selector(lock))
+        ] {
+            menu.addItem(withTitle: label, action: action, keyEquivalent: "").target = self
+        }
+        status.menu = menu
+    }
+
+    @objc private func open() { emit(["event": "open"]) }
+    @objc private func mute() { emit(["event": "mute"]) }
+    @objc private func lock() { emit(["event": "quit"]) }
+    @objc private func refresh() { emit(["event": "reconcile"]) }
+    @objc private func screen(_ note: Notification) {
+        emit(["event": "screen", "locked": note.name.rawValue == "com.apple.screenIsLocked"])
+    }
+
+    private func dispatch(_ request: Registration) async {
+        switch request.op {
+        case "state":
+            muted = request.muted ?? false
+            wake = request.wake
+            rebuildMenu()
+        case "cancel":
+            guard let id = request.handle?.uuidString else { return }
+            withdraw([id])
+            live.remove(id)
+            emit(["event": "withdrawn", "handle": id])
+        case "send", "test":
+            await deliver(request)
+        case "close":
+            close()
+        default:
+            emit(["event": "fault"])
+        }
+    }
+
+    private func deliver(_ request: Registration) async {
+        let id = request.handle?.uuidString
+        var accepted = false
+        do {
+            let granted = try await center.requestAuthorization(options: [.alert, .sound])
+            if granted && live.count < 128 {
+                let content = UNMutableNotificationContent()
+                content.title = "Sillok"
+                content.body = id == nil ? "Test notification received." : "A reminder is due."
+                content.categoryIdentifier = id == nil ? "TEST" : "REMINDER"
+                content.interruptionLevel = request.strong == true ? .timeSensitive : .active
+                content.sound = .default
+                try await center.add(UNNotificationRequest(identifier: id ?? "TEST", content: content, trigger: nil))
+                if let id { live.insert(id) }
+                accepted = true
+            }
+        } catch {
+            emit(["event": "fault"])
+        }
+        if let id {
+            emit(["event": "submitted", "handle": id, "ok": accepted])
+        } else if !accepted {
+            emit(["event": "fault"])
+        }
+    }
+
+    private func withdraw(_ ids: [String]) {
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
+
+    private func close() {
+        withdraw(Array(live) + ["TEST"])
+        NSApplication.shared.terminate(nil)
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler done: @escaping @Sendable (UNNotificationPresentationOptions) -> Void
+    ) {
+        done([.banner, .sound])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler done: @escaping @Sendable () -> Void
+    ) {
+        let id = response.notification.request.identifier
+        let action = response.actionIdentifier
+        Task { @MainActor in
+            defer { done() }
+            guard UUID(uuidString: id) != nil else { return }
+            self.live.remove(id)
+            if action == UNNotificationDefaultActionIdentifier {
+                self.open()
+            } else {
+                let click = action == UNNotificationDismissActionIdentifier ? "dismiss" : action
+                guard ["done", "skip", "snooze", "dismiss"].contains(click) else { return }
+                self.emit(["event": "action", "handle": id, "click": click])
+            }
+        }
+    }
+
+    private func emit(_ value: [String: Any]) {
+        do {
+            var line = try JSONSerialization.data(withJSONObject: value)
+            line.append(10)
+            try FileHandle.standardOutput.write(contentsOf: line)
+        } catch {
+            close()
+        }
+    }
+}
