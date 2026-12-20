@@ -68,6 +68,7 @@ pub enum Link {
     ToggleStrict,
     Token(String),
     Connect,
+    ManageAccount,
     Cancel,
     Sync,
     Transport(bool),

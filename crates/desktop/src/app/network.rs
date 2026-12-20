@@ -45,7 +45,7 @@ impl App {
                 self.share.inventory = Some(inventory);
                 "Device list refreshed"
             }
-            Response::Browser { .. } => "Finish signing in in your browser.",
+            Response::Browser { .. } => "Complete sign-in in your browser.",
             Response::Enrollment { token } => {
                 self.share.enrollment = Zeroizing::new(token);
                 "Account code ready. Keep it private."
@@ -131,6 +131,19 @@ impl App {
                 } else {
                     form.strict = true;
                 }
+            }
+            Link::ManageAccount => {
+                let Some(origin) = form
+                    .info
+                    .as_ref()
+                    .filter(|c| c.signed_in)
+                    .and_then(|c| c.origin.as_deref())
+                else {
+                    return self.fail("Sign in to manage your account.");
+                };
+                let work = super::jobs::Work::Account(origin.to_owned());
+                self.connecting = true;
+                return self.run(Job::Network, work);
             }
             Link::Connect => {
                 let invite = if form.token.is_empty() {

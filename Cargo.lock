@@ -6910,6 +6910,7 @@ dependencies = [
  "tikv-jemallocator",
  "tokio",
  "tracing",
+ "url",
  "uuid",
  "webbrowser",
  "windows 0.101.0",

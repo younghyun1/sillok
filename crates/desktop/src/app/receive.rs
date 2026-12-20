@@ -32,6 +32,9 @@ impl App {
         }
         let reply = match result {
             Err(error) => return self.rejected(job, error),
+            Ok(Payload::Account) => {
+                return self.toast("Opened account security in your browser", None);
+            }
             Ok(Payload::File(message)) => {
                 let stage = if self
                     .gate

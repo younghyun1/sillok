@@ -119,6 +119,9 @@ private struct AccountPanel: View {
                         try await model.browser.begin(model: model, origin: account.origin ?? "", strict: account.strict, invite: "")
                     }
                 }
+                if let pinned = account.origin, let url = URL(string: pinned + "/signin/"), url.scheme == "https" {
+                    Link("Manage sign-in and recovery", destination: url)
+                }
                 Toggle("Try WebTransport over QUIC", isOn: Binding(get: { account.quic }, set: { value in
                     model.run {
                         try await model.core.transport(quic: value)

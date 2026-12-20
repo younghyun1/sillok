@@ -148,6 +148,9 @@ private fun Connection(screen: Screen, account: AccountState, openBrowser: (Stri
             TextButton(onClick = {
                 screen.execute { openBrowser(screen.core.login(account.origin.orEmpty(), account.strict, "")) }
             }) { Text("Verify again in browser") }
+            account.origin?.let { pinned ->
+                TextButton(onClick = { openBrowser("$pinned/signin/") }) { Text("Manage sign-in and recovery") }
+            }
             SwitchRow("Try WebTransport over QUIC", account.quic) {
                 screen.execute { screen.core.transport(it); screen.account = screen.core.account() }
             }

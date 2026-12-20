@@ -130,6 +130,7 @@ fn account<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
         body=body.push(small(form.origin.as_str()))
             .push(small(if c.strict{"Strict · hybrid TLS 1.3 required"}else{"Compatible · classical TLS 1.3 permitted"}))
             .push(row![labelled("Sync now",L(Sync),Kind::Primary),labelled("Verify again",L(Connect),Kind::Outline),labelled("Sign out",L(Ask(Operation::SignOut)),Kind::Outline)].spacing(6).wrap())
+            .push(labelled("Manage sign-in and recovery", L(ManageAccount), Kind::Outline))
             .push(rule::horizontal(1)).push(heading("Live updates",16))
             .push(row![choice("SSE · HTTP/2",!c.quic,L(Transport(false))),choice("WebTransport · QUIC",c.quic,L(Transport(true)))].spacing(6).wrap())
             .push(small(if !c.online {"Only change hints use this channel. QUIC falls back to HTTP/2 if UDP is unavailable."}

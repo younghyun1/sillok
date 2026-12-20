@@ -62,6 +62,7 @@ impl Write {
 
 /// Gate inspection never requires starting a helper.
 pub enum Payload {
+    Account,
     Found(Inspection),
     File(&'static str),
     Reply(Box<Reply>),
@@ -69,6 +70,7 @@ pub enum Payload {
 
 /// Typed work takes ownership of passwords and edit buffers while off the UI thread.
 pub enum Work {
+    Account(String),
     Inspect,
     Unlock(Box<Gate>, bool),
     Call(Box<Request>),

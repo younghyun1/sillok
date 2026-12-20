@@ -84,6 +84,13 @@ async fn wait(path: Arc<Path>, work: Work) -> Result<Payload, Error> {
 /// The owner of a profile is always a separate process.
 fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
     match work {
+        Work::Account(origin) => {
+            match super::account::open(&origin, None) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            Ok(Payload::Account)
+        }
         Work::Inspect => {
             let report = match Inspection::read(path) {
                 Ok(value) => value,
@@ -171,16 +178,15 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                 url,
             }) = &reply
             {
-                if !matches!(&*request, Request::Network(c) if matches!(**c,sillok::local::network::Control::Connect{..}))
-                    || !url.starts_with("https://")
-                {
+                let Request::Network(command) = &*request else {
                     return Err(unexpected());
-                }
-                if webbrowser::open(url).is_err() {
-                    return Err(Error::operation(
-                        "browser",
-                        "Cannot open the browser. Check your default browser and try again.",
-                    ));
+                };
+                let sillok::local::network::Control::Connect { origin, .. } = &**command else {
+                    return Err(unexpected());
+                };
+                match super::account::open(origin, Some(url)) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
                 }
             }
             Ok(Payload::Reply(Box::new(reply)))
