@@ -17,6 +17,17 @@ pub enum Operation {
     Create(Enrollment),
     /// Convert a reviewed legacy store, preserving a separate plaintext rollback copy.
     Upgrade(Enrollment),
+    /// Preview or merge the previous Git archive from a fully fetched, trusted local commit.
+    ImportGit {
+        repository: PathBuf,
+        #[arg(long)]
+        commit: String,
+        #[arg(long, default_value = "sillok")]
+        directory: String,
+        /// Persist after reviewing the read-only preview.
+        #[arg(long)]
+        apply: bool,
+    },
     /// Resume an interrupted upgrade using the original enrollment password.
     Resume,
     /// Start a trusted per-user helper until explicit lock or sign-out.

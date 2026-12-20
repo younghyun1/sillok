@@ -40,9 +40,21 @@ pub fn replay<'a>(events: impl IntoIterator<Item = &'a Event>) -> Projection {
     mutations.sort_by_key(|event| event.order_key());
 
     for event in creations {
+        projection.create(event);
+    }
+    projection.repair();
+    for event in mutations {
+        projection.mutate(event);
+    }
+    projection
+}
+
+impl Projection {
+    /// Apply a creation in canonical order. Database rebuilds stream both passes through this reducer.
+    pub(crate) fn create(&mut self, event: &Event) {
         match rules::create(&event.body) {
-            Some(record) => match projection.records.entry(record.id) {
-                Entry::Occupied(_) => projection.warnings.push(format!(
+            Some(record) => match self.records.entry(record.id) {
+                Entry::Occupied(_) => self.warnings.push(format!(
                     "record `{}` has more than one creation event; kept the earliest",
                     record.id
                 )),
@@ -53,32 +65,40 @@ pub fn replay<'a>(events: impl IntoIterator<Item = &'a Event>) -> Projection {
             None => {}
         }
     }
-    repair_creation_parents(&mut projection);
 
-    for event in mutations {
+    /// Normalize all creation edges before applying moves or edits.
+    pub(crate) fn repair(&mut self) {
+        repair_creation_parents(self);
+    }
+
+    /// Apply a non-creation event in canonical order.
+    pub(crate) fn mutate(&mut self, event: &Event) {
+        if matches!(event.body.kind, EventKind::Unknown) {
+            self.unknown_events += 1;
+            return;
+        }
         let record_id = match event.body.kind.record_id() {
             Some(value) => value,
-            None => continue,
+            None => return,
         };
-        if !projection.records.contains_key(&record_id) {
-            projection.warnings.push(format!(
+        if !self.records.contains_key(&record_id) {
+            self.warnings.push(format!(
                 "event `{}` targets missing record `{record_id}`",
                 event.id()
             ));
-            continue;
+            return;
         }
         match &event.body.kind {
             EventKind::RecordMoved { parent_id, .. } => {
-                apply_move(&mut projection, event, record_id, *parent_id);
+                apply_move(self, event, record_id, *parent_id);
             }
             _ => {
-                if let Some(record) = projection.records.get_mut(&record_id) {
+                if let Some(record) = self.records.get_mut(&record_id) {
                     rules::apply(record, &event.body);
                 }
             }
         }
     }
-    projection
 }
 
 /// Returns whether `candidate` is `record` or one of its descendants, by

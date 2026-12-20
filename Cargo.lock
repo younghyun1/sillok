@@ -5836,6 +5836,7 @@ dependencies = [
  "sillok-core",
  "sillok-link",
  "sillok-wire",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

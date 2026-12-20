@@ -269,9 +269,10 @@ pub(super) fn connect(conn: &Connection, head: Head) -> Result<(), Error> {
 }
 
 /// Enqueue earlier offline work with its original operation identifiers and sequence.
-pub(super) fn queue(conn: &Connection, id: Uuid, kind: &str) -> Result<(), Error> {
+pub(crate) fn queue(conn: &Connection, id: Uuid, kind: &str) -> Result<(), Error> {
     match conn.execute("INSERT INTO outbox SELECT ledger_archive_id,?2,ledger_id,ledger_priority,ledger_sequence,0
         FROM ledger WHERE ledger_archive_id=?1 AND ledger_local=1
+        AND EXISTS(SELECT 1 FROM destination WHERE destination_archive_id=?1 AND destination_kind=?2)
         AND NOT EXISTS(SELECT 1 FROM receipt WHERE receipt_archive_id=?1 AND receipt_kind=?2 AND receipt_operation=ledger_id)
         AND NOT EXISTS(SELECT 1 FROM isolated WHERE isolated_archive_id=?1 AND isolated_operation_id=ledger_id)
         ON CONFLICT DO NOTHING",params![id,kind]) {

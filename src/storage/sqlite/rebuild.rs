@@ -7,7 +7,7 @@
 use rusqlite::{Connection, TransactionBehavior};
 
 use crate::domain::event::envelope::Event;
-use crate::domain::reducer::replay::replay;
+use crate::domain::reducer::replay::Projection;
 use crate::error::SillokError;
 use crate::storage::sqlite::open::Store;
 use crate::storage::sqlite::{events, records};
@@ -31,11 +31,47 @@ pub struct MergeSummary {
 
 /// Replaces every projection row with a replay of the event table.
 pub fn rebuild(conn: &Connection) -> Result<RebuildSummary, SillokError> {
-    let events = match events::load_all(conn) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let projection = replay(events.iter());
+    // Reuse the recorded-time index. Peak memory is the resulting records plus one canonical line.
+    let mut projection = Projection::default();
+    let mut count = 0;
+    for (create, query) in [
+        (
+            true,
+            "SELECT event_json FROM event INDEXED BY event_recorded_idx WHERE event_kind IN ('objective_added','task_recorded') ORDER BY event_recorded_at_ms,event_id",
+        ),
+        (
+            false,
+            "SELECT event_json FROM event INDEXED BY event_recorded_idx WHERE event_kind NOT IN ('objective_added','task_recorded') ORDER BY event_recorded_at_ms,event_id",
+        ),
+    ] {
+        let mut stmt = match conn.prepare(query) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let rows = match stmt.query_map([], |row| row.get::<_, String>(0)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        for line in rows {
+            let raw = match line {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let event = match Event::parse(raw) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            if create {
+                projection.create(&event);
+            } else {
+                projection.mutate(&event);
+            }
+            count += 1;
+        }
+        if create {
+            projection.repair();
+        }
+    }
     // record_tag rows cascade; parent FKs are deferred until commit.
     if let Err(error) = conn.execute("DELETE FROM record", []) {
         return Err(error.into());
@@ -48,7 +84,7 @@ pub fn rebuild(conn: &Connection) -> Result<RebuildSummary, SillokError> {
         }
     }
     Ok(RebuildSummary {
-        events: events.len(),
+        events: count,
         records: ordered.len(),
         unknown_events: projection.unknown_events,
         warnings: projection.warnings,
