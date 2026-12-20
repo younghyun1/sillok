@@ -40,7 +40,22 @@ pub(super) fn open(conn: &mut Connection, profile: Uuid) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     match revision.as_deref() {
-        Some("4") => return Ok(()),
+        Some("5") => return Ok(()),
+        Some("4") => {
+            let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            match super::work_replay::install(&tx) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            match tx.commit() {
+                Ok(_) => {}
+                Err(error) => return Err(error.into()),
+            }
+            return Ok(());
+        }
         Some("3") => return super::briefing::upgrade(conn),
         Some("2") => return super::lineage::review(conn),
         Some("1") => return super::lineage::upgrade(conn),

@@ -33,6 +33,7 @@ fn apply(
         id: id(n),
         archive: key.archive,
         author: session.account,
+        work: None,
         recorded: session.now,
         change,
     };

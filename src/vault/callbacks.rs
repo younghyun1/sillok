@@ -147,6 +147,7 @@ impl Vault {
                 id,
                 archive: key.archive,
                 author: self.account,
+                work: None,
                 recorded: now,
                 change: Change::Act { action },
             };

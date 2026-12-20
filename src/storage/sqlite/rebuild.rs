@@ -4,12 +4,18 @@
 //! and replays projection rows inside one transaction. There is no file swap
 //! and no backup to accumulate.
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::Connection;
+#[cfg(not(target_arch = "wasm32"))]
+use rusqlite::TransactionBehavior;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::domain::event::envelope::Event;
 use crate::error::SillokError;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::storage::sqlite::events;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::storage::sqlite::open::Store;
-use crate::storage::sqlite::{events, records};
+use crate::storage::sqlite::records;
 
 /// What a rebuild derived.
 #[derive(Debug, Clone, Default)]
@@ -56,6 +62,7 @@ pub fn rebuild(conn: &Connection) -> Result<RebuildSummary, SillokError> {
     super::audit::replay::project(conn, |record| records::upsert(conn, &record))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Store {
     /// Rebuilds the projection in one transaction.
     pub fn rebuild_projection(&mut self) -> Result<RebuildSummary, SillokError> {

@@ -1,4 +1,3 @@
-#[cfg(not(target_arch = "wasm32"))]
 mod audit;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod doctor;
@@ -13,7 +12,6 @@ pub mod migrate;
 pub mod open;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod reads;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod rebuild;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod recent;

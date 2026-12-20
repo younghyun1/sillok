@@ -54,10 +54,17 @@ impl Vault {
             let mut event = Event {
                 id: command.id,
                 archive,
+                work: None,
                 recorded: now,
                 author: self.account,
                 change: command.change,
             };
+            if archive == session.work {
+                match super::mirror::stamp(&tx, &mut event) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
+            }
             match super::preferences::prepare(&tx, &mut event) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
@@ -130,6 +137,15 @@ pub(crate) fn authorized(
 ) -> Result<bool, Error> {
     if event.id.is_nil() || event.archive.is_nil() || event.author.is_nil() {
         return Err(Domain::Invalid("event identity").into());
+    }
+    if event.work.is_some()
+        && !(event.archive == session.work
+            && matches!(
+                event.change,
+                Change::Save { .. } | Change::Trash { .. } | Change::Restore { .. }
+            ))
+    {
+        return Err(Domain::Denied.into());
     }
     if !role.allows(event.change.class()) {
         return Err(Domain::Denied.into());
@@ -218,12 +234,13 @@ fn project(conn: &Connection, event: &Event, role: Role, session: Session) -> Re
         | Change::Filter { .. }
         | Change::Forget { .. } => return group::apply(conn, event, session.local),
         Change::Save { .. } | Change::Trash { .. } | Change::Restore { .. } => {
-            match items::apply(conn, event, session.local) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
             if event.archive == session.work {
-                match work::mirror(conn, event) {
+                match work::mirror(conn, event, session.local) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
+            } else {
+                match items::apply(conn, event, session.local) {
                     Ok(_) => {}
                     Err(error) => return Err(error),
                 }

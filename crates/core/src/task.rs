@@ -158,6 +158,15 @@ impl Plan {
     }
 }
 
+/// Preserve the original activity time when the Work clock has to advance
+/// beyond a concurrent edit. Only the writer knows whether the parent changed.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkStamp {
+    pub at: Timestamp,
+    pub moved: bool,
+}
+
 /// The event identity is also the idempotency key. All references are local to its archive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -166,6 +175,8 @@ pub struct Event {
     pub archive: Uuid,
     pub author: Uuid,
     pub recorded: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<WorkStamp>,
     pub change: Change,
 }
 

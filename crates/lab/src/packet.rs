@@ -137,6 +137,7 @@ impl Producer {
                 id: Uuid::now_v7(),
                 archive: scope.archive,
                 author: self.account,
+                work: None,
                 recorded: Timestamp::now(),
                 change: Change::Save {
                     base: None,

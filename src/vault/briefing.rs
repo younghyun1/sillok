@@ -28,7 +28,7 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    Ok(())
+    super::work_replay::install(conn)
 }
 
 /// A single late reminder still has its buttons. After a group starts, drain

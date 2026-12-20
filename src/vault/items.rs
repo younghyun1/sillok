@@ -170,13 +170,6 @@ pub(super) fn save(
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    match conn.execute(
-        "DELETE FROM item_category WHERE item_category_archive_id=?1 AND item_category_item_id=?2",
-        params![archive, item.id],
-    ) {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
-    }
     let mut tags = match conn.prepare_cached("INSERT INTO item_tag VALUES(?1,?2,?3)") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -186,6 +179,23 @@ pub(super) fn save(
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+    }
+    categories(conn, archive, item, local)
+}
+
+/// Keep the Work-only fields intact when a legacy CLI edit updates a card.
+pub(super) fn categories(
+    conn: &Connection,
+    archive: Uuid,
+    item: &Item,
+    local: bool,
+) -> Result<(), Error> {
+    match conn.execute(
+        "DELETE FROM item_category WHERE item_category_archive_id=?1 AND item_category_item_id=?2",
+        params![archive, item.id],
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
     }
     let mut categories = match conn.prepare_cached("INSERT INTO item_category SELECT ?1,?2,category_id FROM category WHERE category_archive_id=?1 AND category_id=?3") {
         Ok(value) => value,

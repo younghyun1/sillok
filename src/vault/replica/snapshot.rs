@@ -28,6 +28,7 @@ impl Builder {
             id,
             archive: self.archive,
             author: self.issuer,
+            work: None,
             recorded: self.now,
             change,
         };

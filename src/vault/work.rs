@@ -1,11 +1,7 @@
 //! Index canonical CLI events in Work without copying the archive or losing desktop metadata.
 
 use super::{commit::Session, ledger, plans};
-use crate::{
-    domain::event::envelope::Event,
-    error::SillokError as Error,
-    storage::sqlite::{events, records, writes},
-};
+use crate::{domain::event::envelope::Event, error::SillokError as Error};
 use rusqlite::{Connection, OptionalExtension, params};
 use sillok_core::{Error as Domain, client::Ref, task::Event as ChangeEvent};
 use uuid::Uuid;
@@ -35,9 +31,15 @@ pub(crate) fn track(
     let now = jiff::Timestamp::now();
     if let Some(item) = item {
         let key = Ref { archive, item };
-        match index(conn, key, id) {
+        match index(conn, key) {
             Ok(_) => {}
             Err(error) => return Err(error),
+        }
+        if !local && event.body.kind.created_kind().is_some() {
+            match super::work_fields::decorate(conn, key, None) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
         }
         match plans::refresh(conn, key, account, now, true) {
             Ok(_) => {}
@@ -48,12 +50,17 @@ pub(crate) fn track(
 }
 
 /// Preserve task decorations, date, category memberships and immutable creation context.
-pub(crate) fn index(conn: &Connection, key: Ref, version: Uuid) -> Result<(), Error> {
+pub(crate) fn index(conn: &Connection, key: Ref) -> Result<(), Error> {
+    let version = match super::work_fields::latest(conn, key) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     match conn.execute("INSERT INTO item(item_archive_id,item_id,item_version,item_kind,item_title,item_purpose,item_note,item_status,item_reason,item_parent_id,item_created_ms,item_updated_ms,item_repository)
         SELECT ?1,record_id,?3,record_kind,record_text,record_purpose,record_note,coalesce(record_prior_status,record_status),
         record_retraction_reason,record_parent_record_id,record_created_at_ms,record_updated_at_ms,coalesce(work_context_git_root,work_context_cwd)
         FROM record JOIN work_context ON record_work_context_id=work_context_id WHERE record_id=?2
         ON CONFLICT(item_archive_id,item_id) DO UPDATE SET
+        item_kind=excluded.item_kind,item_repository=excluded.item_repository,item_created_ms=excluded.item_created_ms,
         item_version=excluded.item_version,item_title=excluded.item_title,item_purpose=excluded.item_purpose,item_note=excluded.item_note,
         item_status=excluded.item_status,item_reason=excluded.item_reason,item_parent_id=excluded.item_parent_id,item_updated_ms=excluded.item_updated_ms",
         params![key.archive,key.item,version]) {
@@ -106,17 +113,7 @@ pub(crate) fn incoming(
         Some(false) => return Err(Domain::Collision.into()),
         None => {}
     }
-    if event.body.kind.record_id().is_some() {
-        let record = match writes::next_state(conn, &event) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        match records::upsert(conn, &record) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    match events::insert(conn, &event) {
+    match super::work_replay::insert(conn, &event, session.work) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

@@ -7,10 +7,14 @@ use rusqlite::OptionalExtension;
 use rusqlite::TransactionBehavior;
 
 use crate::domain::event::context::WorkContext;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::domain::event::envelope::Event;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::domain::event::kind::EventKind;
 use crate::domain::id::RecordId;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::domain::record::{Record, RecordKind, RecordStatus};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::domain::reducer::rules;
 use crate::domain::time::Timestamp;
 use crate::error::SillokError;
@@ -18,6 +22,7 @@ use crate::error::SillokError;
 use crate::storage::sqlite::events;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::storage::sqlite::open::Store;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::storage::sqlite::records;
 
 /// Upper bound on ancestor walks; far above any real tree depth.
@@ -45,10 +50,16 @@ pub fn next_recorded_at(stamped: Timestamp, floor: Option<Timestamp>) -> Timesta
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn updated_at(conn: &Connection, id: RecordId) -> Result<Option<Timestamp>, SillokError> {
+fn updated_at(
+    conn: &Connection,
+    id: RecordId,
+    vault: bool,
+) -> Result<Option<Timestamp>, SillokError> {
     match conn
         .query_row(
-            "SELECT record_updated_at_ms FROM record WHERE record_id = ?1",
+            if vault {
+                "SELECT event_recorded_at_ms FROM event WHERE event_record_id=?1 ORDER BY event_recorded_at_ms DESC,event_id DESC LIMIT 1"
+            }else{"SELECT record_updated_at_ms FROM record WHERE record_id = ?1"},
             [id],
             |row| row.get::<_, i64>(0),
         )
@@ -133,7 +144,7 @@ fn append_in(
     let floor = match kind.created_kind() {
         Some(_) => None,
         None => match kind.record_id() {
-            Some(id) => match updated_at(conn, id) {
+            Some(id) => match updated_at(conn, id, scope.is_some()) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             },
@@ -170,6 +181,7 @@ fn append_in(
 }
 
 /// Validates the event against current state and computes the new record.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn next_state(conn: &Connection, event: &Event) -> Result<Record, SillokError> {
     let body = &event.body;
     if let Some(kind) = body.kind.created_kind() {
@@ -248,6 +260,7 @@ pub(crate) fn next_state(conn: &Connection, event: &Event) -> Result<Record, Sil
 }
 
 /// Parents must exist and be visible; objectives nest only under objectives.
+#[cfg(not(target_arch = "wasm32"))]
 fn check_parent(
     conn: &Connection,
     child: RecordKind,
@@ -271,7 +284,7 @@ fn check_parent(
 }
 
 /// Walks up from `candidate`; true when it reaches `record`.
-fn is_self_or_descendant(
+pub(crate) fn is_self_or_descendant(
     conn: &Connection,
     record: RecordId,
     candidate: RecordId,

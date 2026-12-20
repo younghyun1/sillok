@@ -84,6 +84,7 @@ fn object_is_bound_to_scope_signer_and_class() -> Result<()> {
         id: id(5),
         archive: scope.archive,
         author: actor,
+        work: None,
         recorded: Timestamp::UNIX_EPOCH,
         change: Change::Save {
             base: None,

@@ -51,7 +51,10 @@ pub(crate) fn log(conn: &Connection, event: &Event, local: bool) -> Result<bool,
     }
     let activity = match &event.change {
         Change::Act { action } => action.at,
-        _ => event.recorded,
+        _ => match event.work {
+            Some(stamp) => stamp.at,
+            None => event.recorded,
+        },
     };
     let inserted=match conn.execute("INSERT INTO ledger(ledger_archive_id,ledger_id,ledger_item_id,ledger_author_id,ledger_recorded_ms,ledger_body,ledger_priority,ledger_local,ledger_activity_ms,ledger_label)
         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(ledger_archive_id,ledger_id) DO NOTHING",

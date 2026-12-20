@@ -185,6 +185,7 @@ fn read(row: &Row<'_>, scope: Scope, actor: Uuid, device: Uuid) -> Result<Entry,
                 id,
                 archive: scope.archive,
                 author,
+                work: None,
                 recorded,
                 change: Change::Legacy { canonical },
             }

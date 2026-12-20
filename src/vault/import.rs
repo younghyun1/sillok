@@ -181,6 +181,10 @@ fn merge(conn: &Connection, archive: Uuid, account: Uuid, apply: bool) -> Result
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        match super::work_replay::parents(conn, archive) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         match index(conn, archive, account) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -203,8 +207,7 @@ fn merge(conn: &Connection, archive: Uuid, account: Uuid, apply: bool) -> Result
 
 /// Refresh only the touched Work rows. New decorations, private schedules and categories are preserved.
 fn index(conn: &Connection, archive: Uuid, account: Uuid) -> Result<(), Error> {
-    let mut stmt=match conn.prepare("SELECT record_id,(SELECT event_id FROM event WHERE event_record_id=record_id
-        ORDER BY event_recorded_at_ms DESC,event_id DESC LIMIT 1)
+    let mut stmt=match conn.prepare("SELECT record_id
         FROM record WHERE record_id IN(SELECT event_record_id FROM event JOIN import_pick ON import_pick_id=event_id WHERE import_pick_changed=1)") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -222,12 +225,12 @@ fn index(conn: &Connection, archive: Uuid, account: Uuid) -> Result<(), Error> {
         let Some(row) = next else {
             break;
         };
-        let (item, version) = match <(Uuid, Uuid)>::try_from(row) {
+        let item = match row.get::<_, Uuid>(0) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let key = Ref { archive, item };
-        match work::index(conn, key, version) {
+        match work::index(conn, key) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }

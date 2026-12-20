@@ -83,5 +83,11 @@ mod transfer;
 pub mod travel;
 pub mod visible;
 pub mod work;
+mod work_fields;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod work_fixtures;
+mod work_replay;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod work_tests;
 #[cfg(test)]
 mod write_tests;
