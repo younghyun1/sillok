@@ -1,0 +1,10 @@
+# Compatibility facade for the exact build dependency in libsqlite3-sys 0.41.
+# Contains no copy of SQLCipher. Delete when upstream accepts 422 or newer.
+[package]
+name = "sqlcipher-src"
+version = "421.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+current = { package = "sqlcipher-src", version = "422.0.0", default-features = false }

@@ -1,0 +1,133 @@
+//! Independent random keys, bounded authenticated objects and password wrapping.
+
+use crate::{Error, OBJECT_LIMIT, Result};
+use argon2::{Algorithm, Argon2, Params, Version};
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305,
+    aead::{Aead, Payload},
+};
+use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
+
+/// Non-copyable key material. No Debug, Display or serialization.
+pub struct Key(Zeroizing<[u8; 32]>);
+
+/// The random extended nonce is saved with the one ciphertext used for all retries.
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Ciphertext {
+    pub nonce: [u8; 24],
+    #[serde(with = "bytes")]
+    pub data: Vec<u8>,
+}
+
+impl Key {
+    /// Generate an independent data key directly from the system source.
+    pub fn random() -> Result<Self> {
+        let mut secret = Zeroizing::new([0; 32]);
+        match getrandom::fill(secret.as_mut()) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        Ok(Self(secret))
+    }
+
+    /// Copy only at a secret store boundary that reuses its input buffer.
+    pub fn read(bytes: &[u8]) -> Result<Self> {
+        match <&[u8; 32]>::try_from(bytes) {
+            Ok(secret) => Ok(Self(Zeroizing::new(*secret))),
+            Err(_) => Err(Error::Invalid),
+        }
+    }
+
+    /// A short-lived borrow for the native driver or the credential manager.
+    pub fn expose(&self) -> &[u8; 32] {
+        &self.0
+    }
+
+    /// Encrypt one object. Context comes from the authenticated protocol, never from the plaintext.
+    pub fn seal(&self, context: &[u8], message: &[u8]) -> Result<Ciphertext> {
+        if message.len() > OBJECT_LIMIT {
+            return Err(Error::Limit);
+        }
+        let mut nonce = [0; 24];
+        match getrandom::fill(&mut nonce) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        let cipher = XChaCha20Poly1305::new(self.expose().into());
+        match cipher.encrypt(
+            (&nonce).into(),
+            Payload {
+                msg: message,
+                aad: context,
+            },
+        ) {
+            Ok(data) => Ok(Ciphertext { nonce, data }),
+            Err(_) => Err(Error::Authentication),
+        }
+    }
+
+    /// Authenticate the context before returning any decrypted bytes.
+    pub fn open(&self, context: &[u8], sealed: &Ciphertext) -> Result<Zeroizing<Vec<u8>>> {
+        if sealed.data.len() > OBJECT_LIMIT + 16 {
+            return Err(Error::Limit);
+        }
+        let cipher = XChaCha20Poly1305::new(self.expose().into());
+        match cipher.decrypt(
+            (&sealed.nonce).into(),
+            Payload {
+                msg: &sealed.data,
+                aad: context,
+            },
+        ) {
+            Ok(data) => Ok(Zeroizing::new(data)),
+            Err(_) => Err(Error::Authentication),
+        }
+    }
+
+    /// Fixed v2 Argon2id parameters prevent a modified header from requesting arbitrary memory.
+    pub fn derive(password: &[u8], salt: &[u8; 16]) -> Result<Self> {
+        if password.len() > 1024 || password.is_empty() {
+            return Err(Error::Credentials);
+        }
+        let params = match Params::new(65536, 3, 1, Some(32)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let kdf = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+        let mut key = Zeroizing::new([0; 32]);
+        match kdf.hash_password_into(password, salt, key.as_mut()) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        Ok(Self(key))
+    }
+}
+
+/// Binary strings have a single base64 spelling. Decoding is bounded before allocation.
+pub mod bytes {
+    use data_encoding::BASE64URL_NOPAD;
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+    use std::borrow::Cow;
+
+    /// Encode with no padding or line wraps.
+    pub fn serialize<S: Serializer>(data: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&BASE64URL_NOPAD.encode(data))
+    }
+
+    /// Hard limit in addition to the enclosing frame bound.
+    pub fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<Vec<u8>, D::Error> {
+        let text = match <Cow<'de, str>>::deserialize(reader) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if text.len() > BASE64URL_NOPAD.encode_len(crate::OBJECT_LIMIT + 16) {
+            return Err(D::Error::custom("oversized data"));
+        }
+        match BASE64URL_NOPAD.decode(text.as_bytes()) {
+            Ok(bytes) => Ok(bytes),
+            Err(_) => Err(D::Error::custom("invalid data")),
+        }
+    }
+}

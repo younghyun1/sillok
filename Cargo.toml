@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/core"]
+members = ["crates/core", "crates/wire"]
+exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"
 
@@ -9,7 +10,19 @@ version = "2.0.0-alpha.1"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/younghyun1/sillok"
 
+# libsqlite3-sys 0.41.0 requests exactly 421.0.0. Forward its build API
+# to the current SQLCipher source until the upstream pin reaches 422.
+[patch.crates-io]
+sqlcipher-src = { path = "crates/sqlcipher-source" }
+
 [workspace.dependencies]
+sillok-wire = { path = "crates/wire", version = "2.0.0-alpha.1" }
+getrandom = { version = "0.4.4", default-features = false, features = ["std"] }
+zeroize = { version = "1.9.2", default-features = false, features = ["alloc", "derive"] }
+data-encoding = { version = "2.11.1", default-features = false, features = ["std"] }
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
+
 sillok-core = { path = "crates/core", version = "2.0.0-alpha.1" }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tzdb-bundle-always", "serde"] }
 nutype = { version = "0.8.1", default-features = false, features = ["std", "serde"] }
@@ -68,6 +81,13 @@ manual_ok_err = "allow"
 
 [dependencies]
 sillok-core.workspace = true
+sillok-wire.workspace = true
+data-encoding.workspace = true
+zeroize.workspace = true
+blake3.workspace = true
+getrandom.workspace = true
+rpassword = { version = "7.5.5", default-features = false }
+tempfile = "3.27.0"
 # bitcode and zstd only decode 0.9/0.10 data during import; 1.0 persists JSON.
 bitcode = { version = "0.6.9", default-features = false, features = ["std", "derive"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
@@ -75,7 +95,7 @@ directories = "6.0.0"
 # Named zones must work on machines without a system zoneinfo directory.
 jiff = { workspace = true, features = ["tz-system"] }
 nutype.workspace = true
-rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher", "cache", "uuid", "limits", "backup"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -84,7 +104,9 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 uuid = { workspace = true, features = ["v7", "v5"] }
 zstd = { version = "0.14.5", default-features = false }
 
+[target.'cfg(any(windows,target_os = "android"))'.dependencies]
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
+
 [dev-dependencies]
 assert_cmd = "2.2.2"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-tempfile = "3.27.0"

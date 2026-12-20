@@ -1,0 +1,31 @@
+[package]
+name = "sillok-wire"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Sillok encrypted exchange and device membership"
+
+[lints]
+workspace = true
+
+[dependencies]
+sillok-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+getrandom.workspace = true
+zeroize.workspace = true
+data-encoding.workspace = true
+argon2.workspace = true
+blake3.workspace = true
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "zeroize"] }
+age = { version = "0.13.0", default-features = false }
+
+[target.'cfg(all(target_arch = "wasm32",target_os = "unknown"))'.dependencies]
+age = { version = "0.13.0", default-features = false, features = ["web-sys"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
