@@ -2,28 +2,27 @@
 
 use crate::{
     error::{Error, Result},
-    queue::{Message, Receiver},
+    queue::Receiver,
     runtime::{Clock, Event, Receipts},
-    session::{self, Active, Login},
+    session::{Active, Login},
     store::Store,
 };
-use sillok::local::{
-    api::Reply,
-    network::{Control, Response},
-};
+use sillok::local::network::Control;
 use sillok_link::live::Live;
 use sillok_wire::transfer::Notice;
 use tokio::time::Instant;
 
 pub struct Worker {
     queue: Receiver,
-    store: Store,
-    ca: Option<Vec<u8>>,
-    active: Option<Active>,
-    login: Option<Login>,
-    live: Option<Live>,
-    clock: Clock,
-    receipts: Receipts,
+    pub(crate) store: Store,
+    pub(crate) ca: Option<Vec<u8>>,
+    pub(crate) active: Option<Active>,
+    pub(crate) login: Option<Login>,
+    pub(crate) live: Option<Live>,
+    pub(crate) clock: Clock,
+    pub(crate) receipts: Receipts,
+    pub(crate) redirect: Option<tokio::sync::oneshot::Sender<String>>,
+    pub(crate) paused: bool,
 }
 
 impl Worker {
@@ -35,6 +34,8 @@ impl Worker {
             ca,
             active: None,
             login: None,
+            redirect: None,
+            paused: false,
             live: None,
             clock: Clock::default(),
             receipts: Receipts::All,
@@ -69,6 +70,7 @@ impl Worker {
                 },
                 Event::Login(result) => {
                     self.login = None;
+                    self.redirect = None;
                     match result {
                         Ok(()) => {
                             if let Err(error) = self.load().await {
@@ -94,10 +96,13 @@ impl Worker {
         }
     }
 
-    async fn load(&mut self) -> Result<()> {
+    pub(crate) async fn load(&mut self) -> Result<()> {
         self.live = None;
         self.active = None;
         self.clock = Clock::default();
+        if self.paused {
+            return Ok(());
+        }
         let session = match Active::load(self.store.clone(), self.ca.as_deref()).await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -165,7 +170,7 @@ impl Worker {
         }
     }
 
-    fn restart(&mut self) {
+    pub(crate) fn restart(&mut self) {
         self.live = None;
         self.receipts = Receipts::All;
         self.clock.paused = false;
@@ -178,103 +183,13 @@ impl Worker {
         self.status(false, Some(error.code())).await;
     }
 
-    async fn status(&mut self, online: bool, code: Option<&'static str>) {
+    pub(crate) async fn status(&mut self, online: bool, code: Option<&'static str>) {
         if let Err(error) = self
             .store
             .call(move |vault| vault.connected(online, code))
             .await
         {
             tracing::warn!(code = error.code(), "Cannot persist connection status");
-        }
-    }
-
-    async fn command(&mut self, message: Message) {
-        let reply = match self.perform(message.command).await {
-            Ok(response) => Reply::Network(response),
-            Err(error) => error.reply(),
-        };
-        (message.complete)(reply);
-    }
-
-    async fn perform(&mut self, control: Control) -> Result<Response> {
-        match control {
-            Control::Connect {
-                origin,
-                strict,
-                invite,
-            } => {
-                let (url, pending) = match session::begin(
-                    self.store.clone(),
-                    origin,
-                    strict,
-                    invite,
-                    self.ca.as_deref(),
-                )
-                .await
-                {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                self.login = Some(pending);
-                Ok(Response::Browser { url })
-            }
-            Control::Cancel => {
-                self.login = None;
-                self.status(self.live.is_some(), None).await;
-                Ok(Response::Done)
-            }
-            Control::Transport { quic } => {
-                if quic && !cfg!(feature = "quic") {
-                    return Err(Error::Unsupported);
-                }
-                match self.store.call(move |vault| vault.set_quic(quic)).await {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-                match self.load().await {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-                Ok(Response::Done)
-            }
-            Control::SignOut => {
-                self.live = None;
-                self.login = None;
-                self.clock = Clock::default();
-                let active = self.active.take();
-                match self.store.call(|vault| vault.forget_session()).await {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-                if let Some(session) = active {
-                    match session.user().logout().await {
-                        Ok(_) => {}
-                        Err(error) => return Err(error.into()),
-                    }
-                }
-                Ok(Response::Done)
-            }
-            Control::Sync => {
-                if self.active.is_none() {
-                    return Err(Error::Login);
-                }
-                self.restart();
-                Ok(Response::Done)
-            }
-            command => {
-                let Some(active) = &self.active else {
-                    return Err(Error::Login);
-                };
-                let mutation = !matches!(
-                    command,
-                    Control::Contact { .. } | Control::InviteAccount { .. } | Control::Push { .. }
-                );
-                let response = active.execute(command).await;
-                if mutation {
-                    self.restart();
-                }
-                response
-            }
         }
     }
 }

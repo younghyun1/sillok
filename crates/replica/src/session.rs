@@ -9,7 +9,6 @@ use sillok::vault::replica::account::Credentials;
 use sillok_link::{
     client::{Relay, User},
     live::Transport,
-    loopback::Callback,
     origin::Origin,
     tls::Mode,
 };
@@ -154,6 +153,7 @@ pub(crate) async fn begin(
     strict: bool,
     invite: Option<String>,
     ca: Option<&[u8]>,
+    redirect: Option<tokio::sync::oneshot::Receiver<String>>,
 ) -> Result<(String, Login)> {
     let origin = match Origin::parse(&raw) {
         Ok(value) => value,
@@ -172,7 +172,7 @@ pub(crate) async fn begin(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let (callback, start) = match Callback::new(&pending).await {
+    let (callback, start) = match crate::callback::Callback::new(&pending, redirect).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

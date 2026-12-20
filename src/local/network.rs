@@ -15,6 +15,18 @@ pub enum Control {
         invite: Option<String>,
     },
     Cancel,
+    MobileConnect {
+        origin: String,
+        strict: bool,
+        invite: Option<String>,
+    },
+    Callback {
+        url: String,
+    },
+    Standby {
+        paused: bool,
+    },
+    CatchUp,
     Sync,
     Transport {
         quic: bool,

@@ -16,6 +16,7 @@ pub(crate) struct Wake {
     pub resume: u64,
 }
 
+#[derive(Clone)]
 pub struct Sender {
     commands: mpsc::Sender<Message>,
     wake: watch::Sender<Wake>,
