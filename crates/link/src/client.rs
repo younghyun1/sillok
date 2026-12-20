@@ -193,6 +193,11 @@ impl User<'_> {
         Ok(page)
     }
 
+    /// Retrieve an owner-authorized generation change over authenticated HTTPS.
+    pub async fn recovery(&self, id: Uuid) -> Result<sillok_wire::recovery::Restoration> {
+        send(self.get(&format!("streams/{id}/recovery")), 65536).await
+    }
+
     /// Call only after the matching page commit.
     pub async fn acknowledge(&self, id: Uuid, cursor: Cursor) -> Result<ReceiptState> {
         send(self.post(&format!("streams/{id}/ack"), &cursor), 2048).await

@@ -3,7 +3,7 @@
 use super::{
     connect::{Pool, acquire},
     model::{Access, Principal, Stream},
-    schema::{ack, device, member as m, parcel, roster, stream as s},
+    schema::{ack, device, member as m, parcel, recovery as r, roster, stream as s},
 };
 use crate::error::{Error, Result};
 use diesel::{dsl::now, prelude::*};
@@ -11,6 +11,7 @@ use diesel_async::{AsyncConnection, RunQueryDsl};
 use sillok_wire::{
     directory::{Accept, Admission, Contact, Head},
     protocol::Cursor,
+    recovery::Restoration,
 };
 use uuid::Uuid;
 
@@ -235,4 +236,51 @@ pub async fn accept(pool: &Pool, actor: Principal, request: Accept) -> Result<()
         actor.record(cx, Some(id), "accept").await
     })
     .await
+}
+/// Access to the signed restoration follows normal device, account and member checks.
+pub async fn proof(pool: &Pool, actor: Principal, id: Uuid) -> Result<Restoration> {
+    let mut cx = match acquire(pool).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let result: Result<Vec<u8>> = cx
+        .transaction(async |cx| {
+            match actor.bind(cx).await {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            let member = match actor.access(cx, id).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            if !member.member_accepted {
+                return Err(Error::Forbidden);
+            }
+            let row = match r::table
+                .inner_join(s::table.on(s::stream_id.eq(r::recovery_stream_id)))
+                .filter(r::recovery_stream_id.eq(id))
+                .filter(r::recovery_generation_id.eq(s::stream_generation))
+                .select(r::recovery_body)
+                .first::<Option<Vec<u8>>>(cx)
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            match row {
+                Some(value) => Ok(value),
+                None => Err(Error::Conflict),
+            }
+        })
+        .await;
+    drop(cx);
+    let bytes = match result {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    Ok(value)
 }

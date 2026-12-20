@@ -8,7 +8,7 @@ use crate::{
 use jiff::Timestamp;
 use sillok::vault::{
     profile::Vault,
-    replica::{advance::NextEpoch, keys::Pinned, outbox::Route, seal::Sent},
+    replica::{advance::NextEpoch, keys::Pinned, outbox::Route, review::Review, seal::Sent},
 };
 use sillok_wire::{
     OBJECT_LIMIT, PAGE_LIMIT,
@@ -17,6 +17,8 @@ use sillok_wire::{
 };
 
 pub(crate) enum Page {
+    Restore(Head, Pinned),
+    Compare(uuid::Uuid, Box<Review>),
     Epoch(Head, Pinned),
     Receive(Pinned, i64, bool),
     Acknowledged(Pinned),
@@ -24,6 +26,30 @@ pub(crate) enum Page {
 }
 
 impl Flow {
+    /// Verify one bounded page at a time before returning to normal download and upload scheduling.
+    fn restore(&mut self, vault: &mut Vault, id: uuid::Uuid, review: Review) -> Result<String> {
+        if let Some(range) = review.range() {
+            let Some(through) = range.through else {
+                return Err(Error::Trust);
+            };
+            let path = format!(
+                "streams/{id}/changes?generation={}&after={}&through={through}",
+                range.generation, range.after
+            );
+            return self.get(
+                &path,
+                OBJECT_LIMIT,
+                Next::Changes(Page::Compare(id, Box::new(review))),
+            );
+        }
+        match vault.resume_generation(review) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        self.round.more = true;
+        self.next(vault)
+    }
+
     /// Ask for the exact authorized prefix, even if the server head moves during a download.
     pub fn download(&mut self, pin: Pinned, through: i64, boundary: bool) -> Result<String> {
         let path = format!(
@@ -82,6 +108,31 @@ impl Flow {
     pub fn changes(&mut self, vault: &mut Vault, step: Page, body: &str) -> Result<String> {
         let now = Timestamp::now();
         match step {
+            Page::Restore(head, pin) => {
+                let proof = match decode(body) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                let review = match vault.review(pin, head, proof) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                return self.restore(vault, head.scope.stream, review);
+            }
+            Page::Compare(id, review) => {
+                let page: Delivery = match decode(body) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                if page.entries.len() > 1 && body.len() > PAGE_LIMIT {
+                    return Err(Error::Limit);
+                }
+                let review = match vault.compare(*review, page) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                return self.restore(vault, id, review);
+            }
             Page::Epoch(head, pin) => {
                 let entry: Admission = match decode(body) {
                     Ok(value) => value,

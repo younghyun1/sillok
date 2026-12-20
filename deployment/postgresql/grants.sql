@@ -6,4 +6,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON member, login, endpoint, enrollment TO s
 GRANT SELECT, INSERT, DELETE ON challenge TO sillok_runtime;
 GRANT SELECT, INSERT ON roster, bundle, operation TO sillok_runtime;
 GRANT INSERT ON audit TO sillok_runtime;
+GRANT SELECT ON maintenance, recovery TO sillok_runtime;
 COMMIT;

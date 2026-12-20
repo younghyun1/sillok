@@ -14,7 +14,7 @@ use sillok_wire::{account::Session, box_key::Cost, directory::Address, local::Ki
 use std::time::Duration;
 use uuid::Uuid;
 
-const PASSPHRASE: &str = "Only synthetic test rows in this local cluster";
+pub(crate) const PASSPHRASE: &str = "Only synthetic test rows in this local cluster";
 
 pub struct Installation {
     pub host: Host,

@@ -35,6 +35,20 @@ pub async fn check_runtime(conn: &mut Pg) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    use super::schema::maintenance;
+    let pending = match maintenance::table
+        .find(true)
+        .select(maintenance::maintenance_pending)
+        .first::<bool>(conn)
+        .await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if pending {
+        tracing::error!("Pending owner authorizations block service startup");
+        return Err(Error::Conflict);
+    }
     if !active || can_truncate || !matches!(version.parse::<u32>(),Ok(value) if value>=180000) {
         return Err(Error::Config);
     }
@@ -253,4 +267,21 @@ impl Principal {
         }
         Ok(())
     }
+}
+
+/// A maintenance credential must see all streams, including empty and unrelated ones.
+pub(super) async fn privileged(cx: &mut Pg) -> Result<()> {
+    let filtered = match diesel::select(
+        row_security_active("public.stream").or(row_security_active("public.recovery")),
+    )
+    .get_result::<bool>(cx)
+    .await
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if filtered {
+        return Err(Error::Forbidden);
+    }
+    Ok(())
 }

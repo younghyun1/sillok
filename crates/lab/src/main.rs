@@ -9,6 +9,7 @@ mod measure;
 mod metrics;
 mod packet;
 mod postgres;
+mod recovery;
 mod resources;
 mod routine;
 mod server;

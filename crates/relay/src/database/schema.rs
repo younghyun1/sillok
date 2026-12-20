@@ -183,7 +183,39 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    recovery (recovery_stream_id) {
+        recovery_stream_id -> Uuid,
+        recovery_previous_id -> Uuid,
+        recovery_generation_id -> Uuid,
+        recovery_restored -> Int8,
+        recovery_body -> Nullable<Bytea>,
+    }
+}
+
+diesel::table! {
+    maintenance (maintenance_id) {
+        maintenance_id -> Bool,
+        maintenance_pending -> Bool,
+    }
+}
+
 diesel::allow_tables_to_appear_in_same_query!(
-    endpoint, account, device, enrollment, challenge, login, renewal, stream, member, roster,
-    parcel, bundle, operation, ack, audit
+    maintenance,
+    recovery,
+    endpoint,
+    account,
+    device,
+    enrollment,
+    challenge,
+    login,
+    renewal,
+    stream,
+    member,
+    roster,
+    parcel,
+    bundle,
+    operation,
+    ack,
+    audit
 );

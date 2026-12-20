@@ -12,6 +12,9 @@ pub mod mirror_page;
 pub mod outbox;
 pub mod receipt;
 pub mod receive;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod repair;
+pub mod review;
 pub mod rotation;
 pub mod seal;
 pub mod sharing;

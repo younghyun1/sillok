@@ -16,19 +16,22 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let mut args = std::env::args().skip(1);
-    let mode = match args.next() {
-        Some(mode)
-            if matches!(mode.as_str(), "serve" | "bootstrap" | "migrate")
-                && args.next().is_none() =>
-        {
-            mode
+    let mode = args.next();
+    let arg = args.next();
+    let result = match (mode.as_deref(), arg.as_deref(), args.next()) {
+        (Some(name @ ("serve" | "bootstrap" | "migrate")), None, None) => run::command(name).await,
+        (Some(name @ ("restore-fence" | "restore-list")), None, None)
+        | (Some(name @ ("restore-challenge" | "restore-apply")), Some(_), None) => {
+            sillok_relay::service::recovery::run(name, arg).await
         }
         _ => {
-            tracing::error!("Use sillok-relay migrate, bootstrap or serve");
+            tracing::error!(
+                "Use migrate, bootstrap, serve, restore-fence, restore-list, restore-challenge STREAM or restore-apply FILE"
+            );
             return ExitCode::from(2);
         }
     };
-    match run::command(&mode).await {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(error=%error,retryable=error.is_retryable(),"Relay command failed");

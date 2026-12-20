@@ -42,6 +42,62 @@ impl Cluster {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        let cluster = match Self::launch(dir, data) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match cluster.exec("sillok_bootstrap", "postgres", "CREATE DATABASE sillok;") {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match cluster.exec(
+            "sillok_bootstrap",
+            "sillok",
+            include_str!("../../../deployment/postgresql/roles.sql"),
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(cluster)
+    }
+
+    /// Fork only the throwaway lab server. Verify the physical backup before starting its own socket.
+    pub async fn backup(self: std::sync::Arc<Self>) -> Result<Self> {
+        let work = tokio::task::spawn_blocking(move || {
+            let dir = match tempfile::Builder::new()
+                .prefix("sillok-restore-")
+                .tempdir_in("/tmp")
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let data = dir.path().join("pg");
+            let mut backup = command("pg_basebackup");
+            backup
+                .args(["-U", "sillok_bootstrap", "-w", "-h"])
+                .arg(self.path())
+                .args(["-c", "fast", "-X", "stream", "-D"])
+                .arg(&data);
+            match success(backup) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            let mut verify = command("pg_verifybackup");
+            verify.arg(&data);
+            match success(verify) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            Self::launch(dir, data)
+        });
+        match work.await {
+            Ok(value) => value,
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Separate socket directories allow the two clusters to run with no network listeners.
+    fn launch(dir: TempDir, data: PathBuf) -> Result<Self> {
         let mut server = command("pg_ctl");
         server
             .arg("-D")
@@ -58,20 +114,8 @@ impl Cluster {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let cluster = Self { dir, data };
-        match cluster.exec("sillok_bootstrap", "postgres", "CREATE DATABASE sillok;") {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        match cluster.exec(
-            "sillok_bootstrap",
-            "sillok",
-            include_str!("../../../deployment/postgresql/roles.sql"),
-        ) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        Ok(cluster)
+
+        Ok(Self { dir, data })
     }
 
     pub fn path(&self) -> &Path {
@@ -85,7 +129,7 @@ impl Cluster {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        if count < 2 {
+        if count < 4 {
             return Err("relay migrations were not embedded".into());
         }
         let grant = self.clone();
@@ -112,7 +156,7 @@ impl Cluster {
         Ok(pool)
     }
 
-    fn connect(&self, role: &str) -> Database {
+    pub(crate) fn connect(&self, role: &str) -> Database {
         Database {
             dsn: Zeroizing::new(format!(
                 "host={} user={role} dbname=sillok",

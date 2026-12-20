@@ -78,11 +78,16 @@ fn ca(key: &'static str) -> Result<Option<Arc<[u8]>>> {
 
 /// Dedicated connection secret for migrations. Runtime cannot silently reuse it.
 pub fn database(migrate: bool) -> Result<Database> {
-    let dsn = match secret(if migrate {
+    connection(if migrate {
         "SILLOK_MIGRATION_URL_FILE"
     } else {
         "SILLOK_DATABASE_URL_FILE"
-    }) {
+    })
+}
+
+/// Read the requested credential explicitly. The runtime never receives a recovery role.
+pub(crate) fn connection(key: &'static str) -> Result<Database> {
+    let dsn = match secret(key) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

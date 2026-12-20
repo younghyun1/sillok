@@ -127,12 +127,19 @@ impl Flow {
         if !head.accepted
             || head.scope.stream != pin.scope.stream
             || head.scope.archive != pin.scope.archive
-            || head.cursor.generation != pin.cursor.generation
             || head.cursor.position < pin.cursor.position
             || head.after > pin.cursor.position
             || head.scope.epoch < pin.scope.epoch
         {
             return Err(Error::Trust);
+        }
+        if head.cursor.generation != pin.cursor.generation {
+            let path = format!("streams/{}/recovery", head.scope.stream);
+            let request = match self.get(&path, 65536, Next::Changes(Page::Restore(head, pin))) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            return Ok(Some(request));
         }
         if head.scope.epoch > pin.scope.epoch {
             let request = match self.epoch(

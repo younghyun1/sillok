@@ -8,6 +8,7 @@ pub mod import;
 pub mod prune;
 pub mod read;
 pub mod record;
+pub mod repair;
 pub mod secrets;
 pub mod skill;
 pub mod status;

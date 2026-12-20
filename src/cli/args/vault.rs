@@ -28,6 +28,14 @@ pub enum Operation {
         #[arg(long)]
         apply: bool,
     },
+    /// Compare an isolated server restore with local receipts and sign only the missing sealed suffix.
+    RepairRelay {
+        /// The scoped challenge from the offline database administrator.
+        challenge: PathBuf,
+        /// A new file, never a database or a plaintext export.
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Resume an interrupted upgrade using the original enrollment password.
     Resume,
     /// Start a trusted per-user helper until explicit lock or sign-out.

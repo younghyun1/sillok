@@ -16,12 +16,18 @@ impl Active {
         if !head.accepted
             || head.scope.stream != pin.scope.stream
             || head.scope.archive != id
-            || head.cursor.generation != pin.cursor.generation
             || head.cursor.position < pin.cursor.position
             || head.after > pin.cursor.position
             || head.scope.epoch < pin.scope.epoch
         {
             return Err(Error::Integrity);
+        }
+        if head.cursor.generation != pin.cursor.generation {
+            let updated = match self.restore(pin, head).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            pin = updated;
         }
         if head.scope.epoch > pin.scope.epoch {
             let admission = match self
@@ -100,6 +106,41 @@ impl Active {
             return Ok(true);
         }
         self.upload(pin).await
+    }
+
+    /// Before any upload, compare all permitted positions to the signed restoration and local receipts.
+    async fn restore(&self, pin: Pinned, head: Head) -> Result<Pinned> {
+        let stream = pin.scope.stream;
+        let proof = match self.user().recovery(stream).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let mut review = match self
+            .store
+            .call(move |vault| vault.review(pin, head, proof))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        while let Some(range) = review.range() {
+            let page = match self.user().page(stream, range).await {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let next = match self
+                .store
+                .call(move |vault| vault.compare(review, page))
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            review = next;
+        }
+        self.store
+            .call(move |vault| vault.resume_generation(review))
+            .await
     }
 
     /// Pull through an immutable head. A concurrent append will deliver another hint.

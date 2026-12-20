@@ -261,3 +261,15 @@ pub async fn acknowledge(
     }
     Ok(Json(result))
 }
+/// Read only the latest complete owner-signed generation change for this scope.
+pub async fn recovery(
+    State(app): State<App>,
+    actor: Principal,
+    Path(id): Path<Uuid>,
+) -> Result<Json<sillok_wire::recovery::Restoration>> {
+    let proof = match streams::proof(&app.pool, actor, id).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    Ok(Json(proof))
+}

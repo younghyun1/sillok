@@ -31,6 +31,7 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
         .route("/devices/{device}", delete(archives::revoke))
         .route("/streams", get(archives::heads).post(archives::create))
         .route("/streams/{id}/epochs/{epoch}", get(archives::admission))
+        .route("/streams/{id}/recovery", get(archives::recovery))
         .route("/streams/{id}/ack", post(archives::acknowledge))
         .route("/invitations/accept", post(archives::accept))
         .route("/events", get(live::subscribe))

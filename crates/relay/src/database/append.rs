@@ -19,11 +19,11 @@ use sillok_wire::{
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-struct Sealed {
-    id: Uuid,
-    class: Class,
-    data: Vec<u8>,
-    hash: [u8; 32],
+pub(super) struct Sealed {
+    pub(super) id: Uuid,
+    pub(super) class: Class,
+    pub(super) data: Vec<u8>,
+    pub(super) hash: [u8; 32],
 }
 
 struct Prepared {
@@ -206,7 +206,7 @@ pub async fn append(
 }
 
 /// Store at most one signature bundle and one batch insert. A rollback releases all positions.
-async fn store(
+pub(super) async fn store(
     cx: &mut Pg,
     stream: &Stream,
     device: Uuid,

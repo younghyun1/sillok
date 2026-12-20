@@ -64,6 +64,7 @@ pub mod mirror;
 pub mod pairing;
 pub mod publisher;
 pub mod push;
+pub mod recovery;
 mod rotation;
 pub mod transfer;
 pub mod web;

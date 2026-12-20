@@ -141,3 +141,23 @@ fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
     }
     Ok(group)
 }
+/// Insufficient authentication context must fail without spending the invitation.
+pub async fn reject_weak(lab: &Lab, code: &str) -> Result<()> {
+    let unknown = match Device::generate(Uuid::now_v7()) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if login(
+        &lab.relay,
+        "weak",
+        Uuid::now_v7(),
+        &unknown,
+        Some(code.to_owned()),
+    )
+    .await
+    .is_ok()
+    {
+        return Err("issuer context below the configured MFA level was accepted".into());
+    }
+    Ok(())
+}

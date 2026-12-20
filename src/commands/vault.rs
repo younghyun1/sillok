@@ -93,30 +93,16 @@ pub fn dispatch(
 ) -> Result<Outcome, Error> {
     let path = &ctx.store_path;
     let data = match operation {
+        Operation::RepairRelay { challenge, output } => {
+            return super::repair::export(path, stdin, &challenge, &output);
+        }
         Operation::ImportGit {
             repository,
             commit,
             directory,
             apply,
         } => {
-            let mut vault = match open(path, stdin) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            let source = crate::vault::previous::Source {
-                repository: &repository,
-                revision: &commit,
-                directory: &directory,
-            };
-            let result = match vault.previous(source, apply) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            let report = match serde_json::to_value(result) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            report
+            return super::repair::import(path, stdin, &repository, &commit, &directory, apply);
         }
         Operation::Inspect => {
             let value = match Inspection::read(path) {

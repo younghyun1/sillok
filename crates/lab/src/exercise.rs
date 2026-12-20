@@ -10,7 +10,7 @@ use sillok_core::{
     action::Outcome,
     policy::{History, Role},
 };
-use sillok_wire::{device::Device, transfer::Range};
+use sillok_wire::transfer::Range;
 use uuid::Uuid;
 
 /// A simulated platform ID exercises the actual delivery state machine without an OS notification.
@@ -23,21 +23,9 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let unknown = match Device::generate(Uuid::now_v7()) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    if auth::login(
-        &lab.relay,
-        "weak",
-        Uuid::now_v7(),
-        &unknown,
-        Some(code.clone()),
-    )
-    .await
-    .is_ok()
-    {
-        return Err("issuer context below the configured MFA level was accepted".into());
+    match auth::reject_weak(lab, &code).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
     }
     let a = match Installation::new(lab, "a", code, false).await {
         Ok(value) => value,
@@ -178,6 +166,10 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    let restored = match lab.cluster.clone().backup().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let action = Uuid::now_v7();
     match b
         .client
@@ -250,6 +242,10 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match crate::recovery::exercise(restored, scope.stream, &a, &b).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match a
         .control(Control::Remove {
             archive,
@@ -288,7 +284,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     }
     let report = serde_json::json!({"group":group,"protocols":["sse","webtransport"],"verified_position":4,
-        "simulated_cancel_us":cancel_us,"withdrawn":true,"classical_refused":true,"weak_acr_refused":true});
+        "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"classical_refused":true,"weak_acr_refused":true});
     println!("{report}");
     Ok(())
 }
