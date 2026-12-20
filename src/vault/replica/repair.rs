@@ -100,6 +100,10 @@ impl Vault {
 
     /// The secret database stays local. Even an operator cannot extract an unconfirmed draft.
     pub fn repair(&self, challenge: Challenge, output: &Path) -> Result<Mark, Error> {
+        match crate::vault::locations::separate(self.path(), output, "repair_path") {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         let pin = match self.pin(challenge.scope.archive) {
             Ok(value) => value,
             Err(error) => return Err(error),

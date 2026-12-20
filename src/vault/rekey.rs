@@ -161,7 +161,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let staged = match vault.prepare(&key) {
+        let staged = match vault.prepare(Some(&key)) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -200,8 +200,9 @@ impl Vault {
         Self::locked(path, change.replacement, key, lock)
     }
 
-    /// Stop WAL writes before copying. Until publication, failure leaves the original credentials usable.
-    pub(super) fn prepare(&self, key: &Key) -> Result<NamedTempFile, Error> {
+    /// Stage beside the live vault, never at the export destination. Remove credentials
+    /// and verify the resulting database before it can leave the profile directory.
+    pub(super) fn prepare(&self, replacement: Option<&Key>) -> Result<NamedTempFile, Error> {
         match current(&self.path, &self.header) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -248,10 +249,16 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        match cipher::set_key(&copy, key, true) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
+        let key = match replacement {
+            Some(key) => {
+                match cipher::set_key(&copy, key, true) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error),
+                }
+                key
+            }
+            None => &self.key,
+        };
         drop(copy);
         let checked = match cipher::connect(staged.path(), key) {
             Ok(value) => value,

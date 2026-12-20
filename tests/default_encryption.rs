@@ -162,3 +162,68 @@ fn previous_release_preview_includes_wal_and_stays_read_only() -> TestResult {
     assert!(!home.path("sillok.db.sync.state.json").exists());
     Ok(())
 }
+
+/// A successful write to a SQLite scratch filename could silently lose the only recovery credential.
+#[test]
+fn reject_sidecar_destinations_before_prompting_or_emitting_a_kit() -> TestResult {
+    let home = match Sandbox::new() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    for name in [
+        "sillok.db",
+        "sillok.db.keys",
+        "sillok.db.trusted",
+        "sillok.db.upgrade",
+        "sillok.db.legacy",
+        "sillok.db-wal",
+        "sillok.db-shm",
+        "sillok.db-journal",
+    ] {
+        let output = match normal(
+            &home,
+            &["--password-stdin", "vault", "create", "--kit-out", name],
+        ) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert!(!output.status.success());
+        let error = match serde_json::from_slice::<serde_json::Value>(&output.stderr) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        assert_eq!(error["error"], "kit_path");
+        assert!(!home.path(name).exists());
+    }
+    let journal = home.path("sillok.db-wal");
+    match fs::write(&journal, b"previous transaction") {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let output = match normal(
+        &home,
+        &[
+            "--password-stdin",
+            "vault",
+            "create",
+            "--kit-out",
+            "offline.kit",
+        ],
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let error = match serde_json::from_slice::<serde_json::Value>(&output.stderr) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(error["error"], "store_sidecars");
+    assert!(!home.path("offline.kit").exists());
+    assert!(!home.store.exists());
+    let bytes = match fs::read(journal) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(bytes, b"previous transaction");
+    Ok(())
+}

@@ -39,6 +39,10 @@ impl Vault {
     /// Require the current offline recovery key even in an unlocked session.
     /// A copy never includes the OS wrapping key or a usable relay credential.
     pub fn backup_file(&self, destination: &Path, kit: &Kit) -> Result<(), Error> {
+        match super::locations::separate(self.path(), destination, "backup_path") {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         if destination.exists() || files::enrolled(destination) {
             return Err(Error::invalid("backup_exists", "Choose a new backup file."));
         }
@@ -50,7 +54,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let db = match self.prepare(&key) {
+        let db = match self.prepare(Some(&key)) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

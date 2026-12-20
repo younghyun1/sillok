@@ -63,11 +63,13 @@ pub(super) fn restore(
     kit: &Path,
     output: &Path,
 ) -> Result<Outcome, Error> {
-    if path == output || path.exists() || crate::vault::files::enrolled(path) {
-        return Err(Error::invalid(
-            "restore_exists",
-            "Choose an unused store and a separate new kit file.",
-        ));
+    match crate::vault::locations::separate(path, output, "kit_path") {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match crate::vault::locations::restorable(path) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
     }
     let old = match secrets::read_kit(kit) {
         Ok(value) => value,

@@ -121,21 +121,13 @@ pub fn dispatch(
                 Operation::Create(args) | Operation::Upgrade(args) => args,
                 _ => return Err(unexpected()),
             };
-            let before = match Inspection::read(path) {
-                Ok(value) => value,
+            match migration::preflight(path, upgrade) {
+                Ok(_) => {}
                 Err(error) => return Err(error),
-            };
-            if before.version == Some(4) || before.version.is_some() != upgrade {
-                return Err(Error::operation(
-                    "source_changed",
-                    "Inspect the store before choosing create or upgrade.",
-                ));
             }
-            if args.kit_out == *path {
-                return Err(Error::invalid(
-                    "kit_path",
-                    "Choose a different file for the offline kit.",
-                ));
+            match crate::vault::locations::separate(path, &args.kit_out, "kit_path") {
+                Ok(_) => {}
+                Err(error) => return Err(error),
             }
             let password = match secrets::new_password(stdin) {
                 Ok(value) => value,
@@ -222,6 +214,10 @@ pub fn dispatch(
             json!({"locked":true})
         }
         Operation::Recover { kit, kit_out } => {
+            match crate::vault::locations::separate(path, &kit_out, "kit_path") {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
             let old = match secrets::read_kit(&kit) {
                 Ok(value) => value,
                 Err(error) => return Err(error),

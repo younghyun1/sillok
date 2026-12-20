@@ -218,43 +218,45 @@ impl Vault {
         ))
     }
 
-    /// Reopen the actual backup with the current key before reporting success.
+    /// Stage a credential-free copy. Publish the matching header only after verifying the image.
     pub fn backup(&self, target: &Path) -> Result<(), Error> {
-        if target.exists() || files::enrolled(target) {
+        match super::locations::separate(self.path(), target, "backup_path") {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let vacant = match super::locations::vacant(target, super::locations::Image::Fresh) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !vacant {
             return Err(Error::operation(
                 "backup_exists",
                 "choose a new backup path",
             ));
         }
-        match cipher::checkpoint(&self.conn) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        match files::copy(&self.path, target) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        let mut snapshot = match cipher::connect(target, &self.key) {
+        let staged = match self.prepare(None) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        match schema::verify(&snapshot, self.profile()) {
-            Ok(_) => {}
+        let copied = match files::install_snapshot(staged, target) {
+            Ok(value) => value,
             Err(error) => return Err(error),
+        };
+        if copied {
+            let snapshot = match cipher::connect(target, &self.key) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            match schema::verify(&snapshot, self.profile()) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            match cipher::verify(&snapshot) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            drop(snapshot);
         }
-        match super::replica::status::clear_credentials(&mut snapshot) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        match cipher::checkpoint(&snapshot) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        match cipher::verify(&snapshot) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        drop(snapshot);
         files::write(&with_suffix(target, ".keys"), &self.header, false)
     }
 

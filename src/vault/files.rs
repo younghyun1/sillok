@@ -160,3 +160,30 @@ pub fn digest(path: &Path) -> Result<String, Error> {
     }
     Ok(hasher.finalize().to_hex().to_string())
 }
+
+/// Preserve the verified inode on the same filesystem. Only a cross-volume destination
+/// requires a second copy and an additional SQLCipher integrity check at the destination.
+pub(super) fn install_snapshot(file: NamedTempFile, target: &Path) -> Result<bool, Error> {
+    match file.as_file().sync_all() {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match file.persist_noclobber(target) {
+        Ok(handle) => {
+            drop(handle);
+            match sync_parent(target) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            Ok(false)
+        }
+        Err(failure) if failure.error.kind() == std::io::ErrorKind::CrossesDevices => {
+            match copy(failure.file.path(), target) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            Ok(true)
+        }
+        Err(failure) => Err(failure.error.into()),
+    }
+}

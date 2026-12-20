@@ -58,27 +58,8 @@ pub fn enroll(
     enroll_watching(path, password, kit, upgrade, cost, &mut |_| Ok(()))
 }
 
-/// Interruptions after a durable boundary can resume using the original password.
-pub fn enroll_watching(
-    path: &Path,
-    password: &str,
-    kit: &Kit,
-    upgrade: bool,
-    cost: Cost,
-    watch: &mut Observer<'_>,
-) -> Result<Uuid, Error> {
-    match ensure_parent(path) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    let _owner = match ownership(path) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let _lock = match lock(path) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
+/// Check before generating an offline credential and repeat under both locks before enrollment.
+pub(crate) fn preflight(path: &Path, upgrade: bool) -> Result<(), Error> {
     if files::enrolled(path) {
         return Err(Error::operation(
             "already_enrolled",
@@ -104,11 +85,51 @@ pub fn enroll_watching(
             "review the current store before enrolling",
         ));
     }
+    if !upgrade {
+        let free = match super::locations::vacant(path, super::locations::Image::Fresh) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !free {
+            return Err(Error::operation(
+                "store_sidecars",
+                "An existing vault or SQLite journal needs review before enrollment.",
+            ));
+        }
+    }
     if with_suffix(path, ".legacy").exists() {
         return Err(Error::operation(
             "backup_exists",
             "preserve the existing legacy backup in a separate location",
         ));
+    }
+    Ok(())
+}
+
+/// Interruptions after a durable boundary can resume using the original password.
+pub fn enroll_watching(
+    path: &Path,
+    password: &str,
+    kit: &Kit,
+    upgrade: bool,
+    cost: Cost,
+    watch: &mut Observer<'_>,
+) -> Result<Uuid, Error> {
+    match ensure_parent(path) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let _owner = match ownership(path) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let _lock = match lock(path) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match preflight(path, upgrade) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
     }
     let key = match Key::random() {
         Ok(value) => value,

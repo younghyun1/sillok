@@ -51,6 +51,8 @@ pub mod items;
 pub mod ledger;
 mod lineage;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod locations;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod migration;
 mod mirror;
 pub mod outcomes;

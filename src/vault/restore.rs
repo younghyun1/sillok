@@ -29,32 +29,6 @@ struct Pending {
     header: Header,
 }
 
-/// Refuse to replace an old vault, a plaintext store or an existing sidecar.
-fn empty(path: &Path) -> Result<(), Error> {
-    for suffix in [
-        "",
-        "-wal",
-        "-shm",
-        "-journal",
-        ".keys",
-        ".trusted",
-        ".key-change",
-        ".upgrade",
-    ] {
-        match std::fs::symlink_metadata(with_suffix(path, suffix)) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-            Ok(_) => {
-                return Err(Error::operation(
-                    "restore_exists",
-                    "Restore requires an unused profile path.",
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Recognize the window between the SQLCipher rename and header publication.
 pub(super) fn pending(path: &Path) -> Result<Header, Error> {
     let intent = match files::header::<Pending>(&with_suffix(path, ".restoring")) {
@@ -123,7 +97,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        match empty(path) {
+        match super::locations::restorable(path) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }

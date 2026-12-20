@@ -56,6 +56,10 @@ impl Vault {
                 "new changes exist, retain both histories and the encrypted outbox",
             ));
         }
+        match super::locations::separate(self.path(), destination, "rollback_path") {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         if files::enrolled(destination)
             || [
                 "",
