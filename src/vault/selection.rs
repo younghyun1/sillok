@@ -68,7 +68,9 @@ impl Selection {
             Pane::All => sel.sql.push_str(" AND item_status<>'completed'"),
             _ => {}
         }
-        if matches!(query.pane, Pane::Today | Pane::Upcoming) {
+        // Inbox has one constant lane. Use the exact index expression to let
+        // SQLite stop at the limit instead of sorting the full backlog.
+        if matches!(query.pane, Pane::Today | Pane::Upcoming | Pane::Inbox) {
             if query.pane == Pane::Upcoming {
                 sel.sql.push_str(" AND item_lane<2");
             }

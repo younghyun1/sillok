@@ -22,7 +22,13 @@ fn chronological_and_agenda_pages_do_not_sort_the_whole_profile() -> Result<(), 
             item: Uuid::from_u128(1),
         },
     };
-    for pane in [Pane::Today, Pane::Upcoming, Pane::All, Pane::Search] {
+    for pane in [
+        Pane::Today,
+        Pane::Upcoming,
+        Pane::Inbox,
+        Pane::All,
+        Pane::Search,
+    ] {
         query.pane = pane;
         if pane == Pane::Search {
             query.text = "노트".into();

@@ -78,6 +78,7 @@ pub fn views(
         query = Query::today(DATE, ZONE.into());
     }
     let mut mixed = Vec::new();
+    let mut by_pane: [Vec<u64>; 4] = std::array::from_fn(|_| Vec::new());
     for i in 0..turns {
         query.pane = match i % 4 {
             0 => Pane::Today,
@@ -96,9 +97,14 @@ pub fn views(
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        mixed.push(start.elapsed().as_micros() as u64);
+        let time = start.elapsed().as_micros() as u64;
+        mixed.push(time);
+        by_pane[usize::from(i % 4)].push(time);
     }
+    let [agenda, upcoming, all, inbox] = by_pane;
     Ok(serde_json::json!({
+        "mixed_today":Distribution::report(agenda), "upcoming":Distribution::report(upcoming),
+        "all":Distribution::report(all), "inbox":Distribution::report(inbox),
         "metadata":Distribution::report(meta),"today":Distribution::report(today),
         "unicode_search":Distribution::report(text),"rare_search":Distribution::report(rare),
         "year":Distribution::report(year),"mixed":Distribution::report(mixed)
