@@ -1,0 +1,145 @@
+package dev.cyh.sillok
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import dev.cyh.sillok.nativecore.*
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+@Composable
+fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
+    var changed by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    val book = library.archives.find { it.archive == draft.identity.archive }
+    fun apply(value: Composer) {
+        changed = true
+        screen.editor = value
+    }
+    fun close() {
+        if (changed) discard = true else screen.editor = null
+    }
+    BackHandler { close() }
+    Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = ::close) { Text("Cancel") }
+            Text(book?.name.orEmpty(), modifier = Modifier.weight(1f), maxLines = 1)
+            Button(enabled = !screen.saving && draft.title.isNotBlank(), onClick = { screen.save() }) {
+                Text(if (screen.saving) "Saving…" else "Save")
+            }
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val kinds = listOf("Task", "Chore", "Objective", "Log")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                kinds.filter { it != "Log" || draft.identity.version.isEmpty() }.forEach { kind ->
+                    FilterChip(draft.kind == kind, { apply(draft.copy(kind = kind)) }, label = { Text(kind) })
+                }
+            }
+            Field("Title", draft.title) { apply(draft.copy(title = it)) }
+            if (draft.kind == "Chore") {
+                Routine(screen, draft, book?.kind == "shared", ::apply)
+            } else {
+                DateControl("Due", draft.due, optional = true) { apply(draft.copy(due = it)) }
+            }
+            Panel {
+                val states = listOf("Open", "Active", "Blocked", "Completed")
+                if (draft.kind != "Log") Menu("Status · ${draft.status}", states) {
+                    apply(draft.copy(status = states[it]))
+                }
+                ParentChoice(screen, draft) { apply(draft.copy(parent = it)) }
+                val groups = library.categories.filter { it.archive == draft.identity.archive }
+                if (groups.isNotEmpty()) {
+                    Caption("Categories")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        groups.forEach { category ->
+                            val on = category.key in draft.categories
+                            FilterChip(on, { apply(draft.copy(categories =
+                                if (on) draft.categories - category.key else draft.categories + category.key)) },
+                                label = { Text(category.name) })
+                        }
+                    }
+                }
+                Field("Tags, comma separated", draft.tags) { apply(draft.copy(tags = it)) }
+                Field("Purpose", draft.purpose) { apply(draft.copy(purpose = it)) }
+                Field("Notes", draft.note, multi = true) { apply(draft.copy(note = it)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field("Icon", draft.icon, Modifier.weight(1f)) { apply(draft.copy(icon = it)) }
+                    Field("Accent #RRGGBB", draft.accent, Modifier.weight(2f)) { apply(draft.copy(accent = it)) }
+                }
+            }
+        }
+    }
+    if (discard) Confirm("Discard changes?", "This edit has not been saved.", "Discard",
+        { discard = false }) { screen.editor = null }
+}
+
+@Composable
+fun DateControl(label: String, value: String, optional: Boolean = false, set: (String) -> Unit) {
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = {
+            val date = try { LocalDate.parse(value) } catch (_: DateTimeParseException) { LocalDate.now() }
+            DatePickerDialog(context, { _, year, month, day ->
+                set(LocalDate.of(year, month + 1, day).toString())
+            }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+        }) { Text("$label · " + value.ifEmpty { "Choose date" }) }
+        if (optional && value.isNotEmpty()) TextButton(onClick = { set("") }) { Text("Clear") }
+    }
+}
+
+@Composable
+fun TimeControl(label: String, value: String, set: (String) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton(onClick = {
+        val time = try { LocalTime.parse(value.substringBefore(",")) } catch (_: DateTimeParseException) { LocalTime.now() }
+        TimePickerDialog(context, { _, hour, minute ->
+            set(LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("HH:mm")))
+        }, time.hour, time.minute, android.text.format.DateFormat.is24HourFormat(context)).show()
+    }) { Text("$label · " + value.ifEmpty { "Choose time" }) }
+}
+
+@Composable
+private fun ParentChoice(screen: Screen, draft: Composer, select: (String) -> Unit) {
+    var active by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var choices by remember { mutableStateOf(emptyList<TaskRow>()) }
+    LaunchedEffect(active, search) {
+        if (!active) return@LaunchedEffect
+        delay(150)
+        try {
+            val request = Browse(PaneKind.ALL, screen.query.date, screen.query.zone, search,
+                draft.identity.archive, "", "", "", "", null)
+            choices = screen.core.agenda(request).rows.filter { it.objective && it.identity.item != draft.identity.item }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            screen.issue = describe(error)
+        }
+    }
+    TextButton(onClick = { active = !active }) {
+        val selected = choices.find { it.identity.item == draft.parent }?.title
+        Text(if (draft.parent.isBlank()) "Choose parent" else "Parent · " + (selected ?: draft.parent.take(8)))
+    }
+    if (active) {
+        Field("Find objective", search) { search = it }
+        Menu("Choose objective", listOf("No parent") + choices.map { it.title }) {
+            select(choices.getOrNull(it - 1)?.identity?.item.orEmpty())
+            active = false
+        }
+    }
+}

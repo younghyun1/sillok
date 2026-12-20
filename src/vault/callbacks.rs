@@ -30,6 +30,15 @@ struct Activation {
 }
 
 impl Vault {
+    /// Android receives the OS wake before it posts a notification. Check cancellation and expiry again.
+    pub fn may_present(&self, handle: Uuid, now: Timestamp) -> Result<bool, Error> {
+        match load(&self.conn, handle, now) {
+            Ok(_) => Ok(true),
+            Err(Error::Domain(Domain::Conflict)) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// A second click, expired alert or cancelled slot cannot produce another action.
     pub fn click(&mut self, handle: Uuid, click: Click, now: Timestamp) -> Result<i64, Error> {
         let tx = match self

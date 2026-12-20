@@ -1,0 +1,152 @@
+package dev.cyh.sillok
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.unit.dp
+import dev.cyh.sillok.nativecore.*
+import kotlinx.coroutines.CancellationException
+
+@Composable
+fun Sharing(screen: Screen, account: AccountState, library: Library) {
+    var archive by remember { mutableStateOf(screen.query.archive.ifEmpty { library.personal }) }
+    var enrollment by remember { mutableStateOf("") }
+    var invite by remember { mutableStateOf(false) }
+    var subject by remember { mutableStateOf("") }
+    Panel {
+        Heading("Archives")
+        val book = library.archives.find { it.archive == archive }
+        Menu(book?.name ?: "Choose archive", library.archives.map { it.name }) {
+            archive = library.archives[it].archive
+        }
+        val destination = account.destinations.find { it.archive == archive }
+        if (book != null) key(archive) { Manage(screen, book, destination, library) }
+    }
+    Panel {
+        Heading("Account invitation")
+        Caption("Create a private, single-use enrollment code. This does not share an archive.")
+        Field("Provider subject, if known", subject) { subject = it }
+        TextButton(onClick = { invite = true }) { Text("Create invitation") }
+        if (enrollment.isNotEmpty()) {
+            SelectionContainer { Text(enrollment) }
+            TextButton(onClick = { enrollment = "" }) { Text("Hide code") }
+        }
+    }
+    if (invite) Confirm("Create enrollment code?", "Anyone holding an unbound code may enroll one device.",
+        "Create", { invite = false }) {
+        screen.execute { enrollment = screen.core.inviteAccount(subject.trim()) }
+    }
+}
+
+private data class Decision(val title: String, val detail: String, val apply: suspend () -> Unit)
+
+@Composable
+private fun Manage(screen: Screen, book: Book, destination: Destination?, library: Library) {
+    val id = book.archive
+    var confirm by remember { mutableStateOf<Decision?>(null) }
+    var members by remember { mutableStateOf(emptyList<Participant>()) }
+    var approval by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var verified by remember { mutableStateOf("") }
+    var permission by remember { mutableStateOf(Permission.PARTICIPANT) }
+    var history by remember { mutableStateOf(GrantHistory.CURRENT) }
+    val shared = book.kind == "shared"
+    val published = destination?.published == true
+    LaunchedEffect(id, destination, library.generation) {
+        if (!published) return@LaunchedEffect
+        members = try {
+            screen.core.members(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            screen.issue = describe(error)
+            emptyList()
+        }
+    }
+    if (destination != null) {
+        Caption("${destination.queued} queued · ${destination.applied} of ${destination.devices} devices applied")
+        if (destination.isolated > 0) Text("${destination.isolated} edits isolated after membership changes")
+        destination.issue?.let { Caption(it) }
+    }
+    if (!published && book.role == "owner") {
+        Button(onClick = {
+            confirm = Decision("Publish ${book.name}?", "Upload encrypted history. The service sees identifiers, sizes and timing.") {
+                screen.core.publish(id)
+            }
+        }) { Text("Publish encrypted archive") }
+    }
+    for (peer in members) {
+        Text(peer.role + " · " + peer.device.take(12))
+        SelectionContainer { Caption(peer.account + " · " + peer.fingerprint) }
+        if (peer.device != library.device) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (book.role == "owner") TextButton(onClick = {
+                confirm = Decision("Remove device?", "Rotate future archive access. Past copies remain available to this device.") {
+                    screen.core.remove(id, peer.account, peer.device)
+                }
+            }) { Text("Remove") }
+            if (peer.account == library.account) TextButton(onClick = {
+                confirm = Decision("Revoke session?", "End service access on this device. Also remove it from affected archives.") {
+                    screen.core.revoke(peer.device)
+                }
+            }) { Text("Remote logout") }
+        }
+    }
+    if (published && book.role == "owner") {
+        TextButton(onClick = {
+            confirm = Decision("Rotate keys?", "Issue a new archive key to the current membership.") {
+                screen.core.rotate(id)
+            }
+        }) { Text("Rotate keys") }
+        Heading(if (shared) "Invite device" else "Add my device")
+        Field("Recipient device code", code) { code = it; verified = "" }
+        Scan(screen) { code = it; verified = "" }
+        TextButton(onClick = {
+            val input = code
+            screen.execute {
+                val pin = screen.core.verify(input)
+                if (input == code) verified = pin
+            }
+        }) { Text("Verify device") }
+        if (verified.isNotEmpty()) {
+            Caption("Verified · $verified")
+            if (shared) {
+                val roles = listOf(Permission.VIEWER, Permission.PARTICIPANT, Permission.EDITOR)
+                Menu(permission.name.lowercase(), roles.map { it.name.lowercase() }) { permission = roles[it] }
+                Menu("History · " + history.name.lowercase(), listOf("Current items", "Full history", "New items only")) {
+                    history = listOf(GrantHistory.CURRENT, GrantHistory.FULL, GrantHistory.NEW)[it]
+                }
+            }
+            val details = when (if (shared) history else GrantHistory.FULL) {
+                GrantHistory.CURRENT -> "Visible items, categories, schedules and current context, then future changes."
+                GrantHistory.NEW -> "A new, empty archive for future items. No existing items or context."
+                GrantHistory.FULL -> "All past events, notes, corrections, completed and deleted items."
+            }
+            Caption(details)
+            Button(onClick = {
+                val target = code
+                val role = if (shared) permission else Permission.OWN_DEVICE
+                val past = if (shared) history else GrantHistory.FULL
+                confirm = Decision("Grant access to ${book.name}?",
+                    "$verified · ${role.name} · ${members.size} current devices. $details Previously shared history cannot be recalled.") {
+                    approval = screen.core.grant(id, target, role, past)
+                    code = ""
+                    verified = ""
+                }
+            }) { Text("Review grant") }
+        }
+        if (approval.isNotEmpty()) {
+            Caption("Give this approval to the verified recipient through a separate channel.")
+            Code(approval)
+            TextButton(onClick = { approval = "" }) { Text("Hide code") }
+        }
+    }
+    confirm?.let { choice ->
+        Confirm(choice.title, choice.detail, "Confirm", { confirm = null }) {
+            screen.execute {
+                choice.apply()
+                screen.account = screen.core.account()
+            }
+        }
+    }
+}

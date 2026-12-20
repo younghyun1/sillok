@@ -166,9 +166,13 @@ impl Mobile {
     pub async fn seal(&self) -> Result<()> {
         let mut host = self.host.lock().await;
         if let Some(active) = host.take() {
+            let cancelled = active.client().store.call(|vault| vault.cancel_all()).await;
             match active.close().await {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
+            }
+            if cancelled.is_err() {
+                tracing::warn!("Platform must clear all alarm handles on lock");
             }
         }
         let path = with_suffix(&self.path, ".trusted");

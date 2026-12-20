@@ -1,0 +1,143 @@
+package dev.cyh.sillok
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import dev.cyh.sillok.nativecore.AccountState
+import dev.cyh.sillok.nativecore.Library
+
+@Composable
+fun AlertAccess(screen: Screen) {
+    val context = LocalContext.current
+    val result = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        screen.reconcile(true)
+    }
+    val coverage = screen.coverage
+    if (!coverage.allowed) {
+        Caption("Allow private, generic reminders with Done, Snooze and Skip. Text stays hidden on the lock screen.")
+        if (Build.VERSION.SDK_INT >= 33) TextButton(
+            onClick = { result.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
+    }
+    if (!coverage.allowed || coverage.incomplete) {
+        TextButton(onClick = {
+            context.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+            })
+        }) { Text("Notification channels") }
+    }
+    if (Build.VERSION.SDK_INT >= 31 && !coverage.exact) {
+        Caption("Strong alerts may arrive late without exact-alarm access. Ordinary reminders use flexible delivery.")
+        TextButton(onClick = {
+            val settings = Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}"))
+            if (settings.resolveActivity(context.packageManager) != null) context.startActivity(settings)
+            else screen.issue = "Open Alarms & reminders in system settings."
+        }) { Text("Choose exact-alarm access") }
+    }
+}
+
+@Composable
+fun Settings(screen: Screen, library: Library, openBrowser: (String) -> Unit) {
+    BackHandler { screen.settings = false }
+    Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { screen.settings = false }) { Text("Back") }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { screen.lock() }) { Text("Lock Vault") }
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Heading("Settings")
+            Panel {
+                Heading("Reminders")
+                if (!screen.app.trusted) Caption("Unlock again with background access to allow actions after restart.")
+                val through = screen.coverage.last
+                if (through != null) Caption("Scheduled through " + formatTime(through, "EEE d MMM · HH:mm"))
+                if (screen.coverage.limited) Caption("Open the app to refill the next 48 notifications.")
+                AlertAccess(screen)
+                TextButton(onClick = { screen.reconcile(true) }) { Text("Refresh schedule") }
+            }
+            screen.account?.let { account ->
+                Connection(screen, account, openBrowser)
+                if (account.signedIn) {
+                    Panel {
+                        Heading("This device")
+                        Caption("Compare this code with the device approving your access.")
+                        Code(account.code)
+                    }
+                    Invitations(screen, account)
+                    Sharing(screen, account, library)
+                }
+            }
+            Caption("Sillok 2.0 preview · Synthetic data only")
+        }
+    }
+}
+
+@Composable
+private fun Connection(screen: Screen, account: AccountState, openBrowser: (String) -> Unit) {
+    var origin by remember { mutableStateOf(account.origin ?: "https://") }
+    var token by remember { mutableStateOf("") }
+    var strict by remember { mutableStateOf(if (account.origin == null) true else account.strict) }
+    var logout by remember { mutableStateOf(false) }
+    var push by remember { mutableStateOf(Push.enabled(screen.app)) }
+    Panel {
+        Heading(if (account.online) "Connected" else if (account.signedIn) "Offline" else "Sync")
+        account.issue?.let { Caption(it.replace('_', ' ')) }
+        if (!account.signedIn) {
+            Field("Service URL", origin) { origin = it }
+            Field("Invitation or enrollment code", token, secret = true) { token = it }
+            SwitchRow("Require hybrid TLS 1.3", strict) { strict = it }
+            if (!strict) Caption("Compatibility mode can negotiate classical TLS 1.3.")
+            Caption("Your provider handles passwords, passkeys and MFA in the system browser. Your vault password stays on this device.")
+            Button(onClick = {
+                screen.execute {
+                    val url = screen.core.login(origin.trim(), strict, token.trim())
+                    token = ""
+                    openBrowser(url)
+                }
+            }) { Text("Sign in with browser") }
+            if (account.issue == "waiting_for_browser") TextButton(onClick = {
+                screen.execute { screen.core.callback(null) }
+            }) { Text("Cancel sign-in") }
+        } else {
+            Caption(account.origin.orEmpty() + if (account.strict) " · Hybrid TLS required" else " · Compatible TLS")
+            SwitchRow("Try WebTransport over QUIC", account.quic) {
+                screen.execute { screen.core.transport(it); screen.account = screen.core.account() }
+            }
+            Caption("HTTP/2 events are the default. Changing the live stream preserves the encrypted cursor.")
+            if (Push.available) {
+                SwitchRow("Allow Firebase wake hints", push) { enabled ->
+                    screen.execute { Push.change(screen.app, enabled); push = enabled }
+                }
+                Caption("Google receives a device token and wake times. Delivery is best effort.")
+            }
+            Row {
+                TextButton(onClick = { screen.execute { screen.core.synchronize(false) } }) { Text("Sync now") }
+                TextButton(onClick = { logout = true }) { Text("Sign out") }
+            }
+        }
+    }
+    if (logout) Confirm("Sign out?", "Local items and unsent edits stay in the encrypted vault.",
+        "Sign out", { logout = false }) {
+        screen.execute {
+            screen.core.logout()
+            screen.account = screen.core.account()
+        }
+    }
+}

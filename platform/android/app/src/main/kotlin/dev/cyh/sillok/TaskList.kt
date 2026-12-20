@@ -1,0 +1,134 @@
+package dev.cyh.sillok
+
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.cyh.sillok.nativecore.*
+
+@Composable
+fun TaskList(screen: Screen, page: Agenda) {
+    val state = rememberLazyListState()
+    LaunchedEffect(screen.query) { state.scrollToItem(0) }
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (page.rows.isEmpty()) item {
+            Panel {
+                Heading(if (screen.query.search.isEmpty()) "Nothing here yet" else "No matches")
+                Caption("Choose another day or archive, or add a task.")
+            }
+        }
+        items(page.rows, key = { it.identity.archive + it.identity.item }) { row ->
+            TaskLine(screen, row, Modifier.animateItem(fadeInSpec = tween(130), fadeOutSpec = tween(90)))
+        }
+        item {
+            if (page.condensed) Caption("Showing a limited timeline. Narrow the archive or filter.")
+            Row {
+                if (screen.query.cursor != null) TextButton(
+                    onClick = { screen.navigate(screen.query.copy(cursor = null)) }) { Text("First page") }
+                page.cursor?.let { cursor ->
+                    TextButton(onClick = { screen.navigate(screen.query.copy(cursor = cursor)) }) { Text("Next page") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskLine(screen: Screen, row: TaskRow, modifier: Modifier) {
+    var menu by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val slot = row.slot
+    val selected = screen.selected
+    val accent = row.accent?.let { Color(0xff000000L or it.toLong()) } ?: MaterialTheme.colorScheme.secondary
+    val color = if (row.identity in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+    val archive = screen.library?.archives?.find { it.archive == row.identity.archive }
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = color) {
+        Row(Modifier.clickable {
+            when {
+                selected.isNotEmpty() -> screen.pick(row.identity)
+                row.editable && !row.trashed -> screen.open(row.identity)
+                else -> screen.activity = row.identity
+            }
+        }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).height(38.dp).background(accent, RoundedCornerShape(4.dp)))
+            if (selected.isNotEmpty()) Checkbox(row.identity in selected, { screen.pick(row.identity) })
+            else if (!row.trashed) Checkbox(
+                checked = if (row.scheduled) slot == null && row.done > 0uL else row.completed,
+                onCheckedChange = { screen.toggle(row) },
+                enabled = if (row.scheduled) slot?.available == true else row.editable,
+                modifier = Modifier.semantics { contentDescription = "Complete ${row.title}" }
+            )
+            Column(Modifier.weight(1f).padding(vertical = 7.dp)) {
+                Text(listOf(row.icon, row.title).filter { it.isNotBlank() }.joinToString(" "),
+                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                val detail = listOfNotNull(
+                    archive?.name,
+                    slot?.let { formatTime(it.whenMs) },
+                    row.due?.let { "Due $it" },
+                    if (row.scheduled) "${row.done} done" else row.status,
+                    if (row.muted) "Muted" else null
+                )
+                Caption(detail.joinToString(" · "))
+            }
+            Box {
+                IconButton(onClick = { menu = true },
+                    modifier = Modifier.semantics { contentDescription = "Actions for ${row.title}" }) { Text("•••") }
+                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    @Composable fun action(label: String, run: () -> Unit) {
+                        DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; run() })
+                    }
+                    if (slot?.available == true && !row.trashed) {
+                        action("Done") { screen.check(slot, CheckIn.DONE, row.amount) }
+                        action("Snooze 10 min") { screen.check(slot, CheckIn.SNOOZE, row.amount) }
+                        action("Skip once") { screen.check(slot, CheckIn.SKIP, row.amount) }
+                    }
+                    if (row.alert && !row.trashed) action(if (row.muted) "Unmute on device" else "Mute on device") {
+                        screen.execute { screen.core.mute(row.identity, !row.muted) }
+                    }
+                    if (row.editable && !row.trashed) {
+                        action("Edit") { screen.open(row.identity) }
+                        action("Select") { screen.pick(row.identity) }
+                    }
+                    if (row.objective) action("Show children") {
+                        screen.navigate(screen.query.copy(section = PaneKind.ALL, archive = row.identity.archive,
+                            parent = row.identity.item, cursor = null))
+                    }
+                    action("Activity") { screen.activity = row.identity }
+                    if (row.editable) action(if (row.trashed) "Restore" else "Move to trash") { confirm = true }
+                }
+            }
+        }
+    }
+    if (confirm) {
+        var alarms by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Heading(if (row.trashed) "Restore item?" else "Move to trash?") },
+            text = { Column {
+                Text(row.title)
+                if (row.trashed && row.scheduled) SwitchRow("Resume reminders", alarms) { alarms = it }
+            } },
+            confirmButton = {
+                Button(onClick = {
+                    confirm = false
+                    screen.execute { screen.core.trash(row.identity, row.trashed, alarms, "No longer needed") }
+                }) { Text(if (row.trashed) "Restore" else "Move to trash") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+        )
+    }
+}

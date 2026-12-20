@@ -28,6 +28,7 @@ serde.workspace = true
 serde_json.workspace = true
 uuid = { workspace = true, features = ["v7"] }
 qrcode.workspace = true
+tracing.workspace = true
 zeroize.workspace = true
 thiserror.workspace = true
 [dev-dependencies]

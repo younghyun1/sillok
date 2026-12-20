@@ -31,6 +31,27 @@ pub enum AlarmAction {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Mobile {
+    /// A platform wake may race a remote action or a change to reminder preferences.
+    pub async fn may_present(&self, handle: String) -> Result<bool> {
+        let handle = match id(&handle) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let client = match self.client().await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let valid = match client
+            .store
+            .call(move |vault| vault.may_present(handle, Timestamp::now()))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(valid)
+    }
+
     /// Diff OS requests against a stable reservation set even after a process restart.
     pub async fn horizon(&self, limit: u8) -> Result<AlarmQueue> {
         let client = match self.client().await {

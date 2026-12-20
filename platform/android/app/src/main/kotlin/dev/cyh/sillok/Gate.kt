@@ -1,0 +1,72 @@
+package dev.cyh.sillok
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun Gate(screen: Screen) {
+    val enrolled = screen.enrolled
+    var recovery by remember { mutableStateOf(false) }
+    var kit by remember { mutableStateOf("") }
+    var confirmed by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var prior by remember { mutableStateOf("") }
+    var background by remember { mutableStateOf(true) }
+    val fresh = enrolled == false || recovery
+    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(painterResource(R.drawable.sillok), null, Modifier.size(84.dp))
+            Text("Sillok", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            if (enrolled == null || screen.opening) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Caption("Opening local vault…")
+            } else {
+                Heading(if (recovery) "Recover this vault" else if (fresh) "Create a local vault" else "Unlock your vault")
+                if (recovery) Field("Current recovery key", prior, secret = true) { prior = it }
+                Field(if (fresh) "New password · 15+ characters" else "Password", password, secret = true) { password = it }
+                if (fresh) {
+                    Field("Repeat password", repeat, secret = true) { repeat = it }
+                    if (kit.isEmpty()) {
+                        OutlinedButton(onClick = {
+                            screen.execute { kit = screen.core.newKit() }
+                        }) { Text("Generate recovery key") }
+                    } else {
+                        Caption("Keep this key offline and separate from this device. It opens your local vault without the password.")
+                        SelectionContainer { Text(kit, style = MaterialTheme.typography.bodyLarge) }
+                        SwitchRow("I saved the new key", confirmed) { confirmed = it }
+                    }
+                }
+                SwitchRow("Allow background reminders", background) { background = it }
+                Caption("After the first device unlock, Android Keystore can reopen this vault. Lock Vault removes access. Use synthetic data during evaluation.")
+                Button(onClick = {
+                    screen.unlock(password, if (fresh) kit else null, if (recovery) prior else null, background)
+                    password = ""
+                    repeat = ""
+                    prior = ""
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                    enabled = password.isNotEmpty() && (!fresh || (password.trim().length >= 15 && password == repeat && confirmed && kit.isNotBlank())) &&
+                        (!recovery || prior.length >= 52)) {
+                    Text(if (recovery) "Replace password and key" else if (fresh) "Create vault" else "Unlock")
+                }
+                if (enrolled) TextButton(onClick = {
+                    recovery = !recovery
+                    prior = ""
+                    kit = ""
+                    confirmed = false
+                }) { Text(if (recovery) "Back to password" else "Use recovery key") }
+            }
+        }
+    }
+}
