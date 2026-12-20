@@ -87,7 +87,7 @@ pub async fn step(
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
-            passkeys::create(&app.gate, &app.pool, edit).await
+            passkeys::create(&app.gate, &app.store, edit).await
         }
         Request::Register { ticket, credential } => {
             passkeys::register(&app, ticket, credential).await

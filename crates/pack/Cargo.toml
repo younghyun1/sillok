@@ -18,3 +18,4 @@ tempfile.workspace = true
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 image.workspace = true
 serde_json.workspace = true
+sha2.workspace = true

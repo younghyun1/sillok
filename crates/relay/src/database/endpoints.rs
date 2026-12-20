@@ -152,9 +152,9 @@ pub async fn claim(pool: &Pool, actor: Principal, stream: Uuid) -> Result<Vec<Ta
     .await
 }
 
-impl Target {
+impl crate::repository::push::Destination for Target {
     /// Neither another login nor another device can reuse this encrypted destination.
-    pub fn open(&self, key: &Key) -> Result<Registration> {
+    fn open(&self, key: &Key) -> Result<Registration> {
         let sealed = match serde_json::from_slice(&self.endpoint_box) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -180,4 +180,19 @@ fn context(device: Uuid, login: Uuid) -> [u8; 32] {
     out[..16].copy_from_slice(device.as_bytes());
     out[16..].copy_from_slice(login.as_bytes());
     out
+}
+
+impl crate::repository::push::Endpoints for super::postgres::Postgres {
+    type Target = Target;
+    async fn register(
+        &self,
+        actor: Principal,
+        key: Option<&Key>,
+        value: Option<Registration>,
+    ) -> Result<()> {
+        register(&self.0, actor, key, value).await
+    }
+    async fn claim(&self, actor: Principal, stream: Uuid) -> Result<Vec<Target>> {
+        claim(&self.0, actor, stream).await
+    }
 }

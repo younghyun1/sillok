@@ -2,8 +2,11 @@
 
 use super::{apple::Apple, browser::Browser, firebase::Firebase};
 use crate::{
-    database::{connect::Pool, endpoints, model::Principal},
     error::{Error, Result},
+    repository::{
+        push::{Destination, Endpoints},
+        session::Principal,
+    },
     service::config::{mode, secret},
 };
 use data_encoding::BASE64URL_NOPAD;
@@ -111,7 +114,7 @@ impl Providers {
     }
 
     /// At most 256 pending invalidations and four concurrent short-lived provider requests.
-    pub fn start(mut self, pool: Pool) -> Bridge {
+    pub(crate) fn start(mut self, store: impl Endpoints) -> Bridge {
         let capabilities = Capabilities {
             apns: self.apple.is_some(),
             fcm: self.firebase.is_some(),
@@ -125,7 +128,7 @@ impl Providers {
         };
         tokio::spawn(async move {
             while let Some((actor, id)) = receiver.recv().await {
-                if let Err(error) = self.batch(&pool, actor, id).await {
+                if let Err(error) = self.batch(&store, actor, id).await {
                     tracing::warn!(code = error.response().1, "Background signal unavailable");
                 }
             }
@@ -134,8 +137,8 @@ impl Providers {
     }
 
     /// Release the database connection before any third-party communication.
-    async fn batch(&mut self, pool: &Pool, actor: Principal, id: Uuid) -> Result<()> {
-        let targets = match endpoints::claim(pool, actor, id).await {
+    async fn batch(&mut self, store: &impl Endpoints, actor: Principal, id: Uuid) -> Result<()> {
+        let targets = match store.claim(actor, id).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

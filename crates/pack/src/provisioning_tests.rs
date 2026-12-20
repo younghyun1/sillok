@@ -40,6 +40,23 @@ fn deployment_is_exclusive_and_separates_secrets() -> io::Result<()> {
         Err(error) => return Err(error),
     };
     assert!(push != secret);
+    let valkey = match fs::read_to_string(output.join("valkey.secret")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let acl = match fs::read_to_string(output.join("valkey.acl")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(valkey != secret && valkey != push && valkey.len() == 43);
+    assert!(!acl.contains(&valkey));
+    assert!(acl.contains("~sillok:pages:v1:* -@all +getrange +set"));
+    assert!(deploy::valkey(&output).is_err());
+    let preserved = match fs::read_to_string(output.join("valkey.secret")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(preserved == valkey);
     let env = match fs::read_to_string(output.join("compose.env")) {
         Ok(value) => value,
         Err(error) => return Err(error),

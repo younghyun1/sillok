@@ -1,8 +1,11 @@
 //! Process resources shared by the HTTP service and event channel.
 
 use super::limit::Limits;
-use crate::database::connect::Pool;
 use crate::identity::gate::Gate;
+use crate::{
+    cache::policy::Cache,
+    database::{connect::Pool, postgres::Postgres},
+};
 use sillok_link::origin::Origin;
 use sillok_wire::protocol::Hint;
 use std::sync::Arc;
@@ -22,7 +25,8 @@ pub enum Wake {
 
 /// One instance owns a bounded fanout. A database listener may relay invalidations between instances.
 pub struct Service {
-    pub pool: Pool,
+    pub(crate) store: Postgres,
+    pub cache: Cache,
     pub push: Option<crate::push::dispatch::Bridge>,
     pub origin: Origin,
     pub gate: Gate,
@@ -46,11 +50,23 @@ impl Service {
         gate: Gate,
         providers: Option<crate::push::dispatch::Providers>,
     ) -> State {
+        Self::with_cache(pool, origin, gate, providers, Cache::default())
+    }
+    /// Bind durable storage and disposable page repositories once, before starting listeners.
+    pub fn with_cache(
+        pool: Pool,
+        origin: Origin,
+        gate: Gate,
+        providers: Option<crate::push::dispatch::Providers>,
+        cache: Cache,
+    ) -> State {
         let (hints, _) = broadcast::channel(512);
-        let push = providers.map(|p| p.start(pool.clone()));
+        let store = Postgres::new(pool);
+        let push = providers.map(|p| p.start(store.clone()));
         Arc::new(Self {
             push,
-            pool,
+            store,
+            cache,
             origin,
             gate,
             hints,

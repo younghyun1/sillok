@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod ack;
 pub mod append;
+mod authentication;
 pub mod binding;
 pub mod challenge;
 pub mod connect;
@@ -12,6 +13,8 @@ pub mod frames;
 pub mod membership;
 pub mod model;
 pub mod pages;
+mod payload;
+pub(crate) mod postgres;
 pub mod restore;
 pub mod rotation;
 pub mod schema;

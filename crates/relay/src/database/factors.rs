@@ -11,12 +11,7 @@ use diesel::{dsl::now, prelude::*};
 use diesel_async::{AsyncConnection, RunQueryDsl};
 use uuid::Uuid;
 
-/// Sealed verifiers leave the pool before any Argon2 allocation.
-pub struct Stored {
-    pub user: Identity,
-    pub verifier: Option<Vec<u8>>,
-    pub seed: Option<Vec<u8>>,
-}
+use crate::repository::auth::Stored;
 
 /// Check availability before admitting expensive work. Redemption locks and rechecks the original.
 pub async fn eligible(pool: &Pool, digest: &[u8; 32], subject: &[u8; 32]) -> Result<()> {

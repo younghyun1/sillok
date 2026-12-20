@@ -8,8 +8,8 @@ use super::{
     tickets::{Destination, Editor, Purpose},
 };
 use crate::{
-    database::{challenge, factors},
     error::{Error, Result},
+    repository::auth::{Factors, Logins},
     service::context::State,
 };
 use jiff::Timestamp;
@@ -19,7 +19,7 @@ use uuid::Uuid;
 pub async fn open(app: &State, state: Option<&str>) -> Result<Reply> {
     let (target, enroll) = match state {
         Some(value) => {
-            let request = match challenge::lookup(&app.pool, value, false).await {
+            let request = match app.store.challenge(value, false).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
@@ -46,7 +46,7 @@ pub async fn discover(app: &State, state: Option<&str>, name: Option<String>) ->
         }
         None => None,
     };
-    let destination = match Gate::destination(&app.pool, state, name).await {
+    let destination = match Gate::destination(&app.store, state, name).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -70,11 +70,11 @@ pub async fn password(
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let destination = match Gate::destination(&app.pool, state, Some(name)).await {
+    let destination = match Gate::destination(&app.store, state, Some(name)).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let found = match factors::lookup(&app.pool, subject).await {
+    let found = match app.store.lookup(subject).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -115,7 +115,7 @@ pub async fn password(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    match factors::consume(&app.pool, user, step, upgrade).await {
+    match app.store.consume(user, step, upgrade).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -163,7 +163,7 @@ pub async fn recover(
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let mut found = match factors::lookup(&app.pool, subject).await {
+    let mut found = match app.store.lookup(subject).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -207,7 +207,7 @@ pub async fn recover(
     let Some(stored) = found else {
         return Err(Error::Unauthorized);
     };
-    match factors::recover(&app.pool, stored.user, &digests).await {
+    match app.store.recover(stored.user, &digests).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

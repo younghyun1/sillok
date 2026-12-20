@@ -11,7 +11,7 @@ use diesel::{
     sql_types::{Bool, Text},
 };
 use diesel_async::{AsyncPgConnection as Pg, RunQueryDsl};
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 #[declare_sql_function]
@@ -95,15 +95,6 @@ pub async fn principal(conn: &mut Pg, access: [u8; 32]) -> Result<Principal> {
 }
 
 impl Principal {
-    /// A renewal never resets the time of the last interactive provider authentication.
-    pub fn recent(&self) -> Result<()> {
-        let at = Timestamp::now();
-        if at.duration_since(self.strong) > SignedDuration::from_mins(5) || self.expires <= at {
-            return Err(Error::Unauthorized);
-        }
-        Ok(())
-    }
-
     /// Recheck expiry and revocation after entering the transaction, including on live connections.
     pub async fn bind(&self, conn: &mut Pg) -> Result<()> {
         let valid = match login::table

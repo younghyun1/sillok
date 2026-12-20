@@ -1,8 +1,8 @@
 //! Token extraction, exact-origin checks and small content-free error responses.
 
 use crate::{
-    database::{connect, model::Principal, scope},
     error::{Error, Result},
+    repository::session::{Principal, Sessions},
     service::context::State,
 };
 use axum::{
@@ -112,15 +112,11 @@ impl FromRequestParts<State> for Principal {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let mut conn = match connect::acquire(&app.pool).await {
+        let actor = match app.store.resolve(hash).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let actor = match scope::principal(&mut conn, hash).await {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        drop(conn);
+
         if !app.limits.allow(2, actor.account, 1800) {
             return Err(Error::Busy);
         }

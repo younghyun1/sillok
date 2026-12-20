@@ -8,8 +8,8 @@ use super::{
     tickets::{Editor, Purpose, Ticket},
 };
 use crate::{
-    database::{challenge, factors, security},
     error::{Error, Result},
+    repository::auth::{Factors, Logins},
     service::context::{State, Wake},
 };
 use jiff::Timestamp;
@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 /// The invitation digest only authorizes setup. Its original secret must still arrive in the signed exchange.
 pub async fn enroll(app: &State, state: &str, name: String) -> Result<Reply> {
-    let start = match challenge::lookup(&app.pool, state, false).await {
+    let start = match app.store.challenge(state, false).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -33,7 +33,7 @@ pub async fn enroll(app: &State, state: &str, name: String) -> Result<Reply> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match factors::eligible(&app.pool, invitation, &subject).await {
+    match app.store.eligible(invitation, &subject).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -60,7 +60,7 @@ pub async fn begin(app: &State, editor: Editor) -> Result<Reply> {
         Purpose::Enroll(_) => (Mode::Enroll, None),
         Purpose::Reset => (Mode::Reset, None),
         Purpose::Settings => {
-            let available = match factors::methods(&app.pool, editor.user).await {
+            let available = match app.store.methods(editor.user).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
@@ -243,7 +243,7 @@ pub async fn change(app: &State, ticket: Secret, change: Option<Change>) -> Resu
 
 /// End active streams after the database revocation commits.
 async fn apply(app: &State, user: Identity, change: Change) -> Result<Reply> {
-    match security::change(&app.pool, user, change).await {
+    match app.store.change(user, change).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

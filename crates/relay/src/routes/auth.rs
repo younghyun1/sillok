@@ -2,8 +2,8 @@
 
 use super::access::{ACCESS, Body, REFRESH, browser, cookie};
 use crate::{
-    database::{accounts, challenge, model::Principal, sessions},
     error::{Error, Result},
+    repository::{auth::Logins, session::Principal},
     service::context::{State as App, Wake},
 };
 use axum::{
@@ -31,7 +31,7 @@ pub async fn begin(
     if web != (request.target == Target::Web) {
         return Err(Error::Forbidden);
     }
-    match challenge::begin(&app.pool, &request).await {
+    match app.store.begin(&request).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -56,7 +56,7 @@ pub async fn complete(
         Ok(permit) => permit,
         Err(_) => return Err(Error::Busy),
     };
-    let pending = match challenge::lookup(&app.pool, &exchange.state, true).await {
+    let pending = match app.store.challenge(&exchange.state, true).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -83,7 +83,7 @@ pub async fn complete(
     if !app.limits.allow(3, grant.user.subject, 12) {
         return Err(Error::Busy);
     }
-    let session = match accounts::sign_in(&app.pool, grant, &exchange).await {
+    let session = match app.store.sign_in(grant, &exchange).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -116,7 +116,7 @@ pub async fn renew(
         Err(_) => return Err(Error::Busy),
     };
     let device = request.device;
-    let result = sessions::refresh(&app.pool, request).await;
+    let result = app.store.refresh(request).await;
     let session = match result {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -131,7 +131,7 @@ pub async fn logout(
     actor: Principal,
     headers: HeaderMap,
 ) -> Result<Response> {
-    match sessions::logout(&app.pool, actor).await {
+    match app.store.logout(actor).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

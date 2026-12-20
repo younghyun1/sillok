@@ -76,6 +76,14 @@ pub async fn run(lab: &Lab) -> Result<()> {
         after: 0,
         through: None,
     };
+    match owner.page(scope.stream, range).await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match owner.page(scope.stream, range).await {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
     if guest.page(scope.stream, range).await.is_ok() {
         return Err(anyhow::anyhow!("cross-tenant read"));
     }
@@ -250,34 +258,18 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match a
-        .control(Control::Remove {
-            archive,
-            address: b.address,
-        })
-        .await
-    {
+    match crate::permissions::withdraw(&a, &b, &guest, scope.stream, key, range).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match b
-        .until("membership withdrawal", move |v| match v.archives() {
-            Ok(lists) => Ok(lists.iter().all(|a| a.scope.archive != archive)),
-            Err(e) => Err(e),
-        })
-        .await
-    {
-        Ok(_) => {}
+    let pages = match lab.pages() {
+        Ok(value) => value,
         Err(error) => return Err(error),
-    }
-    if guest.admission(scope.stream, 2).await.is_ok()
-        || b.client.store.call(move |v| v.detail(key)).await.is_ok()
-    {
-        return Err(anyhow::anyhow!("withdrawn membership still active"));
-    }
-    match a.caught_up(archive, 5, 4).await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
+    };
+    if pages.memory_hits < 2 {
+        return Err(anyhow::anyhow!(
+            "permission checks did not exercise warmed pages"
+        ));
     }
     match crate::retirement::exercise(lab, &a, &b, archive).await {
         Ok(_) => {}
@@ -291,7 +283,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    let report = serde_json::json!({"group":group,"retired_devices":2,"protocols":["sse","webtransport"],"verified_position":4,
+    let report = serde_json::json!({"group":group,"cached_pages":pages,"retired_devices":2,"protocols":["sse","webtransport"],"verified_position":4,
         "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"roles_checked":true,"classical_refused":true,"missing_account_proof_refused":true});
     println!("{report}");
     Ok(())

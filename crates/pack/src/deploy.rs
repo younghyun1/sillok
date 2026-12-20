@@ -147,6 +147,10 @@ pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match valkey(directory) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     let account_key = match token() {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -168,4 +172,61 @@ pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
         "compose.env",
         &format!("SILLOK_SECRETS='{path}'\nSILLOK_ORIGIN={app}\n"),
     )
+}
+
+/// Add a page-cache credential to a private deployment. Existing roles are never overwritten.
+/// The server sees only a password digest and may serve two operations on the dedicated key prefix.
+pub(crate) fn valkey(directory: &Path) -> io::Result<()> {
+    use sha2::{Digest, Sha256};
+    if !cfg!(unix) || !directory.is_absolute() {
+        return Err(io::Error::other("Specify a private deployment directory"));
+    }
+    let canonical = match directory.canonicalize() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let metadata = match directory.symlink_metadata() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    if !metadata.is_dir()
+        || canonical.ancestors().any(|path| path.join(".git").exists())
+        || !canonical.join("runtime.dsn").is_file()
+    {
+        return Err(io::Error::other(
+            "Use an existing private Sillok deployment outside version control",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return Err(io::Error::other(
+                "Deployment directory must be private to its owner",
+            ));
+        }
+    }
+    for filename in ["valkey.secret", "valkey.acl"] {
+        let exists = match canonical.join(filename).try_exists() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if exists {
+            return Err(io::Error::other("Valkey credentials already exist"));
+        }
+    }
+    let password = match token() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let digest = Sha256::digest(password.as_bytes());
+    let hashed = data_encoding::HEXLOWER.encode(&digest);
+    let acl = format!(
+        "user default off\nuser sillok reset on #{hashed} ~sillok:pages:v1:* -@all +getrange +set\n"
+    );
+    match write(&canonical, "valkey.secret", &password) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    write(&canonical, "valkey.acl", &acl)
 }

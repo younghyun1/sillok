@@ -7,8 +7,8 @@ use super::{
     tickets::{Destination, Ticket, Tickets},
 };
 use crate::{
-    database::{challenge, connect::Pool},
     error::{Error, Result},
+    repository::auth::Logins,
 };
 use jiff::{SignedDuration, Timestamp};
 use sillok_link::origin::Origin;
@@ -85,13 +85,13 @@ impl Gate {
     }
 
     /// Settings-only ceremonies can never yield a client session. A login requires an existing challenge.
-    pub async fn destination(
-        pool: &Pool,
+    pub(crate) async fn destination(
+        store: &impl Logins,
         state: Option<&str>,
         name: Option<Name>,
     ) -> Result<Destination> {
         if let Some(state) = state {
-            let start = match challenge::lookup(pool, state, false).await {
+            let start = match store.challenge(state, false).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };

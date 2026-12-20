@@ -6,8 +6,8 @@ use super::{
     tickets::{Destination, Editor, Purpose, Ticket},
 };
 use crate::{
-    database::{connect::Pool, factors},
     error::{Error, Result},
+    repository::auth::Factors,
     service::context::State,
 };
 use uuid::Uuid;
@@ -50,14 +50,14 @@ fn encode(gate: &Gate, owner: Uuid, key: &Passkey) -> Result<Vec<u8>> {
 }
 
 /// Request resident keys for username-free login. User verification is required by the passkey API.
-pub async fn create(gate: &Gate, pool: &Pool, edit: Editor) -> Result<Reply> {
+pub(crate) async fn create(gate: &Gate, store: &impl Factors, edit: Editor) -> Result<Reply> {
     let rp = match relying_party(gate) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     let mut excluded = Vec::new();
     if matches!(edit.purpose, Purpose::Settings) {
-        let existing = match factors::existing_keys(pool, edit.user).await {
+        let existing = match store.existing_keys(edit.user).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -188,8 +188,7 @@ pub async fn authenticate(
         Ok(value) => value,
         Err(_) => return Err(Error::Unauthorized),
     };
-    let (user, id, original) = match factors::key(&app.pool, handle, &digest(&app.gate, raw)).await
-    {
+    let (user, id, original) = match app.store.key(handle, &digest(&app.gate, raw)).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -225,7 +224,7 @@ pub async fn authenticate(
     })
     .await;
     match result {
-        Ok(Ok(Some((old, new)))) => match factors::update_key(&app.pool, id, old, new).await {
+        Ok(Ok(Some((old, new)))) => match app.store.update_key(id, old, new).await {
             Ok(_) => {}
             Err(error) => return Err(error),
         },

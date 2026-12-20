@@ -2,112 +2,25 @@
 
 use super::access::Body;
 use crate::{
-    database::{
-        accounts, ack, append, connect, devices, membership, model::Principal, pages, streams,
-    },
     error::{Error, Result},
+    repository::{
+        changes::{Changes, Read},
+        directory::Memberships,
+        session::Principal,
+    },
     service::context::{State as App, Wake},
 };
 use axum::{
     Json,
     extract::{Path, Query, State},
 };
-use serde::Deserialize;
 use sillok_wire::{
-    directory::{Accept, Address, Admission, Contact, Head, ReceiptState},
+    directory::{Accept, Admission, Head, ReceiptState},
     membership::{Rotation, Signed},
     protocol::{Cursor, Hint},
-    transfer::{Accepted, Delivery, Range, Upload},
+    transfer::{Accepted, Range, Upload},
 };
 use uuid::Uuid;
-
-/// Server administrators can invite an account, never reveal its content keys.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RequestInvite {
-    pub subject: Option<String>,
-}
-
-/// One-use registration is disabled except for a recently authenticated administrator.
-pub async fn invite(
-    State(app): State<App>,
-    actor: Principal,
-    Body(input, _): Body<RequestInvite>,
-) -> Result<Json<String>> {
-    match actor.recent() {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    if !actor.admin {
-        return Err(Error::Forbidden);
-    }
-    let subject = match input.subject {
-        Some(value) if !value.is_empty() && value.len() <= 255 => {
-            let name = match crate::identity::gate::Gate::name(value) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            Some(app.gate.keys.subject(&name))
-        }
-        Some(_) => return Err(Error::Invalid),
-        None => None,
-    };
-    let mut cx = match connect::acquire(&app.pool).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let token = match accounts::issue(&mut cx, false, subject).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    Ok(Json(token))
-}
-
-/// Account and device handles must both match. No directory enumeration route exists.
-pub async fn contact(
-    State(app): State<App>,
-    actor: Principal,
-    Body(address, _): Body<Address>,
-) -> Result<Json<Contact>> {
-    let contact = match devices::contact(&app.pool, actor, address).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    Ok(Json(contact))
-}
-
-/// Return only this user's active installations and outstanding membership holds.
-pub async fn inventory(
-    State(app): State<App>,
-    actor: Principal,
-) -> Result<Json<sillok_wire::directory::Inventory>> {
-    let value = match devices::inventory(&app.pool, actor).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    Ok(Json(value))
-}
-
-/// A revoked installation immediately loses service access.
-pub async fn revoke(
-    State(app): State<App>,
-    actor: Principal,
-    Path(device): Path<Uuid>,
-) -> Result<Json<()>> {
-    let streams = match devices::revoke(&app.pool, actor, device).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    if streams.len() > 256 {
-        app.signal(Wake::All);
-    } else {
-        for id in streams {
-            app.signal(Wake::Roster(id));
-        }
-    }
-    app.signal(Wake::Device(device));
-    Ok(Json(()))
-}
 
 /// Open a private stream only after the initial signature and owner checks.
 pub async fn create(
@@ -120,7 +33,7 @@ pub async fn create(
         Err(_) => return Err(Error::Busy),
     };
     let id = root.roster.scope.stream;
-    match membership::enroll(&app.pool, actor, root).await {
+    match app.store.enroll(actor, root).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -154,7 +67,7 @@ pub async fn rotate(
         .iter()
         .map(|v| v.identity.device)
         .collect();
-    let next = match membership::rotate(&app.pool, actor, change).await {
+    let next = match app.store.rotate(actor, change).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -170,7 +83,7 @@ pub async fn rotate(
 
 /// Return only authorized streams, with their generation and acknowledgement status.
 pub async fn heads(State(app): State<App>, actor: Principal) -> Result<Json<Vec<Head>>> {
-    let items = match streams::list(&app.pool, actor, None).await {
+    let items = match app.store.heads(actor, None).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -183,7 +96,7 @@ pub async fn admission(
     actor: Principal,
     Path((id, epoch)): Path<(Uuid, i64)>,
 ) -> Result<Json<Admission>> {
-    let item = match streams::admission(&app.pool, actor, id, epoch).await {
+    let item = match app.store.admission(actor, id, epoch).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -197,7 +110,7 @@ pub async fn accept(
     Body(inv, _): Body<Accept>,
 ) -> Result<Json<()>> {
     let stream = inv.scope.stream;
-    match streams::accept(&app.pool, actor, inv).await {
+    match app.store.accept(actor, inv).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -217,7 +130,7 @@ async fn append(
         Ok(value) => value,
         Err(_) => return Err(Error::Busy),
     };
-    let result = match append::append(&app.pool, actor, id, body.0, body.1, large).await {
+    let result = match app.store.append(actor, id, body.0, body.1, large).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -257,12 +170,20 @@ pub async fn page(
     actor: Principal,
     Path(id): Path<Uuid>,
     Query(range): Query<Range>,
-) -> Result<Json<Delivery>> {
-    let result = match pages::page(&app.pool, actor, id, range).await {
+) -> Result<impl axum::response::IntoResponse> {
+    let read = Read {
+        actor,
+        stream: id,
+        range,
+    };
+    let result = match crate::service::history::page(&app.store, &app.cache, read).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    Ok(Json(result))
+    Ok((
+        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        result,
+    ))
 }
 
 /// An applied position is independent of a successful upload receipt.
@@ -272,7 +193,7 @@ pub async fn acknowledge(
     Path(id): Path<Uuid>,
     Body(cursor, _): Body<Cursor>,
 ) -> Result<Json<ReceiptState>> {
-    let (result, advanced) = match ack::acknowledge(&app.pool, actor, id, cursor).await {
+    let (result, advanced) = match app.store.acknowledge(actor, id, cursor).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -290,7 +211,7 @@ pub async fn recovery(
     actor: Principal,
     Path(id): Path<Uuid>,
 ) -> Result<Json<sillok_wire::recovery::Restoration>> {
-    let proof = match streams::proof(&app.pool, actor, id).await {
+    let proof = match app.store.restoration(actor, id).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

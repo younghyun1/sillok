@@ -86,14 +86,4 @@ pub struct Session {
     pub login_revoked: Option<Timestamp>,
 }
 
-/// A bearer hash is revalidated against the database inside each scoped transaction.
-#[derive(Copy, Clone)]
-pub struct Principal {
-    pub account: Uuid,
-    pub device: Uuid,
-    pub login: Uuid,
-    pub access: [u8; 32],
-    pub expires: Timestamp,
-    pub strong: Timestamp,
-    pub admin: bool,
-}
+pub use crate::repository::session::Principal;

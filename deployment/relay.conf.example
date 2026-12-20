@@ -5,3 +5,15 @@ SILLOK_DATABASE_TLS=strict
 SILLOK_ASSETS=/usr/local/share/sillok/web
 # SILLOK_DATABASE_CA=/etc/sillok/database-root.pem
 SILLOK_LOG=sillok=info,warn
+SILLOK_PAGE_STORE=memory
+SILLOK_PAGE_MEMORY_MIB=16
+SILLOK_PAGE_TTL_SECONDS=120
+# Optional for valkey or tiered. Choose one private socket or a verified TLS host.
+# SILLOK_VALKEY_SOCKET=/run/valkey/pages.sock
+# SILLOK_VALKEY_HOST=cache.example.org
+# SILLOK_VALKEY_PORT=6379
+# SILLOK_VALKEY_CA=/etc/sillok/cache-root.pem
+# SILLOK_VALKEY_TLS=strict
+# SILLOK_VALKEY_USER=sillok
+# SILLOK_VALKEY_PASSWORD_FILE=/run/credentials/sillok-relay.service/valkey.secret
+# SILLOK_VALKEY_TIMEOUT_MS=25

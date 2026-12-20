@@ -2,210 +2,190 @@
 
 use super::{
     connect::{Pool, acquire},
-    model::{Principal, Stream},
-    schema::{bundle as b, operation as o, stream as s},
+    model::Principal,
+    payload::{Data, decode, load},
+    postgres::Postgres,
+    schema::{member as m, stream as s},
 };
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    repository::changes::{Page, PageKey, Pages, Probe, Read},
+};
+use bytes::Bytes;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection as Pg, RunQueryDsl};
 use sillok_wire::{
-    OBJECT_LIMIT, PAGE_COUNT, PAGE_LIMIT,
+    OBJECT_LIMIT, PAGE_LIMIT,
     protocol::Cursor,
-    transfer::{Delivered, Delivery, Range},
+    transfer::{Delivery, Range},
 };
-use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// Sizes are known before PostgreSQL sends the potentially large ciphertext and proof values.
-struct Plan {
-    bundles: BTreeMap<Uuid, u16>,
-    last: i64,
-}
-
-impl Plan {
-    /// Leave space for the JSON framing and never deduct duplicate signatures twice.
-    fn fit(after: i64, rows: Vec<(i64, Uuid, i32, i32)>) -> Result<Self> {
-        let mut plan = Self {
-            bundles: BTreeMap::new(),
-            last: after,
-        };
-        let mut total = 256usize;
-        for (position, bundle, size, proof) in rows {
-            if size <= 0 || proof <= 0 || plan.last.checked_add(1) != Some(position) {
-                return Err(Error::Conflict);
-            }
-            let existing = plan.bundles.contains_key(&bundle);
-            total = total
-                .saturating_add(size as usize + 90 + if existing { 0 } else { proof as usize + 1 });
-            if total > PAGE_LIMIT && plan.last != after {
-                break;
-            }
-            if total > OBJECT_LIMIT {
-                return Err(Error::Limit);
-            }
-            if !existing {
-                plan.bundles.insert(bundle, plan.bundles.len() as u16);
-            }
-            plan.last = position;
-        }
-        Ok(plan)
-    }
-}
-
-type Data = (i64, Vec<(Uuid, Vec<u8>)>, Vec<(i64, Uuid, Vec<u8>)>);
-
-/// Use two bounded bulk reads to avoid multiplying a large post-quantum signature by every event.
-async fn load(cx: &mut Pg, id: Uuid, after: i64, head: i64) -> Result<Data> {
-    let sizes = match o::table
-        .inner_join(b::table.on(b::bundle_id.eq(o::operation_bundle_id)))
-        .filter(o::operation_stream_id.eq(id))
-        .filter(o::operation_position.gt(after))
-        .filter(o::operation_position.le(head))
-        .select((
-            o::operation_position,
-            b::bundle_id,
-            o::operation_size,
-            b::bundle_size,
-        ))
-        .order(o::operation_position)
-        .limit(PAGE_COUNT as i64)
-        .load::<(i64, Uuid, i32, i32)>(cx)
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let plan = match Plan::fit(after, sizes) {
-        Ok(value) => value,
+/// Resolve both operation and proof cutoffs in the same snapshot as the stream head.
+/// Row-level security still enforces these limits when the payload must be fetched.
+async fn authorize(cx: &mut Pg, read: Read) -> Result<PageKey> {
+    let Read {
+        actor,
+        range,
+        stream,
+    } = read;
+    match actor.bind(cx).await {
+        Ok(_) => {}
         Err(error) => return Err(error),
-    };
-    if plan.last == after {
-        return if head == after {
-            Ok((head, Vec::new(), Vec::new()))
-        } else {
-            Err(Error::Conflict)
-        };
     }
-    let proofs = match b::table
-        .filter(b::bundle_stream_id.eq(id))
-        .filter(b::bundle_id.eq_any(plan.bundles.keys().copied()))
-        .select((b::bundle_id, b::bundle_proof))
-        .load(cx)
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let objects = match o::table
-        .filter(o::operation_stream_id.eq(id))
-        .filter(o::operation_position.gt(after))
-        .filter(o::operation_position.le(plan.last))
+    let (archive, generation, epoch, position, since, floor) = match m::table
+        .inner_join(s::table.on(s::stream_id.eq(m::member_stream_id)))
+        .filter(m::member_device_id.eq(actor.device))
+        .filter(m::member_account_id.eq(actor.account))
+        .filter(m::member_stream_id.eq(stream))
+        .filter(m::member_accepted)
         .select((
-            o::operation_position,
-            o::operation_bundle_id,
-            o::operation_sealed,
+            s::stream_archive_id,
+            s::stream_generation,
+            s::stream_epoch,
+            s::stream_position,
+            m::member_since,
+            m::member_after,
         ))
-        .order(o::operation_position)
-        .load(cx)
+        .first::<(Uuid, Uuid, i64, i64, i64, i64)>(cx)
         .await
     {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    Ok((head, proofs, objects))
-}
-
-/// Embed each proof once, ordered by its first reference.
-fn decode(after: Cursor, (head, signatures, rows): Data) -> Result<Delivery> {
-    let mut entries = Vec::with_capacity(rows.len());
-    let mut proofs = Vec::with_capacity(signatures.len());
-    let mut index = BTreeMap::new();
-    for (id, bytes) in signatures {
-        let value = match serde_json::from_slice(&bytes) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        index.insert(id, proofs.len() as u16);
-        proofs.push(value);
+    if range.after < floor {
+        return Err(Error::Forbidden);
     }
-    for (position, id, raw) in rows {
-        let proof = match index.get(&id) {
-            Some(i) => *i,
-            None => return Err(Error::Conflict),
-        };
-        let object = match serde_json::from_slice(&raw) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        entries.push(Delivered {
-            position,
-            proof,
-            object,
-        });
+    let head = match range.through {
+        Some(end) => end,
+        None => position,
+    };
+    if range.generation != generation || range.after > head || head > position {
+        return Err(Error::Stale);
     }
-    Ok(Delivery {
-        after,
+    Ok(PageKey {
+        archive,
+        stream,
+        generation,
+        epoch,
+        since,
+        floor,
+        after: range.after,
         head,
-        entries,
-        proofs,
     })
 }
 
-/// Removals and object changes cannot mix within a returned page.
-pub async fn page(pool: &Pool, actor: Principal, id: Uuid, range: Range) -> Result<Delivery> {
+/// Complete the database transaction before any network cache operation or JSON work.
+enum Resolve {
+    Ready(Page),
+    Rows(PageKey, Data),
+}
+
+async fn read_snapshot(
+    pool: &Pool,
+    read: Read,
+    probe: impl FnOnce(PageKey) -> Probe + Send,
+) -> Result<Resolve> {
     let mut conn = match acquire(pool).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let result: Result<Data> = conn
-        .build_transaction()
+    conn.build_transaction()
         .repeatable_read()
         .read_only()
-        .run(async |cx| {
-            match actor.bind(cx).await {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-            let member = match actor.access(cx, id).await {
+        .run(async move |cx| {
+            let key = match authorize(cx, read).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
-            if !member.member_accepted || range.after < member.member_after {
-                return Err(Error::Forbidden);
+            if key.after == key.head {
+                return Ok(Resolve::Rows(key, (key.head, Vec::new(), Vec::new())));
             }
-            let stream = match s::table
-                .find(id)
-                .select(Stream::as_select())
-                .first(cx)
-                .await
-            {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let head = match range.through {
-                Some(value) => value,
-                None => stream.stream_position,
-            };
-            if range.generation != stream.stream_generation
-                || range.after > head
-                || head > stream.stream_position
-            {
-                return Err(Error::Stale);
+            match probe(key) {
+                Probe::Hit(body) => Ok(Resolve::Ready(Page::Hit(body))),
+                Probe::Remote => Ok(Resolve::Ready(Page::Remote(key))),
+                Probe::Load => {
+                    let rows = match load(cx, key.stream, key.after, key.head).await {
+                        Ok(value) => value,
+                        Err(error) => return Err(error),
+                    };
+                    Ok(Resolve::Rows(key, rows))
+                }
             }
-            load(cx, id, range.after, head).await
         })
-        .await;
-    drop(conn);
-    let values = match result {
+        .await
+}
+
+impl PageKey {
+    /// Cursor before the first item in this response.
+    fn cursor(self) -> Cursor {
+        Cursor {
+            generation: self.generation,
+            position: self.after,
+        }
+    }
+}
+
+/// Direct typed access for the offline recovery comparison.
+pub async fn page(pool: &Pool, actor: Principal, id: Uuid, range: Range) -> Result<Delivery> {
+    let read = Read {
+        actor,
+        stream: id,
+        range,
+    };
+    let result = match read_snapshot(pool, read, |_| Probe::Load).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let after = Cursor {
-        generation: range.generation,
-        position: range.after,
+    let Resolve::Rows(key, data) = result else {
+        return Err(Error::Conflict);
     };
-    match tokio::task::spawn_blocking(move || decode(after, values)).await {
+    match tokio::task::spawn_blocking(move || decode(key.cursor(), data)).await {
         Ok(value) => value,
         Err(_) => Err(Error::Unavailable),
+    }
+}
+
+/// Axum can return this buffer unchanged. Cache hits avoid JSON reconstruction on runtime threads.
+fn encode(key: PageKey, data: Data) -> Result<Page> {
+    let delivery = match decode(key.cursor(), data) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let bytes = match serde_json::to_vec(&delivery) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let cap = if delivery.entries.len() <= 1 {
+        OBJECT_LIMIT
+    } else {
+        PAGE_LIMIT
+    };
+    if bytes.len() > cap {
+        return Err(Error::Limit);
+    }
+    Ok(Page::Loaded(key, Bytes::from(bytes.into_boxed_slice())))
+}
+
+impl Pages for Postgres {
+    async fn snapshot(
+        &self,
+        read: Read,
+        probe: impl FnOnce(PageKey) -> Probe + Send,
+    ) -> Result<Page> {
+        let result = match read_snapshot(&self.0, read, probe).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match result {
+            Resolve::Ready(page) => Ok(page),
+            Resolve::Rows(key, data) if key.after == key.head => encode(key, data),
+            Resolve::Rows(key, data) => {
+                match tokio::task::spawn_blocking(move || encode(key, data)).await {
+                    Ok(value) => value,
+                    Err(_) => Err(Error::Unavailable),
+                }
+            }
+        }
     }
 }

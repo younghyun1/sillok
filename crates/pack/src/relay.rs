@@ -17,7 +17,7 @@ pub fn stage(web: bool) -> io::Result<()> {
         "-p",
         "sillok-relay",
         "--features",
-        "quic",
+        "quic,valkey",
     ])) {
         Ok(_) => {}
         Err(error) => return Err(error),

@@ -1,8 +1,8 @@
 //! Authenticated HTTP/2 event streams. Hints never replace durable cursors.
 
 use crate::{
-    database::{model::Principal, streams},
     error::{Error, Result},
+    repository::{directory::Memberships, session::Principal},
     service::context::{State as App, Wake},
 };
 use axum::{
@@ -45,7 +45,7 @@ impl Feed {
             Err(_) => return Err(Error::Busy),
         };
         let events = app.hints.subscribe();
-        let heads = match streams::list(&app.pool, actor, None).await {
+        let heads = match app.store.heads(actor, None).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -89,8 +89,7 @@ impl Feed {
         loop {
             match self.events.recv().await {
                 Ok(Wake::Change(hint)) if self.known.contains(&hint.stream) => {
-                    let current =
-                        streams::list(&self.app.pool, self.actor, Some(hint.stream)).await;
+                    let current = self.app.store.heads(self.actor, Some(hint.stream)).await;
                     return match current {
                         Ok(heads) if heads.first().is_some_and(|h| h.accepted) => {
                             Notice::Changed(hint)
@@ -101,7 +100,7 @@ impl Feed {
                 Ok(Wake::Applied { stream, source })
                     if source != self.actor.device && self.known.contains(&stream) =>
                 {
-                    return match streams::list(&self.app.pool, self.actor, Some(stream)).await {
+                    return match self.app.store.heads(self.actor, Some(stream)).await {
                         Ok(heads) if heads.first().is_some_and(|h| h.accepted) => {
                             Notice::Applied(stream)
                         }

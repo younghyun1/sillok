@@ -43,3 +43,55 @@ pub(crate) async fn exercise(a: &Installation, b: &Installation, archive: Uuid) 
     }
     Ok(())
 }
+
+/// A warmed invitation must stop working as soon as its membership is withdrawn.
+pub(crate) async fn withdraw(
+    a: &Installation,
+    b: &Installation,
+    guest: &sillok_link::client::User<'_>,
+    stream: Uuid,
+    key: sillok_core::client::Ref,
+    range: sillok_wire::transfer::Range,
+) -> Result<()> {
+    use sillok_wire::transfer::Range;
+    let archive = key.archive;
+    let range = Range { after: 3, ..range };
+    for _ in 0..2 {
+        match guest.page(stream, range).await {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    match a
+        .control(Control::Remove {
+            archive,
+            address: b.address,
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match b
+        .until("membership withdrawal", move |v| match v.archives() {
+            Ok(lists) => Ok(lists.iter().all(|a| a.scope.archive != archive)),
+            Err(e) => Err(e),
+        })
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    if guest.page(stream, range).await.is_ok()
+        || guest.admission(stream, 2).await.is_ok()
+        || b.client.store.call(move |v| v.detail(key)).await.is_ok()
+    {
+        return Err(anyhow::anyhow!("withdrawn membership still active"));
+    }
+    match a.caught_up(archive, 5, 4).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+
+    Ok(())
+}

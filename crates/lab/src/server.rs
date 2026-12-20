@@ -24,6 +24,7 @@ use tokio::task::JoinSet;
 use zeroize::Zeroizing;
 
 pub struct Lab {
+    service: std::sync::Weak<Service>,
     pub relay: Relay,
     pub pem: String,
     pub cert: Vec<u8>,
@@ -35,6 +36,29 @@ pub struct Lab {
 impl Lab {
     /// Use fresh ephemeral certificates. Do not alter the OS trust store.
     pub async fn start(assets: Option<PathBuf>, blackhole: bool, mode: Mode) -> Result<Self> {
+        Self::with_cache(assets, blackhole, mode, |_, _| {
+            let cache = match sillok_relay::cache::policy::Cache::memory(
+                16,
+                std::time::Duration::from_secs(120),
+            ) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            Ok(cache)
+        })
+        .await
+    }
+
+    /// Inject a storage policy without mutating the calling environment.
+    pub async fn with_cache(
+        assets: Option<PathBuf>,
+        blackhole: bool,
+        mode: Mode,
+        cache: impl FnOnce(
+            &sillok_relay::identity::secrets::Keys,
+            &Origin,
+        ) -> Result<sillok_relay::cache::policy::Cache>,
+    ) -> Result<Self> {
         let root = match tokio::task::spawn_blocking(Cluster::start).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -128,7 +152,12 @@ impl Lab {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        let app = Service::shared(pool.clone(), origin, gate, None);
+        let cache = match cache(&gate.keys, &origin) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let app = Service::with_cache(pool.clone(), origin, gate, None, cache);
+        let service = Arc::downgrade(&app);
         let routes = router::build(app.clone(), assets);
         let config = axum_server::tls_rustls::RustlsConfig::from_config(tls.clone());
         let http = match axum_server::from_tcp_rustls(socket, config) {
@@ -166,6 +195,7 @@ impl Lab {
             Ok(())
         });
         Ok(Self {
+            service,
             relay,
             pem,
             cert: cert.der().to_vec(),
@@ -173,6 +203,14 @@ impl Lab {
             cluster,
             services,
         })
+    }
+
+    /// Counters are observed inside the test process without a public diagnostics endpoint.
+    pub fn pages(&self) -> Result<sillok_relay::cache::policy::Counts> {
+        match self.service.upgrade() {
+            Some(app) => Ok(app.cache.counts()),
+            None => Err(anyhow::anyhow!("relay stopped during measurement")),
+        }
     }
 
     /// The first-account path is identical to the bootstrap command.

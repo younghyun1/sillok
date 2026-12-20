@@ -18,6 +18,7 @@ pub struct Settings {
     pub origin: Origin,
     pub tls: Arc<rustls::ServerConfig>,
     pub gate: Gate,
+    pub cache: crate::cache::policy::Cache,
     pub assets: Option<PathBuf>,
     pub push: Option<crate::push::dispatch::Providers>,
 }
@@ -65,7 +66,7 @@ pub(crate) fn secret(key: &'static str) -> Result<Zeroizing<String>> {
 }
 
 /// Optional deployment CA. A specified but unreadable anchor fails closed.
-fn ca(key: &'static str) -> Result<Option<Arc<[u8]>>> {
+pub(crate) fn ca(key: &'static str) -> Result<Option<Arc<[u8]>>> {
     let Some(path) = env::var_os(key) else {
         return Ok(None);
     };
@@ -140,6 +141,11 @@ pub fn load() -> Result<Settings> {
         Err(error) => return Err(error),
     };
     drop(account_key);
+    let cache = match super::caching::load(&gate.keys, &origin) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    tracing::info!(mode = cache.name(), "Configured encrypted page repository");
     let chain = match secret("SILLOK_CHAIN_FILE") {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -159,6 +165,7 @@ pub fn load() -> Result<Settings> {
         Err(error) => return Err(error),
     };
     Ok(Settings {
+        cache,
         push,
         address,
         origin,

@@ -29,10 +29,14 @@ mod process;
 mod process_cli;
 mod process_ui;
 mod recovery;
+#[cfg(unix)]
+mod repositories;
 mod resources;
 mod retirement;
 mod routine;
 mod server;
+#[cfg(unix)]
+mod valkey;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -47,6 +51,9 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Measure authorized page cache hits, invalidation and fallback against a private server.
+    #[cfg(unix)]
+    Repositories(repositories::Options),
     /// Compare HTTP/1.1 and HTTP/2 over reused TLS sockets with and without TCP_NODELAY.
     Http {
         #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(20..=1000))]
@@ -108,6 +115,8 @@ impl Action {
             Self::Process(_) => "process",
             Self::Local(_) => "local",
             Self::Demo { .. } => "demo",
+            #[cfg(unix)]
+            Self::Repositories(_) => "repositories",
             Self::Http { .. } => "http",
             Self::Exercise => "exercise",
             Self::Browser { .. } => "browser",
@@ -161,6 +170,12 @@ fn finish(operation: &str, result: Result<()>) -> ExitCode {
 
 /// Release all network resources before tearing down the disposable cluster, including on failure.
 async fn execute(command: Action) -> Result<()> {
+    #[cfg(unix)]
+    if let Action::Repositories(options) = &command {
+        return repositories::run(options)
+            .await
+            .context("measuring page repositories");
+    }
     if let Action::Http { samples } = &command {
         return http::compare(*samples)
             .await
@@ -238,6 +253,8 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             network,
         } => alarms::run(lab, samples, quic, network).await,
         Action::Blocked => handshake::blocked(lab).await,
+        #[cfg(unix)]
+        Action::Repositories(_) => Err(anyhow::anyhow!("unexpected repository command")),
         Action::Handoff => Err(anyhow::anyhow!("unexpected service command")),
         Action::Preview { .. } => {
             let token = match lab.bootstrap().await {

@@ -1,9 +1,9 @@
 //! Closed versioned API with bounded inputs and optional same-origin PWA assets.
 
-use super::{archives, auth, live};
+use super::{archives, auth, directory, live};
 use crate::{
-    database::{connect, scope},
     error::{Error, Result},
+    repository::session::Sessions,
     service::context::State as App,
 };
 use axum::{
@@ -26,10 +26,10 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
         .route("/auth/exchange", post(auth::complete))
         .route("/auth/refresh", post(auth::renew))
         .route("/auth/logout", post(auth::logout))
-        .route("/accounts/invite", post(archives::invite))
-        .route("/devices", get(archives::inventory))
-        .route("/devices/contact", post(archives::contact))
-        .route("/devices/{device}", delete(archives::revoke))
+        .route("/accounts/invite", post(directory::invite))
+        .route("/devices", get(directory::inventory))
+        .route("/devices/contact", post(directory::contact))
+        .route("/devices/{device}", delete(directory::revoke))
         .route("/streams", get(archives::heads).post(archives::create))
         .route("/streams/{id}/epochs/{epoch}", get(archives::admission))
         .route("/streams/{id}/recovery", get(archives::recovery))
@@ -156,15 +156,10 @@ async fn harden(request: Request, next: Next) -> Response {
 
 /// A healthy process need not be ready to serve scoped database reads.
 async fn ready(State(app): State<App>) -> Result<StatusCode> {
-    let mut conn = match connect::acquire(&app.pool).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    match scope::check_runtime(&mut conn).await {
+    match app.store.ready().await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    drop(conn);
     status(State(app)).await
 }
 

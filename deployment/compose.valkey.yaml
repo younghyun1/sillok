@@ -1,0 +1,54 @@
+# Optional socket-only page cache. A cache outage cannot prevent startup or a durable commit.
+services:
+  relay:
+    environment:
+      SILLOK_PAGE_STORE: ${SILLOK_PAGE_STORE:-tiered}
+      SILLOK_VALKEY_SOCKET: /run/valkey/pages.sock
+      SILLOK_VALKEY_PASSWORD_FILE: /run/secrets/cache_password
+    volumes:
+      - pages:/run/valkey:ro
+    secrets: [cache_password]
+    depends_on:
+      valkey:
+        condition: service_started
+        required: false
+  valkey:
+    image: valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+    network_mode: none
+    user: "valkey:${SILLOK_GID:-65532}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    restart: unless-stopped
+    volumes:
+      - pages:/data
+    secrets: [cache_acl]
+    command:
+      - valkey-server
+      - --port
+      - "0"
+      - --unixsocket
+      - /data/pages.sock
+      - --unixsocketperm
+      - "770"
+      - --aclfile
+      - /run/secrets/cache_acl
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --loglevel
+      - warning
+
+volumes:
+  pages:
+secrets:
+  cache_acl:
+    file: ${SILLOK_SECRETS:?Set an absolute private directory}/valkey.acl
+  cache_password:
+    file: ${SILLOK_SECRETS}/valkey.secret

@@ -2,8 +2,8 @@
 
 use super::live::Feed;
 use crate::{
-    database::{connect, model::Principal, scope},
     error::{Error, Result},
+    repository::session::{Principal, Sessions},
     service::context::State as App,
 };
 use axum::{Json, extract::State};
@@ -153,15 +153,11 @@ async fn authenticate(
         Some((deadline, access)) if deadline > Instant::now() => access,
         _ => return Err(Error::Unauthorized),
     };
-    let mut db = match connect::acquire(&app.pool).await {
+    let actor = match app.store.resolve(access).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let actor = match scope::principal(&mut db, access).await {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    drop(db);
+
     let feed = match Feed::open(app, actor).await {
         Ok(value) => value,
         Err(error) => return Err(error),

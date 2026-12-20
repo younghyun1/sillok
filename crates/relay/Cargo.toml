@@ -10,9 +10,14 @@ description = "Sillok encrypted synchronization service"
 workspace = true
 
 [features]
+valkey = ["dep:redis", "dep:tokio-rustls"]
 quic = ["dep:wtransport", "dep:quinn", "sillok-link/quic"]
 
 [dependencies]
+bytes.workspace = true
+lru = {version="0.19.2",default-features=false}
+redis = { version = "1.8.5", optional = true, default-features = false, features = ["tokio-comp"] }
+tokio-rustls = { version = "0.26.6", optional = true, default-features = false, features = ["aws_lc_rs"] }
 argon2 = { workspace = true, features = ["password-hash"] }
 unicode-normalization.workspace = true
 totp-rs.workspace = true

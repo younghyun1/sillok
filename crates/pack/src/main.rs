@@ -34,6 +34,11 @@ enum Action {
         #[arg(long)]
         origin: String,
     },
+    /// Add an independent cache credential to an existing private deployment.
+    ConfigureValkey {
+        #[arg(long)]
+        directory: std::path::PathBuf,
+    },
     /// Bundle the host's CLI, GUI, login item, native notifications and sync helper.
     Desktop {
         /// Include GPU and software renderers in the same binary.
@@ -65,6 +70,9 @@ fn main() -> ExitCode {
 
 /// Resolve the repository once, independent of the caller's working directory.
 fn execute(command: Action) -> io::Result<()> {
+    if let Action::ConfigureValkey { ref directory } = command {
+        return deploy::valkey(directory);
+    }
     if let Action::Configure {
         ref directory,
         ref origin,
@@ -78,7 +86,9 @@ fn execute(command: Action) -> io::Result<()> {
         Err(error) => return Err(error),
     }
     match command {
-        Action::Configure { .. } => Err(io::Error::other("Unexpected provisioning state")),
+        Action::ConfigureValkey { .. } | Action::Configure { .. } => {
+            Err(io::Error::other("Unexpected provisioning state"))
+        }
         Action::Relay { web } => relay::stage(web),
         Action::Desktop { gpu, layout_only } => desktop::stage(gpu, layout_only),
         Action::Bindings => {

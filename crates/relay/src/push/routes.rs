@@ -1,8 +1,8 @@
 //! Authenticated opt-in and removal. Registration is never implicit in sign-in.
 
 use crate::{
-    database::{endpoints, model::Principal},
     error::{Error, Result},
+    repository::{push::Endpoints, session::Principal},
     routes::access::Body,
     service::context::State as App,
 };
@@ -42,7 +42,7 @@ pub async fn register(
         None if value.is_none() => None,
         None => return Err(Error::Unavailable),
     };
-    match endpoints::register(&app.pool, actor, key, value).await {
+    match app.store.register(actor, key, value).await {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

@@ -6,10 +6,11 @@ use super::{
 };
 use crate::{
     database::{
-        accounts, challenge,
+        accounts,
         connect::{self, Database},
     },
     error::{Error, Result},
+    repository::auth::Logins,
     routes::router,
 };
 use axum_server::{
@@ -89,7 +90,13 @@ async fn serve(db: Database) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let app = Service::shared(pool, settings.origin, settings.gate, settings.push);
+    let app = Service::with_cache(
+        pool,
+        settings.origin,
+        settings.gate,
+        settings.push,
+        settings.cache,
+    );
     let api = router::build(app.clone(), settings.assets);
     let handle = Handle::new();
     #[cfg(feature = "quic")]
@@ -130,7 +137,7 @@ async fn supervise(app: &State, lease: &mut AsyncPgConnection) -> Result<()> {
             _=lost.next()=>return Err(Error::Unavailable),
             _=housekeeping.tick()=>{
                 app.gate.tickets.prune().await;
-                if let Err(error)=challenge::prune(&app.pool).await{
+                if let Err(error)=app.store.prune().await{
                     tracing::warn!(code=error.response().1,"Credential cleanup unavailable");
                 }
             }

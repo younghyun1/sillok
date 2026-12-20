@@ -1,6 +1,7 @@
 pub mod access;
 pub mod archives;
 pub mod auth;
+pub mod directory;
 pub mod identity;
 pub mod live;
 mod observe;
