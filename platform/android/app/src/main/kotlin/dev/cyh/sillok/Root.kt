@@ -53,7 +53,12 @@ private fun Home(screen: Screen, library: LibraryState) {
     val notice = screen.notice
     LaunchedEffect(notice) {
         if (notice != null) {
-            val result = snacks.showSnackbar(notice.text, notice.undo?.let { "Undo" }, duration = SnackbarDuration.Short)
+            val result = snacks.showSnackbar(
+                message = notice.text,
+                actionLabel = notice.undo?.let { "Undo" },
+                withDismissAction = notice.undo != null,
+                duration = if (notice.undo == null) SnackbarDuration.Short else SnackbarDuration.Long
+            )
             if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
             if (screen.notice === notice) screen.notice = null
         }

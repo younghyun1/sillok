@@ -78,16 +78,7 @@ struct Root: View {
                 }
                 .safeAreaInset(edge: .bottom) {
                     if let feedback = model.feedback {
-                        HStack {
-                            Text(feedback.title)
-                            Spacer()
-                            if let undo = feedback.undo { Button("Undo") { undo(); model.feedback = nil } }
-                        }
-                        .padding(.horizontal).frame(minHeight: 48).background(.thinMaterial)
-                        .task(id: feedback.id) {
-                            do { try await Task.sleep(for: .seconds(7)) } catch { return }
-                            if model.feedback?.id == feedback.id { model.feedback = nil }
-                        }
+                        FeedbackBar(model: model, feedback: feedback).id(feedback.id)
                     }
                 }
                 .animation(reduce ? nil : .easeOut(duration: 0.14), value: model.feedback?.id)
@@ -99,14 +90,40 @@ struct Root: View {
     }
 }
 
-private struct EditTarget: Identifiable {
-    let form: Composer
-    var id: String { form.identity.item }
-}
+private struct FeedbackBar: View {
+    @Bindable var model: Model
+    let feedback: Feedback
+    @Environment(\.accessibilityEnabled) private var assistive
 
-struct HistoryTarget: Identifiable {
-    let item: ItemRef
-    var id: String { item.item }
+    var body: some View {
+        HStack {
+            Text(feedback.title)
+            Spacer()
+            if let undo = feedback.undo {
+                Button {
+                    guard model.feedback?.id == feedback.id else { return }
+                    model.feedback = nil
+                    undo()
+                } label: {
+                    Text("Undo").frame(minWidth: 44, minHeight: 44)
+                }
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Dismiss")
+            }
+        }
+        .padding(.horizontal).frame(minHeight: 48).background(.thinMaterial)
+        .task(id: assistive) {
+            guard feedback.shouldDismiss(assistive: assistive) else { return }
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            dismiss()
+        }
+    }
+
+    private func dismiss() {
+        if model.feedback?.id == feedback.id { model.feedback = nil }
+    }
 }
 
 extension View {

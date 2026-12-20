@@ -140,5 +140,3 @@ actor Delivery {
         try await center.add(UNNotificationRequest(identifier: handle, content: content, trigger: trigger))
     }
 }
-
-func instant(_ millis: Int64) -> Date { Date(timeIntervalSince1970: Double(millis) / 1000) }

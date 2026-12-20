@@ -2,8 +2,15 @@ import XCTest
 @testable import Sillok
 
 final class NativeTests: XCTestCase {
-    func testCivilDatesAndOneShotAlarmIdentifiers() {
-        for raw in ["2026-03-08", "2026-11-01", "2028-02-29"] {
+    private func profile() throws -> Mobile {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        return Mobile(directory: root.resolvingSymlinksInPath().path)
+    }
+
+    func testCivilDatesAndInstants() {
+        for raw in ["2018-11-04", "2026-03-08", "2026-11-01", "2028-02-29"] {
             XCTAssertEqual(dayString(readDay(raw)), raw)
         }
         XCTAssertEqual(timeString(readTime("08:03")), "08:03")
@@ -11,12 +18,11 @@ final class NativeTests: XCTestCase {
     }
 
     func testOfflineColdAccessAndLock() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let phone = Mobile(directory: root.path)
+        let phone = try profile()
         let kit = try phone.newKit()
         let data = try await phone.unlock(password: "synthetic unlock password", newKit: kit, recovery: nil, remember: true)
-        let wrapping = try XCTUnwrap(data)
+        var wrapping = try XCTUnwrap(data)
+        defer { wrapping.resetBytes(in: 0..<wrapping.count) }
         let catalog = try await phone.library()
         var form = try await phone.compose(archive: catalog.personal, item: "", date: "2027-01-01", zone: "UTC", time: "08:30")
         form.title = "Example"
@@ -28,6 +34,120 @@ final class NativeTests: XCTestCase {
             try await phone.restore(key: wrapping, background: true)
             XCTFail("Lock must invalidate the device wrapper")
         } catch Fault.Access {}
-        try FileManager.default.removeItem(at: root)
+        do {
+            _ = try await phone.library()
+            XCTFail("Closed profiles must not serve private reads")
+        } catch Fault.Locked {}
+    }
+
+    func testArchiveScopedIdentityAndUndoAvailability() {
+        let one = ItemRef(archive: "personal", item: "shared-id", version: "a")
+        let two = ItemRef(archive: "work", item: one.item, version: one.version)
+        XCTAssertNotEqual(HistoryTarget(item: one).id, HistoryTarget(item: two).id)
+        let feedback = Feedback(title: "Done", undo: {})
+        XCTAssertFalse(feedback.shouldDismiss(assistive: true))
+        XCTAssertTrue(feedback.shouldDismiss(assistive: false))
+        XCTAssertTrue(Feedback(title: "Saved").shouldDismiss(assistive: true))
+    }
+
+    func testPortableBackupRejectsWrongKitAndRecoversHistory() async throws {
+        let phone = try profile()
+        let kit = try phone.newKit()
+        let password = "backup source synthetic password"
+        _ = try await phone.unlock(password: password, newKit: kit, recovery: nil, remember: false)
+        let catalog = try await phone.library()
+        let query = Browse.initial()
+        var draft = try await phone.compose(archive: catalog.personal, item: "", date: query.date, zone: query.zone, time: "12:00")
+        draft.title = "Private backup sentinel"
+        try await phone.save(draft: draft)
+        try await phone.seal()
+        let copy = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appending(path: UUID().uuidString).appendingPathExtension("sillok")
+        try await phone.backupFile(destination: copy.path, password: password, recovery: kit)
+        addTeardownBlock { try FileManager.default.removeItem(at: copy) }
+        let replacement = try profile()
+        let fresh = try replacement.newKit()
+        do {
+            try await replacement.verifyBackup(source: copy.path, recovery: fresh)
+            XCTFail("An unrelated recovery kit opened the backup")
+        } catch Fault.Invalid {}
+        try await replacement.verifyBackup(source: copy.path, recovery: kit)
+        let next = "recovered synthetic password"
+        try await replacement.restoreBackup(source: copy.path, recovery: kit, password: next, newKit: fresh)
+        _ = try await replacement.unlock(password: next, newKit: nil, recovery: nil, remember: false)
+        let recovered = try await replacement.agenda(browse: query)
+        XCTAssertEqual(recovered.rows.map(\.title), [draft.title])
+        try await replacement.seal()
+    }
+
+    func testStaleDraftAfterOfflineEdit() async throws {
+        let phone = try profile()
+        _ = try await phone.unlock(password: "synthetic offline password", newKit: phone.newKit(), recovery: nil, remember: false)
+        let catalog = try await phone.library()
+        let query = Browse.initial()
+        var draft = try await phone.compose(archive: catalog.work, item: "", date: query.date, zone: query.zone, time: "13:00")
+        draft.title = "Read offline"
+        try await phone.save(draft: draft)
+        let page = try await phone.agenda(browse: query)
+        let row = try XCTUnwrap(page.rows.first)
+        XCTAssertEqual(row.identity.archive, catalog.work)
+        var pending = try await phone.compose(archive: catalog.work, item: row.identity.item, date: query.date, zone: query.zone, time: "13:00")
+        pending.title = "Read offline again"
+        try await phone.keepDraft(draft: pending)
+        let active = try await phone.patch(rows: [row.identity], change: .activate, value: "")
+        XCTAssertEqual(active.count, 1)
+        let resumed = try await phone.resumeDraft(archive: catalog.work, slot: pending.slot)
+        do {
+            try await phone.save(draft: resumed)
+            XCTFail("A stale draft must require review")
+        } catch Fault.Conflict {}
+        let review = try await phone.compareEdit(draft: resumed)
+        XCTAssertFalse(review.overlap)
+        XCTAssertEqual(review.proposal.status, "Active")
+        XCTAssertEqual(review.proposal.title, pending.title)
+        try await phone.save(draft: review.proposal)
+        let revisions = try await phone.history(target: row.identity, before: nil)
+        XCTAssertGreaterThanOrEqual(revisions.count, 3)
+        let drafts = try await phone.drafts()
+        XCTAssertTrue(drafts.isEmpty)
+        try await phone.seal()
+    }
+
+    func testRollingReminderHandlesAndLocalMute() async throws {
+        let phone = try profile()
+        _ = try await phone.unlock(password: "synthetic reminder password", newKit: phone.newKit(), recovery: nil, remember: false)
+        let catalog = try await phone.library()
+        let future = dayString(Date().addingTimeInterval(172_800))
+        var form = try await phone.compose(archive: catalog.personal, item: "", date: future, zone: "UTC", time: "09:30")
+        form.title = "Water the orchids"
+        form.kind = "Chore"
+        form.preset = "Daily"
+        form.enabled = true
+        form.privateText = true
+        let preview = try await phone.preview(draft: form)
+        XCTAssertFalse(preview.isEmpty)
+        try await phone.save(draft: form)
+        let queue = try await phone.horizon(limit: 4)
+        XCTAssertEqual(queue.alerts.count, 4)
+        XCTAssertTrue(queue.limited)
+        XCTAssertTrue(queue.alerts.allSatisfy(\.sensitive))
+        let handles = queue.alerts.map(\.handle)
+        XCTAssertEqual(Set(handles).count, 4)
+        let first = try XCTUnwrap(queue.alerts.first)
+        let last = try XCTUnwrap(queue.alerts.last)
+        XCTAssertEqual(last.fireMs - first.fireMs, 3 * 86_400_000)
+        try await phone.acknowledge(accepted: handles, removed: [])
+        let current = try await phone.horizon(limit: 4)
+        XCTAssertEqual(current.alerts.map(\.handle), handles)
+        try await phone.mute(target: form.identity, muted: true)
+        let muted = try await phone.horizon(limit: 4)
+        XCTAssertTrue(muted.alerts.isEmpty)
+        XCTAssertEqual(Set(muted.cancel), Set(handles))
+        try await phone.acknowledge(accepted: [], removed: muted.cancel)
+        try await phone.mute(target: form.identity, muted: false)
+        let replacement = try await phone.horizon(limit: 4)
+        XCTAssertEqual(replacement.alerts.count, 4)
+        XCTAssertTrue(Set(handles).isDisjoint(with: replacement.alerts.map(\.handle)))
+        try await phone.seal()
     }
 }

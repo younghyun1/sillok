@@ -13,6 +13,7 @@ mod process;
 #[cfg(all(unix, test))]
 mod provisioning_tests;
 mod relay;
+mod swift_tests;
 mod web;
 
 use clap::{Parser, Subcommand};
@@ -71,6 +72,8 @@ enum Action {
     },
     /// Generate both sets of native bindings, without needing either target SDK.
     Bindings,
+    /// Exercise Swift and the real native core on the host without requiring a simulator.
+    TestSwift,
     /// Stage arm64-v8a and x86_64 JNI libraries plus Kotlin sources.
     Android,
     /// Stage Swift bindings, app icons and both Apple Silicon libraries. Requires Xcode.
@@ -127,6 +130,7 @@ fn execute(command: Action) -> io::Result<()> {
             }
             apple::brand()
         }
+        Action::TestSwift => swift_tests::run_tests(),
         Action::Android => android::stage(),
         Action::Ios => apple::stage(),
         Action::Web => web::stage(),

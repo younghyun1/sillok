@@ -27,6 +27,7 @@ android {
     ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "dev.cyh.sillok"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = androidApi
         targetSdk = androidApi
         versionCode = 2000001
@@ -66,6 +67,8 @@ kotlin { jvmToolchain(21) }
 tasks.named("preBuild") { dependsOn(icons) }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")

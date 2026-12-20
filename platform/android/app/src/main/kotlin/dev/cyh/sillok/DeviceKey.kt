@@ -6,6 +6,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import android.util.AtomicFile
+import java.io.File
+import java.io.FileNotFoundException
 import java.security.KeyStore
 import java.security.ProviderException
 import javax.crypto.Cipher
@@ -14,9 +16,12 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Only a second, independent wrapping key crosses the bridge. App data is credential-encrypted. */
-class DeviceKey(private val context: Context) {
-    private val file = AtomicFile(context.noBackupFilesDir.resolve("unlock.v1"))
-    private val alias = "dev.cyh.sillok.background.v1"
+internal class DeviceKey(
+    private val context: Context,
+    directory: File = context.noBackupFilesDir,
+    private val alias: String = "dev.cyh.sillok.background.v1"
+) {
+    private val file = AtomicFile(directory.resolve("unlock.v1"))
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -47,6 +52,8 @@ class DeviceKey(private val context: Context) {
     }
 
     fun save(bytes: ByteArray) {
+        // Check the key before replacing the enrolled device's Keystore entry.
+        require(bytes.size == 32) { "Invalid device key length" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, newKey())
         cipher.updateAAD(alias.toByteArray())
@@ -62,12 +69,15 @@ class DeviceKey(private val context: Context) {
     }
 
     fun read(): ByteArray? {
-        if (!file.baseFile.exists()) return null
-        val key = store().getKey(alias, null) as? SecretKey ?: return null
-        val data = file.openRead().use { stream ->
-            if (stream.channel.size() != 60L) return null
-            stream.readBytes()
+        // A 12-byte IV, 32-byte device key and 16-byte tag. Probe one extra byte
+        // to reject oversized or changing files without an unbounded allocation.
+        val data = try {
+            file.openRead().use { it.readNBytes(61) }
+        } catch (_: FileNotFoundException) {
+            return null
         }
+        if (data.size != 60) return null
+        val key = store().getKey(alias, null) as? SecretKey ?: return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, 12))
         cipher.updateAAD(alias.toByteArray())
