@@ -1,0 +1,30 @@
+# makepkg consumes a freshly staged local build. The archive contains no configuration or secrets.
+pkgname=sillok-preview
+pkgver='@VERSION@'
+pkgrel=@REVISION@
+pkgdesc='Local task lists, reminders and an encrypted work journal (development preview)'
+url='https://github.com/younghyun1/sillok'
+license=('Apache-2.0')
+arch=('@ARCH@')
+provides=("sillok=$pkgver")
+conflicts=('sillok')
+depends=('glibc' 'libgcc' 'libcrypto.so' 'dbus' 'fontconfig' 'libxkbcommon' 'libxkbcommon-x11'
+         'libx11' 'libxcb' 'libxcursor' 'libxrandr' 'libxi' 'wayland' 'hicolor-icon-theme')
+optdepends=('git: encrypted private archive mirror'
+            'xdg-utils: open sign-in links in the desktop browser'
+            'org.freedesktop.secrets: remember the device unlock key')
+options=('!strip' '!debug' '!lto')
+source=('sillok-linux.tar')
+sha256sums=('@DIGEST@')
+
+package() {
+    install -Dm755 -t "$pkgdir/usr/bin" bin/sillok{,-desktop,-helper,-update}
+    install -Dm644 -t "$pkgdir/usr/share/applications" share/applications/dev.cyh.Sillok.desktop
+    local size
+    for size in 32 64 128 192 512; do
+        install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps" \
+            "share/icons/hicolor/${size}x${size}/apps/dev.cyh.Sillok.png"
+    done
+    install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
+        share/icons/hicolor/scalable/apps/dev.cyh.Sillok.svg
+}

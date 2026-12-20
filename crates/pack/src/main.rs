@@ -5,6 +5,9 @@ mod credentials;
 mod deploy;
 mod desktop;
 mod native;
+mod pacman;
+#[cfg(all(test, target_os = "linux"))]
+mod pacman_tests;
 mod process;
 #[cfg(all(unix, test))]
 mod provisioning_tests;
@@ -58,6 +61,9 @@ enum Action {
         /// Skip the outer archive. Useful when checking or signing staged applications.
         #[arg(long)]
         layout_only: bool,
+        /// Linux only. Create an unsigned Arch package with this positive package revision.
+        #[arg(long, value_name = "REVISION", conflicts_with = "layout_only")]
+        pacman: Option<std::num::NonZeroU32>,
     },
     /// Generate both sets of native bindings, without needing either target SDK.
     Bindings,
@@ -100,7 +106,11 @@ fn execute(command: Action) -> io::Result<()> {
         Action::ConfigureValkey { directory } => deploy::valkey(&directory),
         Action::Configure { directory, origin } => deploy::create(&directory, &origin),
         Action::Relay { web } => relay::stage(web),
-        Action::Desktop { gpu, layout_only } => desktop::stage(gpu, layout_only),
+        Action::Desktop {
+            gpu,
+            layout_only,
+            pacman,
+        } => desktop::stage(gpu, layout_only, pacman),
         Action::Bindings => {
             match native::generate("swift") {
                 Ok(_) => {}

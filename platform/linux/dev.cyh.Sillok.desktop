@@ -8,6 +8,6 @@ Exec=sillok-desktop
 TryExec=sillok-desktop
 Icon=dev.cyh.Sillok
 Terminal=false
-Categories=Office;Calendar;Utility;
+Categories=Office;Calendar;
 Keywords=tasks;reminders;chores;history;calendar;
 StartupNotify=false

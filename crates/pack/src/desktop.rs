@@ -3,7 +3,14 @@ use super::process::{cargo, copy, run};
 use std::{env, fs, io, path::Path, process::Command};
 
 /// Package development binaries only. Never include unexpected leftovers from a previous run.
-pub(crate) fn stage(gpu: bool, layout_only: bool) -> io::Result<()> {
+pub(crate) fn stage(
+    gpu: bool,
+    layout_only: bool,
+    pacman: Option<std::num::NonZeroU32>,
+) -> io::Result<()> {
+    if pacman.is_some() && !cfg!(target_os = "linux") {
+        return Err(io::Error::other("Arch packaging needs a Linux host"));
+    }
     let mut build = cargo();
     build.args([
         "build",
@@ -70,6 +77,13 @@ pub(crate) fn stage(gpu: bool, layout_only: bool) -> io::Result<()> {
         },
         _ => return Err(io::Error::other("Unknown desktop target")),
     }
+    // Feed the private layout to makepkg before publishing it under a reusable path.
+    if let Some(revision) = pacman {
+        match super::pacman::package(&output, target, revision) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
     let final_dir = target.join(layout);
     if final_dir.exists() {
         match fs::rename(&final_dir, staging.path().join("previous")) {
@@ -89,7 +103,7 @@ pub(crate) fn stage(gpu: bool, layout_only: bool) -> io::Result<()> {
         Err(error) => return Err(error),
     }
     println!("Staged {}", final_dir.display());
-    if layout_only {
+    if layout_only || pacman.is_some() {
         return Ok(());
     }
     let mut package = match env::consts::OS {
