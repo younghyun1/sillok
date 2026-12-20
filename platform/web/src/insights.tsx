@@ -1,15 +1,12 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ArrowLeft, Download } from "lucide";
-import { dateOf, displayDay, rate, shift, today, weekday } from "./calendar.ts";
+import { rate, shift, today } from "./calendar.ts";
+import { ByHour, CheckIns, navigation, tabStop } from "./heatmap.tsx";
 import type { Query, Report } from "./model.ts";
-import { csv, describe, merge, status, summary } from "./totals.ts";
+import { csv, merge, summary } from "./totals.ts";
 import { Dialog, download, explain, Icon } from "./ui.tsx";
 import { useWorkspace } from "./workspace.tsx";
-
-const colors = ["Empty", "Paused", "Upcoming", "Missed", "Partial", "Complete", "Skipped"];
-const daysOfWeek = Array.from({ length: 7 }, (_, i) => weekday("2024-01-0" + (i + 1)));
-const hours = Array.from({ length: 24 }, (_, n) => n);
 
 export default function Insights() {
   const app = useWorkspace();
@@ -18,11 +15,9 @@ export default function Insights() {
   const [end, setEnd] = createSignal(today());
   const [report, setReport] = createSignal<Report>();
   const [error, setError] = createSignal("");
-  const [selection, setSelection] = createSignal("");
   const [exporting, setExporting] = createSignal(false);
   const start = () => shift(end(), 1 - length());
   const source = () => app.state().archives.find(a => a.scope.archive === app.query().archive)?.name ?? "All archives";
-  const first = () => (dateOf(start()).getDay() + 6) % 7;
 
   async function collect(input: Query, days: number, date: string, valid: () => boolean): Promise<void> {
     const query: Query = { ...input, after: null, pane: "insights", date, limit: 128 };
@@ -42,7 +37,6 @@ export default function Insights() {
     ({ input, days, date }) => {
       let valid = true;
       setError("");
-      setSelection("");
       setReport(undefined);
       void collect(input, days, date, () => valid).catch(error => { if (valid) setError(explain(error)); });
       return () => { valid = false; };
@@ -55,7 +49,7 @@ export default function Insights() {
   });
 
   function inspect(date: string): void {
-    app.filter({ date, pane: "history" });
+    app.filter({ date, pane: "today" });
     void navigate("/");
   }
   function amount(n: number, scale: number): string {
@@ -99,46 +93,20 @@ export default function Insights() {
           <section><strong>{rate(total())}</strong><span>{total().done} of {count} elapsed opportunities</span></section>
           <section><strong>{total().missed}</strong><span>Missed</span></section>
           <section><strong>{total().skipped}</strong><span>Skipped</span></section>
-          <section><strong>{total().late}</strong><span>Late</span></section>
+          <section><strong>{total().late}</strong><span>After planned time</span></section>
         </div>
-        <section class="panel stack">
-          <div class="section-head"><h2>Daily check-ins</h2><span>{displayDay(start())} to {displayDay(end())} · {app.query().zone}</span></div>
-          <div class="scroll">
-            <div class="calendar-heatmap">
-              <For each={daysOfWeek}>{day => <span>{day}</span>}</For>
-              <For each={Array.from({ length: first() }, (_, i) => i)}>{() => <span />}</For>
-              <For each={value.days}>{day => {
-                const label = day.date + " · " + describe(day.counts) + ", " + day.work + " work events";
-                return <button class="cell" data-state={status(day.counts)} aria-label={label} title={label}
-                  onMouseEnter={() => setSelection(label)} onFocus={() => setSelection(label)}
-                  onClick={() => inspect(day.date)} />;
-              }}</For>
-            </div>
-          </div>
-          <div class="legend"><For each={colors}>{color => <span><i class="cell" data-state={color} />{color}</span>}</For></div>
-          <small aria-live="polite">{selection() || "Select a day to review its planned and actual times."}</small>
-        </section>
+        <CheckIns days={value.days} zone={app.query().zone} inspect={inspect} />
         <Show when={value.amounts.length}>
           <section class="panel"><h2>Recorded amounts</h2>
             <For each={value.amounts}>{row => <p>{amount(row.amount, row.scale)} {row.unit}</p>}</For>
           </section>
         </Show>
-        <details class="panel"><summary>Day of week and hour</summary>
-          <div class="scroll"><table class="hours">
-            <thead><tr><th scope="col">Day</th><For each={hours}>{hour => <th scope="col">{hour}</th>}</For></tr></thead>
-            <tbody><For each={daysOfWeek}>{(day, i) => <tr><th scope="row">{day}</th>
-              <For each={hours}>{hour => <td><Show when={value.hours[i() * 24 + hour]} keyed>{sample =>
-                <button class="cell" data-state={status(sample)} aria-label={describe(sample)} title={describe(sample)}
-                  onClick={() => setSelection(day + " " + hour + "h · " + describe(sample))} />
-              }</Show></td>}</For>
-            </tr>}</For></tbody>
-          </table></div>
-        </details>
+        <ByHour samples={value.hours} />
         <details class="panel"><summary>Daily totals and work activity</summary>
-          <div class="scroll"><table>
+          <div class="scroll"><table onKeyDown={navigation(1, 1)} onFocusIn={tabStop}>
             <thead><tr><th>Date</th><th>Done</th><th>Missed</th><th>Skipped</th><th>Paused</th><th>Upcoming</th><th>Late</th><th>Work events</th></tr></thead>
-            <tbody><For each={value.days}>{day => <tr>
-              <th scope="row"><button onClick={() => inspect(day.date)}>{day.date}</button></th>
+            <tbody><For each={value.days}>{(day, i) => <tr>
+              <th scope="row"><button tabindex={i() === 0 ? 0 : -1} onClick={() => inspect(day.date)}>{day.date}</button></th>
               <td>{day.counts.done}</td><td>{day.counts.missed}</td><td>{day.counts.skipped}</td><td>{day.counts.paused}</td>
               <td>{day.counts.upcoming}</td><td>{day.counts.late}</td><td>{day.work}</td>
             </tr>}</For></tbody>

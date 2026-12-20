@@ -191,3 +191,69 @@ test("the isolated example supports capture, routine preview, insights and narro
   await expect(page.locator(".timeline")).toBeVisible();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("Insights supports a full keyboard year and locale-aligned hour grid", async ({ page }) => {
+  test.skip(!demo);
+  await page.goto("/");
+  await action(page, "Insights").click();
+  await page.getByRole("combobox", { name: "Range", exact: true }).selectOption("365");
+  const cells = page.locator(".calendar-heatmap > button");
+  await expect(cells).toHaveCount(365);
+  const stops = page.locator('.calendar-heatmap button[tabindex="0"]');
+  await expect(stops).toHaveCount(1);
+  await expect(stops).toHaveAttribute("aria-label", await cells.last().getAttribute("aria-label") ?? "");
+  await stops.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(cells.nth(357)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(cells.nth(358)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(cells.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(cells.last()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(action(page, "Open day")).toBeFocused();
+  await page.locator("summary").filter({ hasText: "Day of week and hour" }).click();
+  const rows = page.locator("table.hours tbody tr");
+  await expect(rows).toHaveCount(7);
+  const first = await page.locator(".calendar-heatmap > span").nth(1).innerText();
+  await expect(rows.first().locator("th")).toHaveText(first);
+  await rows.first().getByRole("button").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1).getByRole("button").nth(1)).toBeFocused();
+  await expect(page.locator("details").filter({ has: page.locator("table.hours") }).locator("p")).toContainText("01:00");
+  await expect(page.locator('table.hours button[tabindex="0"]')).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const day = cells.nth(351);
+  const selected = (await day.getAttribute("aria-label"))?.slice(0, 10);
+  if (!selected) throw new Error("Missing date");
+  await day.focus();
+  await expect.poll(() => day.evaluate(button => {
+    const label = button.parentElement?.querySelector(".weekday");
+    return !!label && label.getBoundingClientRect().right < button.getBoundingClientRect().left &&
+      button.getBoundingClientRect().right <= document.documentElement.clientWidth;
+  })).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(action(page, selected)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the mobile drawer holds focus until dismissal and reflows to desktop", async ({ page }) => {
+  test.skip(!demo);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/");
+  await expect(page.getByText("Drink a glass of water").first()).toBeVisible();
+  const nav = action(page, "Navigation");
+  const add = action(page, "Add task");
+  expect(await add.evaluate(button => button.scrollWidth <= button.clientWidth && button.clientHeight <= 46)).toBe(true);
+  await nav.click();
+  await expect(action(page, "Close navigation")).toBeFocused();
+  await expect(page.locator("#content")).toHaveAttribute("inert", "");
+  await page.keyboard.press("Escape");
+  await expect(nav).toBeFocused();
+  await nav.click();
+  await page.setViewportSize({ width: 1200, height: 840 });
+  await expect(add).toBeVisible();
+  await expect(page.locator("#content")).not.toHaveAttribute("inert", "");
+  await expect(page.getByRole("complementary", { name: "Workspace" })).toBeVisible();
+});

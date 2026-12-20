@@ -190,7 +190,7 @@ fn history(vault: &mut Vault, today: Date, zone: &str, now: Timestamp) -> Result
             let actual = match at
                 .slot
                 .when
-                .checked_add(SignedDuration::from_mins(pattern as i64))
+                .checked_add(SignedDuration::from_mins(pattern as i64 - 9))
             {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),

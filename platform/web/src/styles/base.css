@@ -89,7 +89,7 @@ button, .external {
   transition: background 100ms var(--easing), color 100ms var(--easing), transform 90ms var(--easing);
   -webkit-tap-highlight-color: transparent;
 }
-button:not(:disabled):hover, .external:hover { background: var(--hover); }
+button:not(:disabled, .cell):hover, .external:hover { background: var(--hover); }
 button:not(:disabled):active { transform: translateY(1px); }
 button:disabled { opacity: .52; cursor: default; }
 button.primary {

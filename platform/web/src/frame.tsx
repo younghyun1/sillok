@@ -26,11 +26,18 @@ export function Frame(props: { children: Element }) {
   const [drawer, setDrawer] = createSignal(false);
   const [searching, setSearching] = createSignal(false);
   const [input, setInput] = createSignal("");
+  let toggle: HTMLButtonElement | undefined;
+  let closeMenu: HTMLButtonElement | undefined;
   let restore: (() => void) | undefined;
   let search: HTMLInputElement | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   const selected = () => location.pathname === "/settings" ? "settings" :
     location.pathname === "/insights" ? "insights" : app.query().pane;
+
+  function menu(open: boolean): void {
+    setDrawer(open);
+    onSettled(() => (open ? closeMenu : toggle)?.focus());
+  }
 
   function select(pane: Pane, fields: Partial<Query> = {}): void {
     clearTimeout(searchTimer);
@@ -77,6 +84,10 @@ export function Frame(props: { children: Element }) {
 
   function shortcuts(event: KeyboardEvent): void {
     if (event.isComposing || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (drawer()) {
+      if (event.key === "Escape") { event.preventDefault(); menu(false); }
+      return;
+    }
     const mod = event.metaKey || event.ctrlKey;
     if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
       const undo = app.toast()?.undo;
@@ -92,7 +103,6 @@ export function Frame(props: { children: Element }) {
       if (event.key.toLowerCase() === "n") { if (!app.readonly) void app.open(); }
       else find(event.key.toLowerCase() === "k");
     } else if (event.key === "Escape") {
-      setDrawer(false);
       if (searching()) { cancelSearch(); }
       else app.setSelected([]);
     }
@@ -100,17 +110,24 @@ export function Frame(props: { children: Element }) {
 
   onSettled(() => {
     window.addEventListener("keydown", shortcuts);
-    return () => { window.removeEventListener("keydown", shortcuts); clearTimeout(searchTimer); };
+    const narrow = window.matchMedia("(max-width: 67.5rem)");
+    const resized = () => { if (!narrow.matches) setDrawer(false); };
+    narrow.addEventListener("change", resized);
+    return () => {
+      narrow.removeEventListener("change", resized);
+      window.removeEventListener("keydown", shortcuts);
+      clearTimeout(searchTimer);
+    };
   });
 
   return <div class={["workspace", { dense: app.page()?.compact ?? app.prefs().compact, reduced: app.prefs().reduce, "menu-open": drawer() }]}
     data-theme={app.prefs().theme}>
-    <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
-    <Show when={drawer()}><button aria-label="Close menu" class="scrim" onClick={() => setDrawer(false)} /></Show>
-    <aside class="nav" aria-label="Workspace">
+    <a inert={drawer()} class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
+    <Show when={drawer()}><button aria-label="Close menu" tabindex={-1} class="scrim" onClick={() => menu(false)} /></Show>
+    <aside class="nav" id="workspace-navigation" aria-label="Workspace" role={drawer() ? "dialog" : undefined} aria-modal={drawer() ? "true" : undefined}>
       <div class="brand-line">
         <Mark />
-        <button class="square drawer-toggle" aria-label="Close navigation" onClick={() => setDrawer(false)}><Icon name={X} /></button>
+        <button class="square drawer-toggle" ref={el => { closeMenu = el; }} aria-label="Close navigation" onClick={() => menu(false)}><Icon name={X} /></button>
       </div>
       <button class="find" onClick={() => find(true)}><Icon name={Search} />Search <kbd>{/Mac/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></button>
       <nav aria-label="Views">
@@ -163,10 +180,11 @@ export function Frame(props: { children: Element }) {
         </button>
       </div>
     </aside>
-    <main id="content" tabindex={-1}>
+    <main id="content" tabindex={-1} inert={drawer()}>
       <div class="toolbar">
-        <button class="square drawer-toggle" aria-label="Navigation" aria-expanded={drawer() ? "true" : "false"} onClick={() => setDrawer(!drawer())}><Icon name={Menu} /></button>
-        <Show when={demo}><span class="tag">Example · resets on reload</span></Show>
+        <button class="square drawer-toggle" aria-label="Navigation" aria-controls="workspace-navigation"
+          ref={el => { toggle = el; }} aria-expanded={drawer() ? "true" : "false"} onClick={() => menu(true)}><Icon name={Menu} /></button>
+        <Show when={demo}><span class="tag" title="Example data resets on reload">Example<span class="tag-detail">· resets on reload</span></span></Show>
         <Show when={app.readonly}><span class="tag">Read-only export</span></Show>
         <Show when={!demo && !app.readonly}>
           <span class="sync-label">{app.page()?.pending ? app.page()?.pending + " queued" : labels[app.session()]}</span>
@@ -178,7 +196,9 @@ export function Frame(props: { children: Element }) {
         <button aria-label="Lock Vault" title="Lock Vault on all tabs" class="square"
           onClick={() => app.lock("", true)}><Icon name={Lock} /></button>
         <Show when={!app.readonly}>
-          <button class="primary" onClick={() => void app.open()}><Icon name={Plus} />Add task</button>
+          <button class="primary" aria-label="Add task" onClick={() => void app.open()}>
+            <Icon name={Plus} /><span>Add<span class="task-noun"> task</span></span>
+          </button>
         </Show>
       </div>
       <Show when={searching()}><div class="searchbar">
@@ -208,7 +228,7 @@ export function Frame(props: { children: Element }) {
       {props.children}
     </main>
     <Show when={app.toast()} keyed>{item =>
-      <div class="toast" role={item.failed ? "alert" : "status"}>
+      <div class="toast" inert={drawer()} role={item.failed ? "alert" : "status"}>
         {item.text}
         <Show when={item.undo} keyed>{undo => <button onClick={() => void app.mutate(undo, { text: "Undone" })}>Undo</button>}</Show>
         <button class="square" aria-label="Dismiss" onClick={app.dismiss}><Icon name={X} size={15} /></button>
