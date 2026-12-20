@@ -1,0 +1,69 @@
+name: sillok
+x-service: &service
+  image: sillok-relay:${SILLOK_TAG:-2.0.0-alpha.1}
+  build:
+    context: ../target/relay
+    dockerfile: ../../deployment/Containerfile
+  user: "${SILLOK_UID:-65532}:${SILLOK_GID:-65532}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 64
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+services:
+  relay:
+    <<: *service
+    command: [serve]
+    restart: unless-stopped
+    stop_grace_period: 15s
+    ports:
+      - "${SILLOK_BIND:-127.0.0.1}:${SILLOK_PORT:-8443}:8443/tcp"
+      - "${SILLOK_BIND:-127.0.0.1}:${SILLOK_PORT:-8443}:8443/udp"
+    environment:
+      SILLOK_DATABASE_URL_FILE: /run/secrets/runtime
+      SILLOK_DATABASE_TLS: ${SILLOK_DATABASE_TLS:-strict}
+      SILLOK_LISTEN: 0.0.0.0:8443
+      SILLOK_ORIGIN: ${SILLOK_ORIGIN:?Set the canonical HTTPS origin}
+      SILLOK_ISSUER: ${SILLOK_ISSUER:?Set the exact issuer URL}
+      SILLOK_CLIENT_ID: sillok
+      SILLOK_CLIENT_SECRET_FILE: /run/secrets/oidc
+      SILLOK_STRONG_ACR: "2"
+      SILLOK_KEY_FILE: /run/secrets/key
+      SILLOK_CHAIN_FILE: /run/secrets/chain
+      SILLOK_TLS: ${SILLOK_TLS:-strict}
+      SILLOK_ISSUER_TLS: ${SILLOK_ISSUER_TLS:-strict}
+      SILLOK_ASSETS: /web
+    secrets: [runtime, oidc, key, chain]
+  migrate:
+    <<: *service
+    profiles: [admin]
+    command: [migrate]
+    environment:
+      SILLOK_MIGRATION_URL_FILE: /run/secrets/migration
+      SILLOK_DATABASE_TLS: ${SILLOK_DATABASE_TLS:-strict}
+    secrets: [migration]
+  bootstrap:
+    <<: *service
+    profiles: [admin]
+    command: [bootstrap]
+    logging: {driver: none}
+    environment:
+      SILLOK_DATABASE_URL_FILE: /run/secrets/runtime
+      SILLOK_DATABASE_TLS: ${SILLOK_DATABASE_TLS:-strict}
+    secrets: [runtime]
+
+secrets:
+  runtime:
+    file: ${SILLOK_SECRETS:?Set an absolute private directory}/runtime.dsn
+  migration:
+    file: ${SILLOK_SECRETS}/migrator.dsn
+  oidc:
+    file: ${SILLOK_SECRETS}/client.secret
+  chain:
+    file: ${SILLOK_SECRETS}/relay-chain.pem
+  key:
+    file: ${SILLOK_SECRETS}/relay-key.pem

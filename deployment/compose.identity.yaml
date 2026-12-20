@@ -1,0 +1,77 @@
+# Optional dedicated OIDC issuer. The identity database has no published port.
+x-identity-db: &identity-db postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+services:
+  issuer:
+    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    command: ["--config-file=/run/secrets/issuer_config", "start", "--import-realm"]
+    depends_on:
+      identity-db:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "${SILLOK_BIND:-127.0.0.1}:${SILLOK_AUTH_PORT:-9443}:8443/tcp"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [default, identity]
+    secrets:
+      - issuer_config
+      - issuer_key
+      - issuer_chain
+      - identity_ca
+      - source: realm
+        target: /opt/keycloak/data/import/sillok-realm.json
+  identity-key:
+    image: *identity-db
+    network_mode: none
+    entrypoint: ["install", "-o", "postgres", "-g", "postgres", "-m", "0600", "/run/secrets/identity_key", "/certs/identity.key"]
+    volumes:
+      - tls:/certs
+    secrets: [identity_key]
+  identity-db:
+    image: *identity-db
+    command: [postgres, "-c", "ssl=on", "-c", "ssl_min_protocol_version=TLSv1.3", "-c", "ssl_cert_file=/run/secrets/identity_ca", "-c", "ssl_key_file=/certs/identity.key"]
+    depends_on:
+      identity-key:
+        condition: service_completed_successfully
+    networks: [identity]
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_PASSWORD_FILE: /run/secrets/identity_admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256 --data-checksums"
+    secrets: [identity_admin, identity_ca, identity_password]
+    volumes:
+      - identity-data:/var/lib/postgresql
+      - tls:/certs:ro
+      - ./postgresql/identity.sql:/docker-entrypoint-initdb.d/10-identity.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, identity]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 6
+
+networks:
+  identity:
+    internal: true
+volumes:
+  identity-data:
+  tls:
+secrets:
+  realm:
+    file: ${SILLOK_SECRETS}/sillok-realm.json
+  issuer_chain:
+    file: ${SILLOK_SECRETS}/issuer-chain.pem
+  issuer_key:
+    file: ${SILLOK_SECRETS}/issuer-key.pem
+  issuer_config:
+    file: ${SILLOK_SECRETS}/issuer.conf
+  identity_ca:
+    file: ${SILLOK_SECRETS}/identity.crt
+  identity_key:
+    file: ${SILLOK_SECRETS}/identity.key
+  identity_admin:
+    file: ${SILLOK_SECRETS}/identity-admin.secret
+  identity_password:
+    file: ${SILLOK_SECRETS}/identity.secret

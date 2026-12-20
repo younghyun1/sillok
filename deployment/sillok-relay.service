@@ -1,0 +1,46 @@
+[Unit]
+Description=Sillok encrypted synchronization
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/libexec/sillok-relay serve
+EnvironmentFile=/etc/sillok/relay.conf
+LoadCredential=runtime:/etc/sillok/runtime.dsn
+LoadCredential=client:/etc/sillok/client.secret
+LoadCredential=key:/etc/sillok/relay-key.pem
+LoadCredential=chain:/etc/sillok/relay-chain.pem
+Environment=SILLOK_DATABASE_URL_FILE=%d/runtime
+Environment=SILLOK_CLIENT_SECRET_FILE=%d/client
+Environment=SILLOK_KEY_FILE=%d/key
+Environment=SILLOK_CHAIN_FILE=%d/chain
+DynamicUser=yes
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+MemoryDenyWriteExecute=yes
+UMask=0077
+LimitCORE=0
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

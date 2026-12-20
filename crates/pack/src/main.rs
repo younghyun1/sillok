@@ -1,9 +1,13 @@
 //! Reproducible development bundles. No signing, installing, uploading or release builds.
 mod android;
 mod apple;
+mod deploy;
 mod desktop;
 mod native;
 mod process;
+#[cfg(all(unix, test))]
+mod provisioning_tests;
+mod relay;
 mod web;
 
 use clap::{Parser, Subcommand};
@@ -18,6 +22,21 @@ struct Options {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Prepare an isolated no-shell Linux image context with a static relay and optional web assets.
+    Relay {
+        #[arg(long)]
+        web: bool,
+    },
+    /// Provision a fresh directory of random role credentials and a restricted issuer realm.
+    Configure {
+        #[arg(long)]
+        directory: std::path::PathBuf,
+        #[arg(long)]
+        origin: String,
+        /// HTTPS origin of Keycloak, excluding the /realms/sillok path.
+        #[arg(long)]
+        issuer_origin: String,
+    },
     /// Bundle the host's CLI, GUI, login item, native notifications and sync helper.
     Desktop {
         /// Include GPU and software renderers in the same binary.
@@ -49,12 +68,22 @@ fn main() -> ExitCode {
 
 /// Resolve the repository once, independent of the caller's working directory.
 fn execute(command: Action) -> io::Result<()> {
+    if let Action::Configure {
+        ref directory,
+        ref origin,
+        ref issuer_origin,
+    } = command
+    {
+        return deploy::create(directory, origin, issuer_origin);
+    }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     match env::set_current_dir(path) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
     match command {
+        Action::Configure { .. } => Err(io::Error::other("Unexpected provisioning state")),
+        Action::Relay { web } => relay::stage(web),
         Action::Desktop { gpu, layout_only } => desktop::stage(gpu, layout_only),
         Action::Bindings => {
             match native::generate("swift") {

@@ -1,0 +1,8 @@
+# The only build context is the staged musl binary and optional separated app assets.
+FROM scratch
+COPY --chmod=0555 sillok-relay /sillok-relay
+COPY web/ /web/
+USER 65532:65532
+EXPOSE 8443/tcp 8443/udp
+ENTRYPOINT ["/sillok-relay"]
+CMD ["serve"]

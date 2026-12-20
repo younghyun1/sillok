@@ -6122,9 +6122,15 @@ name = "sillok-pack"
 version = "2.0.0-alpha.1"
 dependencies = [
  "clap",
+ "data-encoding",
+ "getrandom 0.4.4",
  "image",
+ "jiff",
+ "rcgen",
  "serde_json",
  "tempfile",
+ "url",
+ "zeroize",
 ]
 
 [[package]]

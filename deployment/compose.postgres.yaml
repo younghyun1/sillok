@@ -1,0 +1,51 @@
+# Optional dedicated PostgreSQL. There is no TCP listener, even on the Compose network.
+x-local: &local
+  volumes:
+    - socket:/var/run/postgresql:ro
+  environment:
+    SILLOK_DATABASE_TLS: unix
+  depends_on:
+    postgres:
+      condition: service_healthy
+services:
+  relay:
+    <<: *local
+  migrate:
+    <<: *local
+  bootstrap:
+    <<: *local
+  postgres:
+    image: postgres:19.0-trixie@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    network_mode: none
+    command: [postgres, "-c", "listen_addresses=", "-c", "password_encryption=scram-sha-256"]
+    restart: unless-stopped
+    stop_grace_period: 1m
+    shm_size: 128mb
+    environment:
+      POSTGRES_DB: sillok
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256 --data-checksums"
+    secrets: [admin, runtime_password, migration_password]
+    volumes:
+      - data:/var/lib/postgresql
+      - socket:/var/run/postgresql
+      - ./postgresql/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      - ./postgresql/credentials.sql:/docker-entrypoint-initdb.d/20-credentials.sql:ro
+      - ./postgresql/grants.sql:/opt/sillok/grants.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, sillok]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 6
+
+volumes:
+  data:
+  socket:
+secrets:
+  admin:
+    file: ${SILLOK_SECRETS}/database.secret
+  runtime_password:
+    file: ${SILLOK_SECRETS}/runtime.secret
+  migration_password:
+    file: ${SILLOK_SECRETS}/migrator.secret
