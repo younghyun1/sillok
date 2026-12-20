@@ -4,7 +4,7 @@
 
 Sillok combines a daily task list, recurring reminders and a work journal. Today opens beside a timeline of planned and actual activity. Keep Personal, Work and shared lists in separate archives, then use categories and saved views to read them together. The name comes from the Joseon *sillok*, chronicles that recorded what happened, when and why.
 
-**2.0 is a development preview.** Use synthetic data or an independent copy. The new security and recovery paths still need independent review. This branch targets Linux, macOS, Windows, Android 17, iOS and the browser. Native verification and distribution are incomplete. For an existing 1.2.0 installation, [read the migration notes](#upgrading-from-120) before changing anything.
+**2.0 is a development preview.** Use synthetic data or an independent copy. The new [security and recovery paths](docs/architecture/be/security.md) still need independent review. This branch targets Linux, macOS, Windows, Android 17, iOS and the browser. Native verification and distribution are incomplete. For an existing 1.2.0 installation, [read the migration notes](#upgrading-from-120) before changing anything.
 
 ## Try the desktop
 
@@ -84,7 +84,7 @@ Set the path with `--store` or `SILLOK_STORE`. The default is `sillok/sillok.db`
 
 No server is needed for local use. The optional [self-hosted Rust relay](docs/architecture/be/deployment.md) supports invitation-only accounts, passkeys, passwords with a second factor, device enrollment and shared lists. The owner chooses the history offered to a new member. Login and local vault unlock use different credentials.
 
-PostgreSQL stores durable service state and authorizes reads. `SILLOK_PAGE_STORE` selects how the relay reuses encrypted sync pages. Use `memory` for the default bounded in-process cache, `postgres` for uncached reads, `valkey` for an external cache or `tiered` for both caches. See [repository boundaries and settings](docs/architecture/be/repositories.md). The service uses SSE over HTTP/2 for live hints by default. QUIC and WebTransport are optional. All clients resume from committed cursors.
+PostgreSQL stores durable service state and authorizes reads. `SILLOK_PAGE_STORE` selects how the relay reuses encrypted sync pages. Use `memory` for the default bounded in-process cache, `postgres` for uncached reads, `valkey` for an external cache or `tiered` for both caches. See [repository boundaries and settings](docs/architecture/be/repositories.md). The service uses SSE over HTTP/2 for live hints by default. QUIC and WebTransport are optional. All clients resume from committed cursors. See the [relay protocol](docs/architecture/be/protocol.md).
 
 A private archive can use an [encrypted Git mirror](docs/architecture/be/git-sync.md). Shared writes wait in the outbox during a service outage. The old `sillok sync` command belongs to the earlier plaintext format.
 
