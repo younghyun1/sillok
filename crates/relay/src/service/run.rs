@@ -23,8 +23,8 @@ use std::{net::SocketAddr, sync::atomic::Ordering, time::Duration};
 
 /// A tiny invalidation may follow a TLS record or a control frame. Send it
 /// immediately even while the peer is waiting to acknowledge the previous write.
-pub fn accept_https(config: RustlsConfig) -> RustlsAcceptor<NoDelayAcceptor> {
-    RustlsAcceptor::new(config).acceptor(NoDelayAcceptor::new())
+pub fn no_delay(acceptor: RustlsAcceptor) -> RustlsAcceptor<NoDelayAcceptor> {
+    acceptor.acceptor(NoDelayAcceptor::new())
 }
 
 /// The server cannot start with a database owner credential. Migrations cannot read account secrets.
@@ -96,11 +96,12 @@ async fn serve(db: Database) -> Result<()> {
     let alternate = crate::routes::quic::serve(app.clone(), settings.address, settings.tls.clone());
     #[cfg(not(feature = "quic"))]
     let alternate = std::future::pending::<Result<()>>();
-    let server = axum_server::bind(settings.address)
-        .acceptor(accept_https(RustlsConfig::from_config(settings.tls)))
-        .handle(handle.clone())
-        .first_request_timeout(Duration::from_secs(10))
-        .serve(api.into_make_service_with_connect_info::<SocketAddr>());
+    let server =
+        axum_server::bind_rustls(settings.address, RustlsConfig::from_config(settings.tls))
+            .map(no_delay)
+            .handle(handle.clone())
+            .first_request_timeout(Duration::from_secs(10))
+            .serve(api.into_make_service_with_connect_info::<SocketAddr>());
     let mut server = std::pin::pin!(server);
     tracing::info!(listen=%settings.address,"Starting encrypted relay");
     let result = tokio::select! {

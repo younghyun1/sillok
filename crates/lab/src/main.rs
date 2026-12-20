@@ -10,6 +10,7 @@ mod exercise;
 mod fixtures;
 mod handoff;
 mod handshake;
+mod http;
 mod installation;
 mod local;
 mod login;
@@ -48,6 +49,11 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Compare HTTP/1.1 and HTTP/2 over reused TLS sockets with and without TCP_NODELAY.
+    Http {
+        #[arg(long,default_value_t=100,value_parser=clap::value_parser!(u16).range(20..=1000))]
+        samples: u16,
+    },
     /// Compare CLI and populated window startup on an isolated, encrypted fixture.
     Process(process::Trial),
     /// Seed a private store and emit native database timings without a service.
@@ -140,6 +146,9 @@ fn finish(result: Result<()>) -> ExitCode {
 
 /// Release all network resources before tearing down the disposable cluster, including on failure.
 async fn execute(command: Action) -> Result<()> {
+    if let Action::Http { samples } = &command {
+        return http::compare(*samples).await;
+    }
     let path = match &command {
         Action::Measure { network, .. } => Some(network),
         #[cfg(target_os = "linux")]
@@ -217,9 +226,11 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             );
             std::future::pending().await
         }
-        Action::Client | Action::Process(_) | Action::Demo { .. } | Action::Local(_) => {
-            Err("invalid lab command".into())
-        }
+        Action::Http { .. }
+        | Action::Client
+        | Action::Process(_)
+        | Action::Demo { .. }
+        | Action::Local(_) => Err("invalid lab command".into()),
     }
 }
 pub mod isolated;

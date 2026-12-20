@@ -131,14 +131,14 @@ impl Lab {
         let app = Service::shared(pool.clone(), origin, gate, None);
         let routes = router::build(app.clone(), assets);
         let config = axum_server::tls_rustls::RustlsConfig::from_config(tls.clone());
-        let http = match axum_server::from_tcp(socket) {
+        let http = match axum_server::from_tcp_rustls(socket, config) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let mut services = JoinSet::new();
         services.spawn(async move {
             match http
-                .acceptor(sillok_relay::service::run::accept_https(config))
+                .map(sillok_relay::service::run::no_delay)
                 .first_request_timeout(std::time::Duration::from_secs(10))
                 .serve(routes.into_make_service_with_connect_info::<SocketAddr>())
                 .await

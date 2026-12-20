@@ -6974,9 +6974,11 @@ dependencies = [
 name = "sillok-lab"
 version = "2.0.0-alpha.1"
 dependencies = [
+ "axum",
  "axum-server",
  "blake3",
  "clap",
+ "futures-util",
  "jiff 1.1.1",
  "memchr",
  "quinn",
