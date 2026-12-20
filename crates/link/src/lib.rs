@@ -47,6 +47,7 @@ impl Error {
         )
     }
 }
+pub mod accounts;
 pub mod client;
 pub mod io;
 pub mod live;

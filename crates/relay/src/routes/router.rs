@@ -34,6 +34,10 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
         .route("/streams/{id}/ack", post(archives::acknowledge))
         .route("/invitations/accept", post(archives::accept))
         .route("/events", get(live::subscribe))
+        .route(
+            "/push",
+            get(crate::push::routes::capabilities).post(crate::push::routes::register),
+        )
         .layer(DefaultBodyLimit::max(64 * 1024));
     #[cfg(feature = "quic")]
     let small = small.route("/events/ticket", post(super::quic::issue));

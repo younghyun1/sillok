@@ -4,6 +4,7 @@ pub mod append;
 pub mod challenge;
 pub mod connect;
 pub mod devices;
+pub mod endpoints;
 pub mod membership;
 pub mod model;
 pub mod pages;

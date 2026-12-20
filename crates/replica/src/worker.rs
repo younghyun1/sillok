@@ -267,7 +267,7 @@ impl Worker {
                 };
                 let mutation = !matches!(
                     command,
-                    Control::Contact { .. } | Control::InviteAccount { .. }
+                    Control::Contact { .. } | Control::InviteAccount { .. } | Control::Push { .. }
                 );
                 let response = active.execute(command).await;
                 if mutation {

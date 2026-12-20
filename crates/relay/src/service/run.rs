@@ -75,7 +75,7 @@ async fn serve(db: Database) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let app = Service::shared(pool, settings.origin, settings.provider);
+    let app = Service::shared(pool, settings.origin, settings.provider, settings.push);
     let api = router::build(app.clone(), settings.assets);
     let handle = Handle::new();
     #[cfg(feature = "quic")]

@@ -182,6 +182,29 @@ impl Principal {
         Ok(access)
     }
 
+    /// Read only the active membership needed to deliver content-free notifications.
+    pub(super) async fn notify(&self, conn: &mut Pg, id: Uuid) -> Result<()> {
+        match self.bind(conn).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let member = match self.access(conn, id).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !member.member_accepted {
+            return Err(Error::Forbidden);
+        }
+        let _: String = match diesel::select(set_config("sillok.wake", id.to_string(), true))
+            .get_result(conn)
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(())
+    }
+
     /// A consistent head lock prevents holes during append, rotation and authorization.
     pub async fn lock(&self, conn: &mut Pg, id: Uuid) -> Result<(Stream, Access)> {
         match self.bind(conn).await {

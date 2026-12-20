@@ -22,6 +22,7 @@ pub enum Wake {
 /// One instance owns a bounded fanout. A database listener may relay invalidations between instances.
 pub struct Service {
     pub pool: Pool,
+    pub push: Option<crate::push::dispatch::Bridge>,
     pub origin: Origin,
     pub provider: Provider,
     pub limits: Limits,
@@ -38,9 +39,16 @@ pub type State = Arc<Service>;
 
 impl Service {
     /// Fixed admission budgets bound concurrent buffers, expensive signatures and parked stream handles.
-    pub fn shared(pool: Pool, origin: Origin, provider: Provider) -> State {
+    pub fn shared(
+        pool: Pool,
+        origin: Origin,
+        provider: Provider,
+        providers: Option<crate::push::dispatch::Providers>,
+    ) -> State {
         let (hints, _) = broadcast::channel(512);
+        let push = providers.map(|p| p.start(pool.clone()));
         Arc::new(Self {
+            push,
             pool,
             origin,
             provider,

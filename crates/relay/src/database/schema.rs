@@ -172,7 +172,18 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    endpoint (endpoint_device_id) {
+        endpoint_device_id -> Uuid,
+        endpoint_login_id -> Uuid,
+        endpoint_box -> Bytea,
+        endpoint_slow -> Bool,
+        endpoint_next -> Timestamptz,
+        endpoint_updated -> Timestamptz,
+    }
+}
+
 diesel::allow_tables_to_appear_in_same_query!(
-    account, device, enrollment, challenge, login, renewal, stream, member, roster, parcel, bundle,
-    operation, ack, audit
+    endpoint, account, device, enrollment, challenge, login, renewal, stream, member, roster,
+    parcel, bundle, operation, ack, audit
 );

@@ -19,10 +19,11 @@ pub struct Settings {
     pub tls: Arc<rustls::ServerConfig>,
     pub provider: Provider,
     pub assets: Option<PathBuf>,
+    pub push: Option<crate::push::dispatch::Providers>,
 }
 
 /// Only the literal compatibility setting can enable classical TLS 1.3 key exchange.
-fn mode(name: &str) -> Result<Mode> {
+pub(crate) fn mode(name: &str) -> Result<Mode> {
     match env::var(name) {
         Ok(value) if value == "compatible" => Ok(Mode::Compatible),
         Ok(value) if value == "strict" => Ok(Mode::Strict),
@@ -32,7 +33,7 @@ fn mode(name: &str) -> Result<Mode> {
 }
 
 /// Enforce required variables without writing their values to logs.
-fn value(key: &'static str) -> Result<String> {
+pub(crate) fn value(key: &'static str) -> Result<String> {
     match env::var(key) {
         Ok(value) if !value.trim().is_empty() => Ok(value),
         _ => {
@@ -43,7 +44,7 @@ fn value(key: &'static str) -> Result<String> {
 }
 
 /// A file-based credential excludes only trailing line endings.
-fn secret(key: &'static str) -> Result<Zeroizing<String>> {
+pub(crate) fn secret(key: &'static str) -> Result<Zeroizing<String>> {
     let path = match value(key) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -171,7 +172,12 @@ pub fn load() -> Result<Settings> {
     };
     let assets = env::var_os("SILLOK_ASSETS").map(PathBuf::from);
     tracing::info!(server=?server_mode,issuer=?issuer_mode,"TLS 1.3 policy loaded");
+    let push = match crate::push::dispatch::Providers::load() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     Ok(Settings {
+        push,
         address,
         origin,
         provider,

@@ -202,6 +202,9 @@ async fn append(
         stream: id,
         head: result.cursor,
     }));
+    if let Some(push) = &app.push {
+        push.invalidate(actor, id);
+    }
     Ok(Json(result))
 }
 

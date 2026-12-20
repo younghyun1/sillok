@@ -59,6 +59,9 @@ pub enum Control {
     SyncGit {
         archive: Uuid,
     },
+    Push {
+        registration: Option<sillok_wire::push::Registration>,
+    },
     SignOut,
 }
 

@@ -68,6 +68,13 @@ impl Active {
                 name,
                 kind,
             } => self.accept(stream, issuer, pin, name, kind).await,
+            Control::Push { registration } => {
+                match self.user().push(&registration).await {
+                    Ok(_) => {}
+                    Err(error) => return Err(error.into()),
+                }
+                Ok(Response::Done)
+            }
             Control::Revoke { device } => {
                 if device == self.signer.id {
                     return Err(Error::Integrity);
