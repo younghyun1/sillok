@@ -99,6 +99,8 @@ impl App {
             fresh.unsaved = true;
             fresh.draft_available = true;
         }
+        self.access.clear();
+        fresh.access = std::mem::take(&mut self.access);
         *self = fresh;
         let load = self.metadata(state);
         self.error = Some("Archive access changed. Reloaded authorized lists.".into());
@@ -114,6 +116,8 @@ impl App {
         fresh.epoch = self.epoch + 1;
         fresh.gate.stage = super::gate::Stage::Unlock;
         fresh.gate.source = fresh.gate.stage;
+        self.access.clear();
+        fresh.access = std::mem::take(&mut self.access);
         *self = fresh;
         drop(task);
         Task::none()

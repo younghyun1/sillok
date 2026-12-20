@@ -5,19 +5,17 @@ use super::{
     styles::{self, Kind},
 };
 use crate::{
+    access::widgets::{Input, button},
     app::{events::Ui, model::App},
     icon,
 };
 use iced::{
     Center, Element, Fill, Font, font,
-    widget::{
-        self, Button, Text, TextInput, button, column, container, image, row, space, text,
-        text_input,
-    },
+    widget::{self, Text, column, container, image, row, space, text, text_input},
 };
 
 pub type View<'a> = Element<'a, Ui>;
-pub type Press<'a> = Button<'a, Ui>;
+pub use crate::access::widgets::Press;
 
 /// A short medium-weight label, respecting system shaping and fallback.
 pub fn heading<'a>(label: impl text::IntoFragment<'a>, size: u32) -> Text<'a> {
@@ -52,6 +50,7 @@ pub fn choice<'a>(label: impl text::IntoFragment<'a>, active: bool, intent: Ui) 
     }
     let kind = if active { Kind::Active } else { Kind::Outline };
     button(line.push(text(label).size(13)))
+        .toggle(active)
         .padding([7, 10])
         .style(styles::button(kind))
         .on_press(intent)
@@ -78,6 +77,7 @@ pub fn action<'a>(
 pub fn glyph<'a>(glyph: Text<'a>, label: &'static str, intent: Ui) -> View<'a> {
     let hit = button(container(glyph.size(17)).center(32))
         .padding(0)
+        .name(label)
         .style(styles::button(Kind::Muted))
         .on_press(intent);
     widget::tooltip(
@@ -92,12 +92,24 @@ pub fn glyph<'a>(glyph: Text<'a>, label: &'static str, intent: Ui) -> View<'a> {
 }
 
 /// Form fields and quick capture share their focus ring.
-pub fn input<'a>(hint: &str, value: &str, on: impl Fn(String) -> Ui + 'a) -> TextInput<'a, Ui> {
-    text_input(hint, value)
-        .on_input(on)
-        .padding([8, 10])
-        .style(styles::input)
-        .size(14)
+pub fn input<'a>(hint: &'static str, value: &str, on: impl Fn(String) -> Ui + 'a) -> Input<'a> {
+    named(hint, hint, value, on)
+}
+
+fn named<'a>(
+    label: &'static str,
+    hint: &str,
+    value: &str,
+    on: impl Fn(String) -> Ui + 'a,
+) -> Input<'a> {
+    Input::new(
+        text_input(hint, value)
+            .on_input(on)
+            .padding([8, 10])
+            .style(styles::input)
+            .size(14),
+        label,
+    )
 }
 
 /// A visible, persistent label survives filled and password-masked fields.
@@ -107,7 +119,7 @@ pub fn field<'a>(
     value: &str,
     on: impl Fn(String) -> Ui + 'a,
 ) -> View<'a> {
-    column![small(label), input(hint, value, on)]
+    column![small(label), named(label, hint, value, on)]
         .spacing(5)
         .into()
 }
@@ -128,6 +140,7 @@ pub fn switch<'a>(label: impl text::IntoFragment<'a>, on: bool, intent: Ui) -> V
         .align_y(Center)
         .spacing(9),
     )
+    .toggle(on)
     .style(styles::button(if on { Kind::Active } else { Kind::Quiet }))
     .padding([7, 9])
     .width(Fill)

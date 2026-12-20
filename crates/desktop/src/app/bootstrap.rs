@@ -103,6 +103,8 @@ pub fn run() -> ExitCode {
         .theme(App::theme)
         .scale_factor(|app: &App| app.preferences.scale())
         .window(window::Settings {
+            // UI Automation must subclass the window before its first presentation.
+            visible: false,
             exit_on_close_request: false,
             size: Size::new(1232., 782.),
             min_size: Some(Size::new(356., 440.)),

@@ -1,6 +1,7 @@
 //! Planned time is hollow, actual activity is filled. The rail never guesses peer status.
 
 use crate::{
+    access::widgets::button,
     app::{
         events::{Action, Panel, Ui},
         model::App,
@@ -14,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, button, column, container, row, rule, scrollable, space, text},
+    widget::{Column, column, container, row, rule, scrollable, space, text},
 };
 use sillok_core::{
     action::Outcome,

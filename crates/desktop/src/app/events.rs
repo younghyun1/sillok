@@ -20,6 +20,7 @@ use sillok_forms::{
 use uuid::Uuid;
 
 pub enum Message {
+    Access(crate::access::session::Event),
     #[cfg(feature = "probe")]
     Presented(u64),
     #[cfg(feature = "probe")]
@@ -89,6 +90,8 @@ pub enum Setting {
 
 #[derive(Clone)]
 pub enum Ui {
+    /// Replaced by the enclosing control before any native pointer event reaches update.
+    Press,
     Link(super::sharing::Link),
     Gate(GateInput),
     SubmitGate,

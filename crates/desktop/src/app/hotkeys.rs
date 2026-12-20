@@ -33,6 +33,21 @@ impl App {
                     .map(|(revision, _)| Message::Presented(revision)),
             );
         }
+        if self.access.active() {
+            sources.push(event::listen_with(|event, _, _| {
+                if matches!(
+                    event,
+                    Event::Mouse(
+                        iced::mouse::Event::ButtonReleased(_)
+                            | iced::mouse::Event::WheelScrolled { .. }
+                    ) | Event::Touch(iced::touch::Event::FingerLifted { .. })
+                ) {
+                    Some(Message::Access(crate::access::session::Event::Changed))
+                } else {
+                    None
+                }
+            }));
+        }
         if self.motion.active() {
             sources.push(window::frames().map(Message::Frame));
         }
@@ -74,7 +89,20 @@ fn timer(input: &(u64, i64)) -> impl Stream<Item = Message> + use<> {
 }
 
 /// Captured text or composition events never become single-key list commands.
-fn keypress(event: Event, status: Status, _id: window::Id) -> Option<Message> {
+fn keypress(event: Event, status: Status, id: window::Id) -> Option<Message> {
+    use crate::access::session::Event as Access;
+    match event {
+        Event::Window(window::Event::Opened { position, .. }) => {
+            return Some(Message::Access(Access::Open(id, position)));
+        }
+        Event::Window(window::Event::Moved(value)) => {
+            return Some(Message::Access(Access::Position(value)));
+        }
+        Event::Window(window::Event::Rescaled(scale)) => {
+            return Some(Message::Access(Access::Scale(scale)));
+        }
+        _ => {}
+    }
     if matches!(event, Event::Window(window::Event::Focused)) {
         return Some(Message::Focused);
     }

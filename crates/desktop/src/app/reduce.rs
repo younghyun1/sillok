@@ -15,19 +15,36 @@ impl App {
     /// All asynchronous results carry a session epoch, generation, or originating record identity.
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Access(event) => return self.assist(event),
+            Message::Focused => self.access.focus(true),
+            Message::Background => self.access.focus(false),
+            Message::Tab(reverse) => {
+                let focus = if reverse {
+                    operation::focus_previous()
+                } else {
+                    operation::focus_next()
+                };
+                return focus.chain(crate::access::session::reveal());
+            }
+            _ => {}
+        }
+        let task = self.reduce(message);
+        if self.access.active() {
+            Task::batch([task, self.describe()])
+        } else {
+            task
+        }
+    }
+
+    /// Apply one command before querying the new layout.
+    fn reduce(&mut self, message: Message) -> Task<Message> {
+        match message {
             #[cfg(feature = "probe")]
             Message::Presented(revision) => return self.rendered(revision),
             #[cfg(feature = "probe")]
             Message::EndProbe => return iced::exit(),
             Message::Ui(input) => return self.input(input),
             Message::Closing(id) => return self.close(Some(id)),
-            Message::Tab(reverse) => {
-                return if reverse {
-                    operation::focus_previous()
-                } else {
-                    operation::focus_next()
-                };
-            }
             Message::Shift(held) => self.shift = held,
             Message::Theme(mode) => self.mode = mode,
             Message::Startup(value) => self.startup = value,

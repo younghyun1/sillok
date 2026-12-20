@@ -1,6 +1,7 @@
 //! Compact archive drawer and saved views.
 
 use crate::{
+    access::widgets::button,
     app::{
         events::{Panel, Ui},
         model::App,
@@ -14,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Text, button, column, container, row, scrollable, space, text},
+    widget::{Column, Text, column, container, row, scrollable, space, text},
 };
 use sillok_core::client::{Pane, Ref};
 use uuid::Uuid;

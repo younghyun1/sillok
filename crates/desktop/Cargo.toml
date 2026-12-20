@@ -15,6 +15,7 @@ software = ["iced/tiny-skia"]
 gpu = ["iced/wgpu"]
 
 [dependencies]
+accesskit = "0.25.2"
 sillok-forms.workspace = true
 sillok.workspace = true
 sillok-core.workspace = true
@@ -37,13 +38,18 @@ tikv-jemallocator.workspace = true
 [build-dependencies]
 iced_lucide = { version = "0.1.0", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
+accesskit_unix = "0.24.2"
 directories = "6.0.0"
 tempfile.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+accesskit_macos = "0.27.3"
+raw-window-handle = "0.6.2"
 objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }
 
 [target.'cfg(windows)'.dependencies]
+accesskit_windows = "0.35.3"
+raw-window-handle = "0.6.2"
 windows = { workspace = true, features = ["ApplicationModel", "Foundation", "Win32_System_WinRT"] }
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0.12"

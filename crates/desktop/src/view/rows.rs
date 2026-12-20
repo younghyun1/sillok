@@ -2,6 +2,7 @@
 
 use super::library;
 use crate::{
+    access::widgets::button,
     app::{
         events::{Action, Ui},
         model::App,
@@ -16,7 +17,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, button, container, scrollable, space, text},
+    widget::{Column, Row, container, scrollable, space, text},
 };
 use sillok_core::{
     client::{Card, Page},
@@ -75,6 +76,9 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     )
     .padding(0)
     .style(styles::button(Kind::Quiet))
+    .name("Complete")
+    .context(&card.title)
+    .toggle(checked)
     .on_press_maybe(enabled.then(|| match card.next {
         Some(v) => Ui::Slot(Box::new(v), Action::Done),
         None => Ui::Toggle(key),

@@ -2,6 +2,7 @@
 
 use super::{library, rows::list};
 use crate::{
+    access::widgets::button,
     app::{
         events::{Panel, Ui},
         model::App,
@@ -14,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, button, column, container, row, scrollable, space, text},
+    widget::{Column, Row, column, container, row, scrollable, space, text},
 };
 use jiff::SignedDuration;
 use sillok_core::client::{Page, Pane};
