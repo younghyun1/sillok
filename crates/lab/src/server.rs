@@ -32,7 +32,7 @@ pub struct Lab {
 
 impl Lab {
     /// Use fresh ephemeral certificates. Do not alter the OS trust store.
-    pub async fn start(assets: Option<PathBuf>) -> Result<Self> {
+    pub async fn start(assets: Option<PathBuf>, blackhole: bool) -> Result<Self> {
         let root = match tokio::task::spawn_blocking(Cluster::start).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -120,6 +120,16 @@ impl Lab {
             Ok(())
         });
         services.spawn(async move {
+            if blackhole {
+                // Binding without reading prevents the kernel from replying with ICMP port unreachable.
+                let socket = match tokio::net::UdpSocket::bind(addr).await {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                std::future::pending::<()>().await;
+                drop(socket);
+                return Ok(());
+            }
             match quic::serve(app, addr, tls).await {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),

@@ -1,10 +1,22 @@
 //! Linux process counters. Voluntary switches approximate wakeups and are labeled as such.
 
 use serde::Serialize;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static UNPARKS: AtomicU64 = AtomicU64::new(0);
+
+/// Count actual Tokio worker resumes. This deliberately excludes kernel and other process activity.
+pub(crate) fn unpark() {
+    UNPARKS.fetch_add(1, Ordering::Relaxed);
+}
 
 #[derive(Serialize)]
 pub struct Sample {
+    worker_unparks: u64,
     private_kib: Option<u64>,
     rss_kib: Option<u64>,
     voluntary_switches: Option<u64>,
@@ -25,6 +37,7 @@ impl Sample {
             None => (None, None),
         };
         Self {
+            worker_unparks: UNPARKS.load(Ordering::Relaxed),
             private_kib,
             rss_kib,
             voluntary_switches,

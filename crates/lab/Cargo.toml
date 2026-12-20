@@ -16,6 +16,8 @@ sillok-link = { workspace = true, features = ["quic"] }
 sillok-wire.workspace = true
 sillok-core.workspace = true
 sillok-replica = { workspace = true, features = ["quic"] }
+# Expose the negotiated QUIC group only in the disposable protocol lab.
+quinn = { workspace = true, features = ["__rustls-post-quantum-test"] }
 reqwest.workspace = true
 rustls.workspace = true
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }

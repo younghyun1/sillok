@@ -3,11 +3,14 @@
 
 mod auth;
 mod exercise;
+mod handoff;
+mod handshake;
 mod installation;
 mod issuer;
 mod measure;
 mod metrics;
 mod packet;
+mod path;
 mod permissions;
 mod postgres;
 mod recovery;
@@ -40,15 +43,20 @@ enum Action {
         idle: u16,
         #[arg(long)]
         reverse: bool,
+        #[command(flatten)]
+        network: path::Profile,
     },
+    /// Confirm live transport fallback on a loopback address with no UDP responses.
+    Blocked,
+    /// Rebind a live native Quinn connection, verifying delivery under the strict TLS policy.
+    Handoff,
     /// Serve a temporary, loopback-only synthetic browser fixture.
     Preview { assets: PathBuf },
     #[command(hide = true)]
     Client,
 }
 
-#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     if tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_max_level(tracing::Level::WARN)
@@ -57,7 +65,19 @@ async fn main() -> ExitCode {
     {
         return ExitCode::FAILURE;
     }
-    match execute(Arguments::parse().command).await {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .worker_threads(2)
+        .on_thread_unpark(resources::unpark)
+        .build()
+    {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::error!(error=%error,"Cannot start lab runtime");
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(execute(Arguments::parse().command)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(error=%error,"Lab stopped");
@@ -68,12 +88,27 @@ async fn main() -> ExitCode {
 
 /// Release all network resources before tearing down the disposable cluster, including on failure.
 async fn execute(command: Action) -> Result<()> {
+    if let Action::Measure {
+        samples,
+        idle,
+        reverse,
+        network,
+    } = &command
+        && network.simulated()
+    {
+        match network.enter(*samples, *idle, *reverse).await {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(error) => return Err(error),
+        }
+    }
     let assets = match &command {
+        Action::Handoff => return handoff::run().await,
         Action::Client => return measure::client().await,
         Action::Preview { assets } => Some(assets.clone()),
         _ => None,
     };
-    let lab = match server::Lab::start(assets).await {
+    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked)).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -95,7 +130,10 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             samples,
             idle,
             reverse,
-        } => measure::run(lab, samples, idle, reverse).await,
+            network,
+        } => measure::run(lab, samples, idle, reverse, network).await,
+        Action::Blocked => handshake::blocked(lab).await,
+        Action::Handoff => Err("unexpected service command".into()),
         Action::Preview { .. } => {
             let token = match lab.bootstrap().await {
                 Ok(value) => value,

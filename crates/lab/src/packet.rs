@@ -29,28 +29,47 @@ pub struct Producer {
 /// Transport latency excludes sealing but includes database commit and the live multiplexing delay.
 impl Producer {
     pub async fn round(&mut self, user: &User<'_>, live: &mut Live) -> Result<(u64, u64)> {
+        self.batch(user, live, 1).await
+    }
+
+    /// One authenticated batch may change many items. Timestamp the hint independently of POST completion.
+    pub async fn batch(
+        &mut self,
+        user: &User<'_>,
+        live: &mut Live,
+        count: usize,
+    ) -> Result<(u64, u64)> {
+        if !(1..=128).contains(&count) {
+            return Err("invalid probe batch size".into());
+        }
         let scope = self.scope;
-        let event = Event {
-            id: Uuid::now_v7(),
-            archive: scope.archive,
-            author: self.account,
-            recorded: Timestamp::now(),
-            change: Change::Save {
-                base: None,
-                item: Box::new(Item {
-                    id: Uuid::now_v7(),
-                    title: "synthetic row".into(),
-                    ..Default::default()
-                }),
-            },
-        };
-        let object = match Envelope::seal(&event, &self.signer, &self.key, scope) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
+        let mut events = Vec::with_capacity(count);
+        let mut changes = Vec::with_capacity(count);
+        for _ in 0..count {
+            let event = Event {
+                id: Uuid::now_v7(),
+                archive: scope.archive,
+                author: self.account,
+                recorded: Timestamp::now(),
+                change: Change::Save {
+                    base: None,
+                    item: Box::new(Item {
+                        id: Uuid::now_v7(),
+                        title: "synthetic row".into(),
+                        ..Default::default()
+                    }),
+                },
+            };
+            let object = match Envelope::seal(&event, &self.signer, &self.key, scope) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            events.push(event);
+            changes.push(object);
+        }
         let batch = Batch {
             generation: self.cursor.generation,
-            changes: vec![object],
+            changes,
         };
         let checkpoint = match Checkpoint::create(&self.signer, scope, &batch.changes) {
             Ok(value) => value,
@@ -58,20 +77,29 @@ impl Producer {
         };
         let request = Upload { batch, checkpoint };
         let send = Instant::now();
-        let result = match user.upload(&request).await {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
+        let observe = async {
+            let outcome = match tokio::time::timeout(Duration::from_secs(15), live.receive()).await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let notice = match outcome {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            Result::<_>::Ok((notice, send.elapsed().as_micros() as u64))
         };
-        let event_notice = match tokio::time::timeout(Duration::from_secs(12), live.receive()).await
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
+        let submit = async {
+            let receipt = match user.upload(&request).await {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            Result::<_>::Ok(receipt)
         };
-        let notice = match event_notice {
+        let (result, (notice, hint)) = match tokio::try_join!(submit, observe) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
-        let hint = send.elapsed().as_micros() as u64;
         if !matches!(notice,Notice::Changed(h) if h.stream==scope.stream&&h.head==result.cursor) {
             return Err("unexpected live notification".into());
         }
@@ -92,7 +120,10 @@ impl Producer {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let ([proof], [row]) = (page.proofs.as_slice(), page.entries.as_slice()) else {
+        if page.entries.len() != count || next != result.cursor {
+            return Err("incomplete page".into());
+        }
+        let [proof] = page.proofs.as_slice() else {
             return Err("incomplete delivery".into());
         };
         let identity = self.signer.identity();
@@ -100,15 +131,18 @@ impl Producer {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        let opened = match row
-            .object
-            .open(&identity, self.account, scope, Role::Owner, &self.key)
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if opened != event || next != result.cursor {
-            return Err("round-trip mismatch".into());
+        for (row, event) in page.entries.iter().zip(events) {
+            let opened =
+                match row
+                    .object
+                    .open(&identity, self.account, scope, Role::Owner, &self.key)
+                {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+            if opened != event {
+                return Err("round-trip mismatch".into());
+            }
         }
         let verified = send.elapsed().as_micros() as u64;
         let state = match user.acknowledge(scope.stream, next).await {

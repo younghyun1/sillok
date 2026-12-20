@@ -33,8 +33,12 @@ pub(crate) struct Setup {
 struct Report {
     transport: &'static str,
     idle_seconds: u16,
+    quic_before: Option<crate::handshake::Metadata>,
+    quic_after: Option<crate::handshake::Metadata>,
     before: Sample,
     after: Sample,
+    burst_32_hint_us: Distribution,
+    burst_32_verified_us: Distribution,
     reconnect_us: Distribution,
     current_heads_us: Distribution,
     upload_to_hint_us: Distribution,
@@ -42,7 +46,13 @@ struct Report {
 }
 
 /// Run both clients sequentially so context switches and resident pages are process-local.
-pub async fn run(lab: &Lab, samples: u8, idle: u16, reverse: bool) -> Result<()> {
+pub async fn run(
+    lab: &Lab,
+    samples: u8,
+    idle: u16,
+    reverse: bool,
+    network: crate::path::Profile,
+) -> Result<()> {
     let group = match auth::handshake(lab).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -88,8 +98,8 @@ pub async fn run(lab: &Lab, samples: u8, idle: u16, reverse: bool) -> Result<()>
         };
         results.push(report);
     }
-    let comparison = serde_json::json!({"environment":"loopback","hybrid_group":group,
-        "classical_refused":true,"clients":results,"handoff":null,"packet_loss":null,"isolated_energy":null});
+    let comparison = serde_json::json!({"environment":"loopback","network":network,"hybrid_group":group,
+        "classical_refused":true,"clients":results,"handoff":null,"isolated_energy":null});
     println!("{comparison}");
     Ok(())
 }
@@ -238,6 +248,10 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         Err(error) => return Err(error.into()),
     };
     tokio::time::sleep(Duration::from_secs(2)).await;
+    let quic_before = match crate::handshake::metadata(&live) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let before = Sample::capture();
     if setup.idle > 0
         && tokio::time::timeout(Duration::from_secs(u64::from(setup.idle)), live.receive())
@@ -247,9 +261,18 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         return Err("live connection changed while idle".into());
     }
     let after = Sample::capture();
-    match producer.round(&user, &mut live).await {
-        Ok(_) => {}
+    let quic_after = match crate::handshake::metadata(&live) {
+        Ok(value) => value,
         Err(error) => return Err(error),
+    };
+    let (mut burst_hint, mut burst_verified) = (Vec::new(), Vec::new());
+    for _ in 0..setup.samples {
+        let (hint, verified) = match producer.batch(&user, &mut live, 32).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        burst_hint.push(hint);
+        burst_verified.push(verified);
     }
     drop(live);
     match user.logout().await {
@@ -261,6 +284,10 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         idle_seconds: setup.idle,
         before,
         after,
+        quic_before,
+        quic_after,
+        burst_32_hint_us: Distribution::report(burst_hint),
+        burst_32_verified_us: Distribution::report(burst_verified),
         reconnect_us: Distribution::report(setup_us),
         current_heads_us: Distribution::report(read_us),
         upload_to_hint_us: Distribution::report(hint_us),

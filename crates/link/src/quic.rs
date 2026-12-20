@@ -30,7 +30,7 @@ pub fn transport() -> quinn::TransportConfig {
 /// Keep the endpoint alive for the stream lifetime. No authorization secret is in an HTTP/3 URL.
 pub struct Events {
     _endpoint: Endpoint<Client>,
-    _connection: Connection,
+    connection: Connection,
     reader: RecvStream,
     buffer: Vec<u8>,
 }
@@ -83,10 +83,16 @@ impl Events {
         drop(ticket);
         Ok(Self {
             _endpoint: endpoint,
-            _connection: connection,
+            connection,
             reader,
             buffer: Vec::with_capacity(256),
         })
+    }
+
+    /// Read-only connection statistics and authenticated handshake metadata for the protocol lab.
+    pub fn metadata(&self) -> (quinn::ConnectionStats, Option<Box<dyn std::any::Any>>) {
+        let link = self.connection.quic_connection();
+        (link.stats(), link.handshake_data())
     }
 
     /// The ordered stream uses newline-delimited JSON. Partial frames survive async cancellation.

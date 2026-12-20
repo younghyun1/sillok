@@ -72,10 +72,7 @@ pub async fn handshake(lab: &Lab) -> Result<String> {
 }
 
 fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
-    use rustls::{
-        ClientConfig, ClientConnection, RootCertStore,
-        pki_types::{CertificateDer, ServerName, pem::PemObject},
-    };
+    use rustls::{ClientConfig, ClientConnection, pki_types::ServerName};
     use std::{net::TcpStream, sync::Arc, time::Duration};
     let Some(addr) = origin.strip_prefix("https://127.0.0.1:") else {
         return Err("non-loopback lab origin".into());
@@ -118,6 +115,23 @@ fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let compatible = match classical(pem) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    if open(compatible).is_ok() {
+        return Err("strict TLS accepted a classical-only handshake".into());
+    }
+    Ok(group)
+}
+
+/// One classical-only fixture for verifying the same strict policy on TCP and UDP.
+pub(super) fn classical(pem: &[u8]) -> Result<rustls::ClientConfig> {
+    use rustls::{
+        ClientConfig, RootCertStore,
+        pki_types::{CertificateDer, pem::PemObject},
+    };
+    use std::sync::Arc;
     let mut provider = rustls::crypto::aws_lc_rs::default_provider();
     provider.kx_groups = vec![rustls::crypto::aws_lc_rs::kx_group::X25519];
     let mut roots = RootCertStore::empty();
@@ -135,11 +149,7 @@ fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let compatible = builder.with_root_certificates(roots).with_no_client_auth();
-    if open(compatible).is_ok() {
-        return Err("strict TLS accepted a classical-only handshake".into());
-    }
-    Ok(group)
+    Ok(builder.with_root_certificates(roots).with_no_client_auth())
 }
 /// Insufficient authentication context must fail without spending the invitation.
 pub async fn reject_weak(lab: &Lab, code: &str) -> Result<()> {

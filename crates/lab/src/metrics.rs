@@ -8,6 +8,7 @@ pub struct Distribution {
     p50: Option<u64>,
     p95: Option<u64>,
     p99: Option<u64>,
+    max: Option<u64>,
 }
 
 impl Distribution {
@@ -22,8 +23,9 @@ impl Distribution {
         Self {
             samples,
             p50: rank(50),
-            p95: rank(95),
-            p99: rank(99),
+            p95: if sorted.len() >= 20 { rank(95) } else { None },
+            p99: if sorted.len() >= 100 { rank(99) } else { None },
+            max: sorted.last().copied(),
         }
     }
 }
@@ -39,5 +41,8 @@ mod tests {
         assert_eq!(values.p95, Some(95));
         assert_eq!(values.p99, Some(99));
         assert_eq!(Distribution::report(Vec::new()).p99, None);
+        let small = Distribution::report(vec![1, 3]);
+        assert_eq!(small.p95, None);
+        assert_eq!(small.max, Some(3));
     }
 }
