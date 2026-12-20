@@ -15,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, column, container, row, rule, scrollable, space, text},
+    widget::{Column, column, container, row, rule, space, text},
 };
 use sillok_core::{
     action::Outcome,
@@ -43,24 +43,45 @@ pub fn view(app: &App) -> View<'_> {
     ]
     .spacing(10);
     if let Some(page) = &app.page {
-        let base = app.rail.min(page.timeline.len().saturating_sub(1) / 32);
+        // Keep open reminders visible even when a large import lands earlier today.
+        let today = app.query.date == app.today() && app.query.pane != Pane::Upcoming;
+        let history = if today && app.query.pane == Pane::Today {
+            page.timeline
+                .iter()
+                .take_while(|tick| {
+                    tick.when <= app.now && !tick.planned.is_some_and(|slot| slot.open())
+                })
+                .count()
+        } else {
+            0
+        };
+        let mut visible = page.timeline.as_slice();
+        if history >= 3 && history < visible.len() {
+            let label = if app.earlier {
+                format!("Hide earlier activity ({history})")
+            } else {
+                visible = &visible[history..];
+                format!("Show earlier activity ({history})")
+            };
+            rail = rail.push(labelled(label, Ui::Earlier, Kind::Muted));
+        }
+        let base = app.rail.min(visible.len().saturating_sub(1) / 32);
         let start = base * 32;
         let mut ticks = Column::new().spacing(7).width(Fill);
-        let mut now = start == 0 && app.query.date == app.today();
+        let boundary = visible.partition_point(|tick| tick.when <= app.now);
         let mut previous = None;
-        for tick in page.timeline.iter().skip(start).take(32) {
+        for (index, tick) in visible.iter().enumerate().skip(start).take(32) {
             let date = app.zone.to_datetime(tick.when).date();
             if app.query.pane == Pane::Upcoming && previous != Some(date) {
                 ticks = ticks.push(heading(date.strftime("%a, %-d %b").to_string(), 14));
                 previous = Some(date);
             }
-            if now && tick.when > app.now {
+            if today && index == boundary {
                 ticks = ticks.push(marker(app));
-                now = false;
             }
             ticks = ticks.push(entry(app, tick));
         }
-        if now && page.timeline.len() <= 32 {
+        if today && boundary == visible.len() && visible.len() <= start + 32 {
             ticks = ticks.push(marker(app));
         }
         if page.timeline.is_empty() {
@@ -80,20 +101,16 @@ pub fn view(app: &App) -> View<'_> {
             ));
         }
         rail = rail.push(scrollable(ticks).id("rail").height(Fill));
-        if page.timeline.len() > 32 {
+        if visible.len() > 32 {
             let mut paging = row![
-                small(format!(
-                    "{} of {}",
-                    base + 1,
-                    page.timeline.len().div_ceil(32)
-                )),
+                small(format!("{} of {}", base + 1, visible.len().div_ceil(32))),
                 space::horizontal()
             ]
             .align_y(Center);
             if base > 0 {
                 paging = paging.push(glyph(icon::chevron_left(), "Earlier", Ui::Rail(base - 1)));
             }
-            if start + 32 < page.timeline.len() {
+            if start + 32 < visible.len() {
                 paging = paging.push(glyph(icon::chevron_right(), "Later", Ui::Rail(base + 1)));
             }
             rail = rail.push(paging);

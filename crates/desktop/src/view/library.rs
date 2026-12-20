@@ -15,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Text, column, container, row, scrollable, space, text},
+    widget::{Column, Text, column, container, row, space, text},
 };
 use sillok_core::client::{Pane, Ref};
 use uuid::Uuid;

@@ -168,6 +168,7 @@ pub enum Ui {
     Next,
     Previous,
     Rail(usize),
+    Earlier,
     Scrolled(f32),
     InsightDays(u16),
     Table,

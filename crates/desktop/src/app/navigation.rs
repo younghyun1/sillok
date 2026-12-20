@@ -153,6 +153,7 @@ impl App {
         self.bulk.clear();
         self.park();
         self.rail = 0;
+        self.earlier = false;
         self.offset = 0.;
         Task::batch([
             self.fetch(),

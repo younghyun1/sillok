@@ -123,6 +123,7 @@ impl App {
                     | Ui::Organize(_)
                     | Ui::Retry
                     | Ui::Rail(_)
+                    | Ui::Earlier
                     | Ui::Scrolled(_)
             )
         {
@@ -241,6 +242,11 @@ impl App {
                 return self.persist_preferences();
             }
             Ui::Setting(setting) => return self.setting(setting),
+            Ui::Earlier => {
+                self.earlier = !self.earlier;
+                self.rail = 0;
+                return operation::scroll_to("rail", operation::AbsoluteOffset { x: 0., y: 0. });
+            }
             Ui::Rail(page) => {
                 self.rail = page.min(15);
                 return operation::scroll_to("rail", operation::AbsoluteOffset { x: 0., y: 0. });

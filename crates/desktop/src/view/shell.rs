@@ -14,7 +14,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, column, container, row, scrollable, text},
+    widget::{Column, Row, column, container, row, text},
 };
 use sillok_core::client::Pane;
 use sillok_forms::edit::Creation;
@@ -104,7 +104,9 @@ fn workspace(app: &App) -> View<'_> {
         .width(Fill);
     let side = match app.panel {
         Panel::Editor => Some(container(details::view(app)).width(378)),
-        _ if app.size.width >= 820. && !insights => Some(container(timeline::view(app)).width(264)),
+        _ if app.size.width >= 820. && !insights => {
+            Some(container(timeline::view(app)).width((app.size.width * 0.24).clamp(264., 360.)))
+        }
         _ => None,
     };
     match side {

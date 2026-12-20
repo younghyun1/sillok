@@ -15,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, column, container, row, scrollable, space, text},
+    widget::{Column, Row, column, container, row, space, text},
 };
 use sillok_core::{policy::Class, task::Status};
 use sillok_forms::edit::{Creation, Editor, Field};

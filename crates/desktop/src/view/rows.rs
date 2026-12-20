@@ -17,7 +17,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, container, scrollable, space, text},
+    widget::{Column, Row, container, space, text},
 };
 use sillok_core::{
     client::{Card, Page},

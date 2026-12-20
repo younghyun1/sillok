@@ -14,7 +14,7 @@ use crate::{
 };
 use iced::{
     Background, Center, Color, Fill, Font, Length, color, gradient,
-    widget::{Column, canvas, column, container, row, scrollable, space, stack, text},
+    widget::{Column, canvas, column, container, row, space, stack, text},
 };
 
 /// At narrow widths the hero folds into a small header above the form.

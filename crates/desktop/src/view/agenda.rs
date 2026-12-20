@@ -15,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, column, container, row, scrollable, space, text},
+    widget::{Column, Row, column, container, row, space, text},
 };
 use jiff::SignedDuration;
 use sillok_core::client::{Page, Pane};

@@ -17,6 +17,44 @@ use iced::{
 pub type View<'a> = Element<'a, Ui>;
 pub use crate::access::widgets::Press;
 
+/// Reserve a small gutter so the thumb never hides a label or a hit target.
+pub fn scrollable<'a>(content: impl Into<View<'a>>) -> widget::Scrollable<'a, Ui> {
+    use widget::scrollable::{Direction, Scrollbar, Status};
+    let bar = Scrollbar::new().width(9).scroller_width(5).spacing(4);
+    widget::scrollable(content)
+        .direction(Direction::Vertical(bar))
+        .style(|theme, status| {
+            let mut style = widget::scrollable::default(theme, status);
+            let ink = colors(theme);
+            let fill = match status {
+                Status::Active {
+                    is_vertical_scrollbar_disabled: true,
+                    ..
+                }
+                | Status::Hovered {
+                    is_vertical_scrollbar_disabled: true,
+                    ..
+                }
+                | Status::Dragged {
+                    is_vertical_scrollbar_disabled: true,
+                    ..
+                } => iced::Color::TRANSPARENT,
+                Status::Dragged { .. } => ink.accent,
+                Status::Hovered {
+                    is_vertical_scrollbar_hovered: true,
+                    ..
+                } => ink.soft,
+                _ if ink.canvas == iced::Color::BLACK => ink.text,
+                Status::Hovered { .. } => ink.soft.scale_alpha(0.55),
+                Status::Active { .. } => ink.soft.scale_alpha(0.28),
+            };
+            style.vertical_rail.background = None;
+            style.vertical_rail.scroller.background = fill.into();
+            style.vertical_rail.scroller.border = iced::border::rounded(3);
+            style
+        })
+}
+
 /// A short medium-weight label, respecting system shaping and fallback.
 pub fn heading<'a>(label: impl text::IntoFragment<'a>, size: u32) -> Text<'a> {
     text(label)

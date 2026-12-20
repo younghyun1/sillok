@@ -8,7 +8,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, canvas, column, container, row, rule, scrollable, text},
+    widget::{Column, Row, canvas, column, container, row, rule, text},
 };
 use sillok_core::{
     analytics::{Cell, Summary},
