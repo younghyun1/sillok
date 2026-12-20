@@ -145,9 +145,9 @@ impl Selection {
             if key.archive != personal {
                 sel.and("item_archive_id=?", id(key.archive));
             }
-            sel.group(&view.all, " AND ", false);
-            sel.group(&view.any, " OR ", false);
-            sel.group(&view.exclude, " OR ", true);
+            sel.group(key.archive, &view.all, " AND ", false);
+            sel.group(key.archive, &view.any, " OR ", false);
+            sel.group(key.archive, &view.exclude, " OR ", true);
         }
         match super::search::apply(&mut sel, query) {
             Ok(_) => {}
@@ -169,7 +169,7 @@ impl Selection {
     }
 
     /// Exclusions use two-valued semantics even on nullable fields.
-    fn group(&mut self, predicates: &[Predicate], separator: &str, negative: bool) {
+    fn group(&mut self, scope: Uuid, predicates: &[Predicate], separator: &str, negative: bool) {
         if predicates.is_empty() {
             return;
         }
@@ -181,6 +181,13 @@ impl Selection {
         for (index, predicate) in predicates.iter().enumerate() {
             if index > 0 {
                 self.sql.push_str(separator);
+            }
+            // A synced UUID can legitimately exist in two archives. Scope
+            // category and parent references even in a private combined view.
+            let scoped = matches!(predicate, Predicate::Category(_) | Predicate::Parent(_));
+            if scoped {
+                self.sql.push_str("(item_archive_id=? AND ");
+                self.args.push(id(scope));
             }
             let (sql, value) = match predicate {
                 Predicate::Archive(value) => ("item_archive_id=?", id(*value)),
@@ -206,6 +213,9 @@ impl Selection {
             };
             self.sql.push_str(sql);
             self.args.push(value);
+            if scoped {
+                self.sql.push(')');
+            }
         }
         self.sql.push_str("),0)");
     }
@@ -249,7 +259,7 @@ fn load(conn: &Connection, key: Ref, account: Uuid) -> Result<View, Error> {
         Change::Filter { view, .. } => view,
         _ => return Err(Domain::Reference.into()),
     };
-    match group::validate_view(conn, key.archive, &view) {
+    match group::validate_view(conn, key.archive, &view, true) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

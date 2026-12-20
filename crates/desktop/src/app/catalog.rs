@@ -21,6 +21,11 @@ pub enum CatalogEdit {
     Icon(String),
     Color(String),
     Tag(String),
+    Order(String),
+    From(String),
+    Through(String),
+    AddDue,
+    Repository(String),
     Parent(Option<Uuid>),
     Condition(Predicate),
     Remove(u8, usize),
@@ -47,7 +52,10 @@ pub struct Organizer {
     pub tag: String,
     pub group: Option<Grouping>,
     pub compact: bool,
-    pub position: i32,
+    pub order: String,
+    pub from: String,
+    pub through: String,
+    pub repository: String,
     pub archive_name: String,
     pub confirm: bool,
 }
@@ -74,6 +82,13 @@ impl Organizer {
             Ok(value) => value,
             Err(_) => return Err("Enter a name up to 96 characters."),
         };
+        let position = match self.order.trim() {
+            "" => 0,
+            raw => match raw.parse::<i32>() {
+                Ok(v) => v,
+                Err(_) => return Err("Use a whole number for the sort order."),
+            },
+        };
         if self.filter {
             let [all, any, exclude] = self.terms.clone();
             let group = match self.group {
@@ -87,7 +102,7 @@ impl Organizer {
                 any,
                 exclude,
                 compact: self.compact,
-                position: self.position,
+                position,
                 group,
             };
             return Ok(Change::Filter {
@@ -110,7 +125,7 @@ impl Organizer {
             icon: self.icon.clone(),
             accent,
             parent: self.parent,
-            position: self.position,
+            position,
         };
         Ok(Change::Group {
             base: self.base,
@@ -144,7 +159,7 @@ impl App {
             form.base = Some(*version);
             form.name = view.name.to_string();
             form.terms = [view.all.clone(), view.any.clone(), view.exclude.clone()];
-            form.position = view.position;
+            form.order = view.position.to_string();
             form.compact = view.compact;
             form.group = Some(view.group);
         } else {
@@ -159,7 +174,7 @@ impl App {
             form.base = Some(*version);
             form.name = category.name.to_string();
             form.parent = category.parent;
-            form.position = category.position;
+            form.order = category.position.to_string();
             form.icon = category.icon.clone();
             if let Some(color) = category.accent {
                 form.color = format!("#{color:06X}");
@@ -197,6 +212,20 @@ impl App {
             Color(value) => form.color = value,
             Parent(value) => form.parent = value,
             Tag(value) => form.tag = value,
+            Order(value) => form.order = value,
+            Repository(value) => form.repository = value,
+            From(value) => form.from = value,
+            Through(value) => form.through = value,
+            AddDue => {
+                let (from, through) = match (
+                    form.from.trim().parse::<jiff::civil::Date>(),
+                    form.through.trim().parse::<jiff::civil::Date>(),
+                ) {
+                    (Ok(from), Ok(through)) if from <= through => (from, through),
+                    _ => return self.fail("Enter a date range in year-month-day order."),
+                };
+                return self.organize(Condition(Predicate::Due { from, through }));
+            }
             Compact => form.compact = !form.compact,
             Condition(test) => {
                 if form.terms.iter().map(Vec::len).sum::<usize>() >= 64 {
@@ -207,6 +236,7 @@ impl App {
                         tests.push(test);
                     }
                     form.tag.clear();
+                    form.repository.clear();
                 }
             }
             Clause(value) => form.clause = value.min(2),

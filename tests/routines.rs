@@ -2,6 +2,8 @@
 
 #[path = "routines/delivery.rs"]
 mod delivery;
+#[path = "routines/filters.rs"]
+mod filters;
 #[path = "routines/mobile.rs"]
 mod mobile;
 #[path = "routines/paging.rs"]

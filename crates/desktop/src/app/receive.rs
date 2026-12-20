@@ -275,6 +275,12 @@ impl App {
             }
             _ => {}
         }
+        if error.code() == "missing_reference" && self.query.view.is_some() {
+            self.page = None;
+            self.report = None;
+            return self
+                .fail("A filter refers to unavailable data. Edit the saved view in Organize.");
+        }
         self.fail(error.to_string())
     }
 }

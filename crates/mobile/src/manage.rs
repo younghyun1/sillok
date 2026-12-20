@@ -1,27 +1,13 @@
 //! Version checks also apply to trash, category definitions and saved views.
 use crate::{
-    error::{Fault, Result, id, optional},
+    definition::Definition,
+    error::{Fault, Result},
     gate::Mobile,
     library::ItemRef,
 };
 use sillok::local::api::Request;
-use sillok_core::{
-    task::{Category, Change, Label},
-    view::{Grouping, Predicate, View},
-};
+use sillok_core::task::Change;
 use sillok_forms::mutations::change;
-use uuid::Uuid;
-
-#[derive(uniffi::Record)]
-pub struct Definition {
-    pub archive: String,
-    pub name: String,
-    pub parent: String,
-    pub tag: String,
-    pub category: String,
-    pub recurring: bool,
-    pub saved_view: bool,
-}
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Mobile {
@@ -61,63 +47,11 @@ impl Mobile {
         .await
     }
 
-    /// Create a named category or a compact saved filter.
+    /// Save a new or existing definition, including its observed version.
     pub async fn organize(&self, input: Definition) -> Result<String> {
-        let archive = match id(&input.archive) {
+        let (archive, key, action) = match input.command() {
             Ok(value) => value,
             Err(error) => return Err(error),
-        };
-        let key = Uuid::now_v7();
-        let name = match Label::try_new(input.name) {
-            Ok(value) => value,
-            Err(_) => return Err("Choose a name up to 96 characters.".into()),
-        };
-        let action = if input.saved_view {
-            let mut all = Vec::new();
-            if input.recurring {
-                all.push(Predicate::Recurring);
-            }
-            if !input.tag.is_empty() {
-                all.push(Predicate::Tag(input.tag));
-            }
-            let category = match optional(&input.category) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            if let Some(value) = category {
-                all.push(Predicate::Category(value));
-            }
-            if all.is_empty() {
-                return Err("Choose a category, tag or recurring items.".into());
-            }
-            let view = View {
-                id: key,
-                name,
-                all,
-                any: Vec::new(),
-                exclude: Vec::new(),
-                compact: true,
-                position: 0,
-                group: Grouping::None,
-            };
-            Change::Filter { base: None, view }
-        } else {
-            let parent = match optional(&input.parent) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            let category = Category {
-                id: key,
-                name,
-                parent,
-                icon: String::new(),
-                accent: None,
-                position: 0,
-            };
-            Change::Group {
-                base: None,
-                category,
-            }
         };
         match self
             .write(Request::Save {

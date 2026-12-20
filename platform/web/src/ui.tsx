@@ -64,6 +64,8 @@ const codes: Readonly<Record<string, string>> = {
   worker_stopped: "The vault closed unexpectedly. Unlock to check the last durable save.",
   permission: "Allow notifications in your browser settings before enabling Web Push.",
   private_channel: "This browser cannot coordinate secure sign-in across tabs.",
+  missing_reference: "A category, parent or archive is unavailable. Edit the saved view to repair it.",
+  edit_conflict: "A newer edit is available. Reopen this item before saving.",
   conflict: "A newer edit is available. Reopen the item or save a private copy.",
 };
 

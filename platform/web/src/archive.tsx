@@ -125,7 +125,7 @@ export default function Manage() {
         </Show>
       </div>
       <Show when={error()}><p role="alert">{error()}</p></Show>
-      <Show when={confirm()}><p role="alert">Remove {name()}? Tasks remain in their original archive.</p></Show>
+      <Show when={confirm()}><p role="alert">Remove {name()}? Tasks remain in their original archive.{mode() === "Category" ? " Child categories move up one level. Views using this category will need repair." : ""}</p></Show>
       <div class="actions">
         <Show when={base()}><button type="button" class="danger" onClick={() => setConfirm(!confirm())}>{confirm() ? "Cancel" : "Remove"}</button></Show>
         <button class="primary" disabled={saving() || !name().trim()}>{confirm() ? "Confirm removal" : "Save"}</button>

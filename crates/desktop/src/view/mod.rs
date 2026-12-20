@@ -3,6 +3,7 @@ pub mod agenda;
 pub mod archives;
 pub mod art;
 pub mod backups;
+pub mod criteria;
 pub mod details;
 pub mod gate;
 pub mod heatmap;

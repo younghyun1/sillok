@@ -43,7 +43,7 @@ struct EditorView: View {
                             shared: library.archives.first(where: { $0.archive == draft.identity.archive })?.kind == "shared")
                 }
                 Section("Organize") {
-                    NavigationLink("Parent objective") { ParentPicker(model: model, draft: $draft) }
+                    NavigationLink("Parent objective") { ParentPicker(model: model, archive: draft.identity.archive, excluding: draft.identity.item, parent: $draft.parent) }
                     ForEach(library.categories.filter { $0.archive == draft.identity.archive }, id: \.key) { group in
                         Toggle(group.name, isOn: Binding(get: { draft.categories.contains(group.key) }, set: { selected in
                             draft.categories.removeAll { $0 == group.key }
@@ -97,19 +97,21 @@ struct OptionalDay: View {
 
 struct ParentPicker: View {
     let model: Model
-    @Binding var draft: Composer
+    let archive: String
+    let excluding: String
+    @Binding var parent: String
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var rows: [TaskRow] = []
 
     var body: some View {
         List {
-            Button("No parent") { draft.parent = ""; dismiss() }
+            Button("No parent") { parent = ""; dismiss() }
             ForEach(rows, id: \.identity) { row in
-                Button { draft.parent = row.identity.item; dismiss() } label: {
+                Button { parent = row.identity.item; dismiss() } label: {
                     HStack {
                         Text(row.title)
-                        if row.identity.item == draft.parent { Image(systemName: "checkmark") }
+                        if row.identity.item == parent { Image(systemName: "checkmark") }
                     }
                 }
             }
@@ -120,11 +122,12 @@ struct ParentPicker: View {
             do {
                 try await Task.sleep(for: .milliseconds(160))
                 var query = Browse.initial()
-                query.archive = draft.identity.archive
+                query.archive = archive
                 query.section = .all
                 query.search = search
-                rows = try await model.core.agenda(browse: query).rows.filter { $0.objective && $0.identity.item != draft.identity.item }
-            } catch { model.report(error) }
+                rows = try await model.core.agenda(browse: query).rows.filter { $0.objective && $0.identity.item != excluding }
+            } catch is CancellationError { return }
+            catch { model.report(error) }
         }
     }
 }

@@ -68,7 +68,7 @@ fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
                 if (draft.kind != "Log") Menu("Status · ${draft.status}", states) {
                     apply(draft.copy(status = states[it]))
                 }
-                ParentChoice(screen, draft) { apply(draft.copy(parent = it)) }
+                ParentChoice(screen, draft.identity.archive, draft.identity.item, draft.parent) { apply(draft.copy(parent = it)) }
                 val groups = library.categories.filter { it.archive == draft.identity.archive }
                 if (groups.isNotEmpty()) {
                     Caption("Categories")
@@ -121,17 +121,17 @@ fun TimeControl(label: String, value: String, set: (String) -> Unit) {
 }
 
 @Composable
-private fun ParentChoice(screen: Screen, draft: Composer, select: (String) -> Unit) {
+fun ParentChoice(screen: Screen, archive: String, excluding: String, parent: String, select: (String) -> Unit) {
     var active by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var choices by remember { mutableStateOf(emptyList<TaskRow>()) }
-    LaunchedEffect(active, search) {
+    LaunchedEffect(active, search, archive, excluding) {
         if (!active) return@LaunchedEffect
         delay(150)
         try {
             val request = Browse(PaneKind.ALL, screen.query.date, screen.query.zone, search, SearchScope.SUMMARY,
-                draft.identity.archive, "", "", "", "", "", null)
-            choices = screen.core.agenda(request).rows.filter { it.objective && it.identity.item != draft.identity.item }
+                archive, "", "", "", "", "", null)
+            choices = screen.core.agenda(request).rows.filter { it.objective && it.identity.item != excluding }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -139,8 +139,8 @@ private fun ParentChoice(screen: Screen, draft: Composer, select: (String) -> Un
         }
     }
     TextButton(onClick = { active = !active }) {
-        val selected = choices.find { it.identity.item == draft.parent }?.title
-        Text(if (draft.parent.isBlank()) "Choose parent" else "Parent · " + (selected ?: draft.parent.take(8)))
+        val selected = choices.find { it.identity.item == parent }?.title
+        Text(if (parent.isBlank()) "Choose parent" else "Parent · " + (selected ?: parent.take(8)))
     }
     if (active) {
         Field("Find objective", search) { search = it }

@@ -6,6 +6,8 @@ pub mod backup;
 pub mod browse;
 pub mod code;
 pub mod composer;
+pub mod criteria;
+pub mod definition;
 pub mod edits;
 pub mod error;
 pub mod gate;

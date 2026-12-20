@@ -37,6 +37,12 @@ pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(),
     }
     match &event.change {
         Change::Group { category, .. } => {
+            if category.icon.chars().count() > 16
+                || category.icon.contains('\0')
+                || category.accent.is_some_and(|v| v > 0xffffff)
+            {
+                return Err(Domain::Invalid("category decoration").into());
+            }
             match check_depth(conn, archive, id, category.parent) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
@@ -66,7 +72,7 @@ pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(),
             }
         }
         Change::Filter { view, .. } => {
-            match validate_view(conn, archive, view) {
+            match validate_view(conn, archive, view, local) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
@@ -123,7 +129,12 @@ fn check_depth(
 }
 
 /// Refuse a deleted reference even in an exclusion. Private definitions alone may span archives.
-pub(crate) fn validate_view(conn: &Connection, archive: Uuid, view: &View) -> Result<(), Error> {
+pub(crate) fn validate_view(
+    conn: &Connection,
+    archive: Uuid,
+    view: &View,
+    require_references: bool,
+) -> Result<(), Error> {
     match view.validate(|_| true) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
@@ -136,32 +147,46 @@ pub(crate) fn validate_view(conn: &Connection, archive: Uuid, view: &View) -> Re
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    let mut refs = Vec::new();
     for predicate in view.all.iter().chain(&view.any).chain(&view.exclude) {
-        let (sql, id) = match predicate {
-            Predicate::Archive(id) if private || *id == archive => (
-                "SELECT EXISTS(SELECT 1 FROM archive WHERE archive_id=?1)",
-                *id,
-            ),
+        let (kind, id) = match predicate {
+            Predicate::Archive(id) if private || *id == archive => ("archive", id),
             Predicate::Archive(_) => return Err(Domain::Denied.into()),
-            Predicate::Category(id) => (
-                "SELECT EXISTS(SELECT 1 FROM category WHERE category_id=?1 AND category_archive_id=?2)",
-                *id,
-            ),
-            Predicate::Parent(id) => (
-                "SELECT EXISTS(SELECT 1 FROM item WHERE item_id=?1 AND item_archive_id=?2 AND item_reason IS NULL)",
-                *id,
-            ),
+            Predicate::Parent(id) => ("parent", id),
+            Predicate::Category(id) => ("category", id),
             _ => continue,
         };
-        let exists = match predicate {
-            Predicate::Archive(_) => conn.query_row(sql, [id], |r| r.get::<_, bool>(0)),
-            _ => conn.query_row(sql, params![id, archive], |r| r.get::<_, bool>(0)),
-        };
-        match exists {
-            Ok(true) => {}
-            Ok(false) => return Err(Domain::Reference.into()),
-            Err(error) => return Err(error.into()),
+        if id.is_nil() {
+            return Err(Domain::Reference.into());
+        }
+        if require_references {
+            refs.push((kind, *id));
         }
     }
-    Ok(())
+    // The Personal stream may precede the referenced archive on another
+    // device. Preserve a remote definition, but never run it while broken.
+    if refs.is_empty() {
+        return Ok(());
+    }
+    let packed = match serde_json::to_string(&refs) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let sql="WITH refs(kind,id) AS (SELECT json_extract(value,'$[0]'),unhex(json_extract(value,'$[1]'),'-')
+        FROM json_each(?1))
+        SELECT EXISTS(SELECT 1 FROM refs WHERE CASE kind
+        WHEN 'archive' THEN NOT EXISTS(SELECT 1 FROM archive JOIN member ON member_archive_id=archive_id
+            AND member_epoch=archive_epoch JOIN profile ON profile_account_id=member_account_id WHERE archive_id=refs.id)
+        WHEN 'category' THEN NOT EXISTS(SELECT 1 FROM category WHERE category_archive_id=?2 AND category_id=refs.id)
+        WHEN 'parent' THEN NOT EXISTS(SELECT 1 FROM item WHERE item_archive_id=?2 AND item_id=refs.id AND item_reason IS NULL)
+        ELSE 1 END)";
+    let missing = match conn.query_row(sql, params![packed, archive], |r| r.get::<_, bool>(0)) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if missing {
+        Err(Domain::Reference.into())
+    } else {
+        Ok(())
+    }
 }

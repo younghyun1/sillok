@@ -35,6 +35,10 @@ impl Fault {
             "sign_in" => Self::SignIn,
             "offline" | "connection_failed" => Self::Offline,
             "tls_policy" | "verify_archive" => Self::Trust,
+            "missing_reference" => {
+                "A category, parent or archive is unavailable. Edit the saved view to repair it."
+                    .into()
+            }
             "permission_denied" | "access_denied" | "denied" => Self::Denied,
             "edit_conflict" | "conflict" | "version_conflict" => Self::Conflict,
             _ => Self::Failed,
