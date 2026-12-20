@@ -6085,6 +6085,7 @@ dependencies = [
  "rpassword",
  "rusqlite",
  "rustix 1.1.6",
+ "same-file",
  "serde",
  "serde_json",
  "sillok-core",
@@ -6097,6 +6098,7 @@ dependencies = [
  "unicode-normalization",
  "uuid",
  "widestring",
+ "windows 0.101.0",
  "zeroize",
  "zstd",
 ]

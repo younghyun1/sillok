@@ -1,13 +1,10 @@
-//! Recoverable offline enrollment. A valid journal always names either a verified
-//! staging file or the already switched database. No remote work occurs here.
+//! Recoverable offline enrollment. Only activate a finished stage.
+//! A pending journal always keeps legacy clients and live vaults distinct.
 
+pub use super::abandon::cancel;
 use super::{
-    cipher, conversion,
-    credentials::ownership,
-    cutover::{activate, source_id},
-    files,
-    inspection::Inspection,
-    schema,
+    attestation, conversion, credentials::ownership, cutover::activate, files,
+    inspection::Inspection, staging,
 };
 use crate::{
     error::SillokError as Error,
@@ -16,23 +13,39 @@ use crate::{
         path::{ensure_parent, with_suffix},
     },
 };
-use rusqlite::TransactionBehavior;
 use serde::{Deserialize, Serialize};
 use sillok_wire::{
     box_key::{Cost, Key},
     local::{Header, Kit},
 };
 use std::{path::Path, time::Duration};
-use tempfile::NamedTempFile;
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Journal {
     pub(super) header: Header,
-    pub(super) source: Option<String>,
-    pub(super) encrypted: String,
+    pub(super) source: Option<[u8; 32]>,
+    pub(super) settings: [u8; 32],
+    pub(super) encrypted: Option<String>,
+    pub(super) tag: [u8; 32],
 }
+
+/// Durable migration boundaries. Progress reports contain counts only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Prepared,
+    Copied { table: &'static str, rows: usize },
+    Indexed,
+    Verified,
+    BackedUp,
+    Linked,
+    Switched,
+    Protected,
+}
+
+/// Called on the migration thread without opening another handle to the store.
+pub type Observer<'a> = dyn FnMut(Progress) -> Result<(), Error> + 'a;
 
 /// The caller must display a dry run and require explicit permission before replacing an existing store.
 pub fn enroll(
@@ -41,6 +54,18 @@ pub fn enroll(
     kit: &Kit,
     upgrade: bool,
     cost: Cost,
+) -> Result<Uuid, Error> {
+    enroll_watching(path, password, kit, upgrade, cost, &mut |_| Ok(()))
+}
+
+/// Interruptions after a durable boundary can resume using the original password.
+pub fn enroll_watching(
+    path: &Path,
+    password: &str,
+    kit: &Kit,
+    upgrade: bool,
+    cost: Cost,
+    watch: &mut Observer<'_>,
 ) -> Result<Uuid, Error> {
     match ensure_parent(path) {
         Ok(_) => {}
@@ -64,6 +89,15 @@ pub fn enroll(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    if report
+        .available_bytes
+        .is_some_and(|available| available < report.estimated_bytes)
+    {
+        return Err(Error::operation(
+            "insufficient_space",
+            "free space is below the migration estimate",
+        ));
+    }
     if report.version.is_some() != upgrade {
         return Err(Error::operation(
             "source_changed",
@@ -98,73 +132,36 @@ pub fn enroll(
     } else {
         None
     };
-    let source = match source_id(old.as_ref()) {
+    let source = match source_tag(old.as_ref(), &key) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let temp = match NamedTempFile::new_in(files::parent(path)) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut conn = match cipher::connect(temp.path(), &key) {
+    let settings = match attestation::settings(path, &key) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    match conversion::populate(old.as_ref(), &tx) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    match schema::initialize(&tx, path, id) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    match tx.commit() {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
-    }
-    match cipher::verify(&conn) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    drop(conn);
-    // Verify from the independent recovery wrapper, with no cached SQLite pages.
-    let restored = match cipher::connect(temp.path(), &recovered) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    match schema::verify(&restored, id) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    match cipher::verify(&restored) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    drop(restored);
-    drop(recovered);
-    let encrypted = match files::digest(temp.path()) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let journal = Journal {
+    let mut journal = Journal {
         header,
         source,
-        encrypted,
+        settings,
+        encrypted: None,
+        tag: [0; 32],
     };
-    let stage = with_suffix(path, &format!(".stage-{id}"));
-    match files::publish(temp, &stage, false) {
+    match staging::prepare(path, &mut journal, old.as_ref(), &key) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match files::write(&with_suffix(path, ".upgrade"), &journal, false) {
+    match watch(Progress::Prepared) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match activate(path, &journal, old, &key) {
+    match staging::finish(path, &mut journal, old.as_ref(), &key, watch) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    drop(key);
+    // Reopen with the independent recovery wrapper, without cached SQLite pages.
+    match activate(path, &journal, old, &recovered, watch) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -173,6 +170,15 @@ pub fn enroll(
 
 /// Resume only an authenticated stage bound to the same source. Never silently retry against new events.
 pub fn resume(path: &Path, password: &str) -> Result<Uuid, Error> {
+    resume_watching(path, password, &mut |_| Ok(()))
+}
+
+/// Recheck a frozen generation before accepting any partial high keys.
+pub fn resume_watching(
+    path: &Path,
+    password: &str,
+    watch: &mut Observer<'_>,
+) -> Result<Uuid, Error> {
     let _owner = match ownership(path) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -181,13 +187,13 @@ pub fn resume(path: &Path, password: &str) -> Result<Uuid, Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let journal: Journal = match files::header(&with_suffix(path, ".upgrade")) {
+    let mut journal: Journal = match files::header(&with_suffix(path, ".upgrade")) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let key = match journal.header.unlock(password) {
+    let key = match journal.authenticate(password) {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
     let stage = with_suffix(path, &format!(".stage-{}", journal.header.profile));
     let old = if stage.exists() && journal.source.is_some() {
@@ -199,14 +205,45 @@ pub fn resume(path: &Path, password: &str) -> Result<Uuid, Error> {
     } else {
         None
     };
-    match activate(path, &journal, old, &key) {
+    if stage.exists() {
+        let current = match source_tag(old.as_ref(), &key) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if current != journal.source {
+            return Err(attestation::changed());
+        }
+        match journal.check_settings(path, &key) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    match staging::finish(path, &mut journal, old.as_ref(), &key, watch) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match activate(path, &journal, old, &key, watch) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
     Ok(journal.header.profile)
 }
 
-/// Hold the same coordination lock as the 0.x importer.
-fn lock(path: &Path) -> Result<FileLock, Error> {
+/// Fresh stores have no legacy identity.
+fn source_tag(old: Option<&rusqlite::Connection>, key: &Key) -> Result<Option<[u8; 32]>, Error> {
+    match old {
+        Some(source) => {
+            let tag = match attestation::source(source, key) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            Ok(Some(tag))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Keep the original lock order across enrollment, cancellation and resume.
+pub(super) fn lock(path: &Path) -> Result<FileLock, Error> {
     FileLock::acquire(&with_suffix(path, ".migrate.lock"), Duration::from_secs(10))
 }

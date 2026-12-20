@@ -12,25 +12,36 @@ use crate::{
         rebuild, schema,
     },
 };
-use rusqlite::{Connection, OpenFlags, limits::Limit, params_from_iter};
+use rusqlite::{Connection, OpenFlags, limits::Limit};
 use std::path::Path;
 
 /// Select explicit columns to preserve field order and reject mismatched formats.
-const TABLES: [(&str, &str); 5] = [
-    ("store_meta", "store_meta_key,store_meta_value"),
+pub(super) const TABLES: [(&str, &str, &str); 5] = [
+    (
+        "store_meta",
+        "store_meta_key",
+        "store_meta_key,store_meta_value",
+    ),
     (
         "work_context",
+        "work_context_id",
         "work_context_id,work_context_json,work_context_cwd,work_context_git_root,work_context_session",
     ),
     (
         "event",
+        "event_seq",
         "event_seq,event_id,event_kind,event_record_id,event_occurred_at_ms,event_recorded_at_ms,event_work_context_id,event_json",
     ),
     (
         "record",
+        "record_id",
         "record_id,record_kind,record_parent_record_id,record_status,record_prior_status,record_text,record_purpose,record_note,record_retraction_reason,record_created_at_ms,record_updated_at_ms,record_work_context_id",
     ),
-    ("record_tag", "record_tag_record_id,record_tag_text"),
+    (
+        "record_tag",
+        "record_tag_record_id,record_tag_text",
+        "record_tag_record_id,record_tag_text",
+    ),
 ];
 
 /// Only permit a previously shipped schema. Refuse to overwrite an unrelated SQLite file.
@@ -106,8 +117,8 @@ pub fn source(path: &Path) -> Result<Connection, Error> {
     Ok(conn)
 }
 
-/// Copy data only into the encrypted target with foreign keys initially deferred.
-pub fn populate(old: Option<&Connection>, target: &Connection) -> Result<(), Error> {
+/// Initialize a new store or a compressed pre-1.x archive. Version 3 uses the resumable copy path.
+pub(super) fn populate(old: Option<&Connection>, target: &Connection) -> Result<(), Error> {
     match schema::create(target) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -120,36 +131,7 @@ pub fn populate(old: Option<&Connection>, target: &Connection) -> Result<(), Err
                 created_at: Timestamp::now(),
             },
         ),
-        Some(source) => {
-            let version = match version(source) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            if version == 2 {
-                return import_legacy(source, target);
-            }
-            for (table, columns) in TABLES {
-                match copy_table(source, target, table, columns) {
-                    Ok(_) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-            let a = match fingerprint(source) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            let b = match fingerprint(target) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            if a != b {
-                return Err(Error::datashape(
-                    "event_mismatch",
-                    "event copy did not verify",
-                ));
-            }
-            Ok(())
-        }
+        Some(source) => import_legacy(source, target),
     }
 }
 
@@ -183,55 +165,6 @@ fn import_legacy(old: &Connection, target: &Connection) -> Result<(), Error> {
     match rebuild::rebuild(target) {
         Ok(_) => {}
         Err(error) => return Err(error),
-    }
-    Ok(())
-}
-
-/// Hold one row's borrowed data only until the target statement consumes it.
-fn copy_table(
-    old: &Connection,
-    target: &Connection,
-    table: &str,
-    columns: &str,
-) -> Result<(), Error> {
-    let names = columns.split(',').count();
-    let slots = std::iter::repeat_n("?", names)
-        .collect::<Vec<_>>()
-        .join(",");
-    let mut source = match old.prepare(&format!("SELECT {columns} FROM {table}")) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut insert =
-        match target.prepare(&format!("INSERT INTO {table}({columns}) VALUES({slots})")) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-    let mut rows = match source.query([]) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    loop {
-        let next = match rows.next() {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let row = match next {
-            Some(row) => row,
-            None => break,
-        };
-        let mut values = Vec::with_capacity(names);
-        for column in 0..names {
-            let value = match row.get_ref(column) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            values.push(value);
-        }
-        match insert.execute(params_from_iter(values)) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
     }
     Ok(())
 }

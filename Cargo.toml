@@ -150,9 +150,11 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["wasm-bin
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["event"] }
+rustix = { workspace = true, features = ["event", "fs"] }
 
 [target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
+same-file = { version = "1.0.6", default-features = false }
 interprocess = { workspace = true, features = ["tokio"] }
 tokio = { workspace = true, features = ["io-util", "rt-multi-thread"] }
 futures-executor = { version = "0.3.34", default-features = false, features = ["std"] }

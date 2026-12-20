@@ -38,6 +38,8 @@ pub enum Operation {
     },
     /// Resume an interrupted upgrade using the original enrollment password.
     Resume,
+    /// Cancel a pre-switch migration and retain its encrypted copy for inspection.
+    CancelUpgrade,
     /// Start a trusted per-user helper until explicit lock or sign-out.
     Unlock {
         /// Store a local credential through the operating system.

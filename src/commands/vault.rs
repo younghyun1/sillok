@@ -166,6 +166,17 @@ pub fn dispatch(
             )
             .with_warnings(warnings));
         }
+        Operation::CancelUpgrade => {
+            let password = match secrets::password(stdin, "Enrollment password: ") {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            let retained = match migration::cancel(path, &password) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            json!({"retained":retained,"canceled":true})
+        }
         Operation::Resume => {
             let password = match secrets::password(stdin, "Enrollment password: ") {
                 Ok(value) => value,

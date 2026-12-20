@@ -1,6 +1,10 @@
+#[cfg(not(target_arch = "wasm32"))]
+mod abandon;
 pub mod accelerators;
 pub mod agenda;
 pub mod archive;
+#[cfg(not(target_arch = "wasm32"))]
+mod attestation;
 pub mod callbacks;
 pub mod candidates;
 pub mod catalog;
@@ -52,15 +56,21 @@ pub mod replica;
 pub mod report;
 pub mod reservation;
 pub mod responsibility;
+#[cfg(not(target_arch = "wasm32"))]
+mod rollback;
 pub mod samples;
 pub mod schema;
 mod search;
 pub mod security;
 pub mod selection;
 pub mod snooze;
+#[cfg(not(target_arch = "wasm32"))]
+mod staging;
 pub mod statistics;
 #[cfg(feature = "synthetic")]
 pub mod synthetic;
+#[cfg(not(target_arch = "wasm32"))]
+mod transfer;
 pub mod travel;
 pub mod visible;
 pub mod work;

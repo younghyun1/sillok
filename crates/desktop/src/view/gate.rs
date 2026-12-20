@@ -223,6 +223,12 @@ fn migration(app: &App) -> View<'_> {
             "Allow at least {} MiB of local space.",
             report.estimated_bytes.div_ceil(1 << 20)
         )));
+        if let Some(available) = report.available_bytes {
+            summary = summary.push(small(format!(
+                "{} MiB available on this volume.",
+                available >> 20
+            )));
+        }
         if report.has_wal {
             summary = summary.push(small("Pending database journal entries will be included."));
         }

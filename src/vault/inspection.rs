@@ -16,6 +16,7 @@ pub struct Inspection {
     pub has_wal: bool,
     pub interrupted: bool,
     pub estimated_bytes: u64,
+    pub available_bytes: Option<u64>,
 }
 
 impl Inspection {
@@ -37,6 +38,7 @@ impl Inspection {
             has_legacy_remote: with_suffix(path, ".sync.json").exists(),
             has_wal: wal > 0,
             interrupted: with_suffix(path, ".upgrade").exists(),
+            available_bytes: available(files::parent(path)),
             estimated_bytes: main
                 .saturating_add(wal)
                 .saturating_mul(4)
@@ -109,5 +111,30 @@ fn size(path: &Path) -> Result<u64, Error> {
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
         Err(error) => Err(error.into()),
+    }
+}
+
+/// Report capacity to the caller, honoring user quotas where the OS exposes them.
+#[cfg(unix)]
+fn available(dir: &Path) -> Option<u64> {
+    match rustix::fs::statvfs(dir) {
+        Ok(info) => Some(info.f_frsize.saturating_mul(info.f_bavail)),
+        Err(_) => None,
+    }
+}
+
+/// Ask the filesystem for the caller's quota instead of the whole volume size.
+#[cfg(windows)]
+fn available(dir: &Path) -> Option<u64> {
+    use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::PCWSTR};
+    let path = match widestring::U16CString::from_os_str(dir.as_os_str()) {
+        Ok(value) => value,
+        Err(_) => return None,
+    };
+    let mut bytes = 0;
+    // SAFETY: path is NUL terminated and both buffers outlive the synchronous call.
+    match unsafe { GetDiskFreeSpaceExW(PCWSTR(path.as_ptr()), Some(&mut bytes), None, None) } {
+        Ok(()) => Some(bytes),
+        Err(_) => None,
     }
 }
