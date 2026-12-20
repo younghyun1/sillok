@@ -3,7 +3,7 @@
 
 use super::cipher;
 use crate::{
-    domain::{event::envelope::EventKey, id::ArchiveId, time::Timestamp},
+    domain::{id::ArchiveId, time::Timestamp},
     error::SillokError as Error,
     legacy::{convert, v2_store},
     storage::sqlite::{
@@ -167,60 +167,4 @@ fn import_legacy(old: &Connection, target: &Connection) -> Result<(), Error> {
         Err(error) => return Err(error),
     }
     Ok(())
-}
-
-/// Hash unmodified bytes in insertion order with length prefixes. Validate indexed identities.
-pub fn fingerprint(conn: &Connection) -> Result<(i64, blake3::Hash), Error> {
-    let mut statement = match conn
-        .prepare("SELECT event_id,event_recorded_at_ms,event_json FROM event ORDER BY event_seq")
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut rows = match statement.query([]) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let mut digest = blake3::Hasher::new();
-    let mut count = 0_i64;
-    loop {
-        let next = match rows.next() {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let row = match next {
-            Some(row) => row,
-            None => break,
-        };
-        let id: uuid::Uuid = match row.get(0) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let recorded: i64 = match row.get(1) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let raw = match row.get_ref(2) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let bytes = match raw.as_str() {
-            Ok(value) => value.as_bytes(),
-            Err(_) => return Err(Error::datashape("invalid_event", "non-text event")),
-        };
-        let key: EventKey = match serde_json::from_slice(bytes) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if key.event_id.as_bytes() != *id.as_bytes() || key.recorded_at.as_millis() != recorded {
-            return Err(Error::datashape(
-                "invalid_event",
-                "inconsistent indexed event",
-            ));
-        }
-        digest.update(&(bytes.len() as u64).to_le_bytes());
-        digest.update(bytes);
-        count += 1;
-    }
-    Ok((count, digest.finalize()))
 }

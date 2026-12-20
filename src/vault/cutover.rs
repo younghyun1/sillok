@@ -49,6 +49,18 @@ pub(super) fn activate(
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    if pending && journal.source.is_some() {
+        let report = match crate::storage::sqlite::doctor::compare(&conn) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !report.valid() {
+            return Err(Error::datashape(
+                "projection_mismatch",
+                "the original projection differs from its history. Repair the original before upgrading",
+            ));
+        }
+    }
     drop(conn);
     let keys = with_suffix(path, ".keys");
     let protected = match matching_header(&keys, &journal.header) {

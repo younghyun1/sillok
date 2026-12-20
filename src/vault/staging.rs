@@ -121,10 +121,6 @@ pub(super) fn finish(
         if Some(stamp) != journal.source {
             return Err(changed());
         }
-        match conversion::fingerprint(&conn) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
         match journal.check_settings(path, key) {
             Ok(_) => {}
             Err(error) => return Err(error),

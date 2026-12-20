@@ -1,12 +1,12 @@
 //! Store validation: SQLite integrity plus a full replay compared field by
 //! field against the projection.
 
-use std::collections::HashMap;
-
-use crate::domain::reducer::replay::replay;
-use crate::error::SillokError;
-use crate::storage::sqlite::open::Store;
-use crate::storage::sqlite::{events, records};
+use super::{audit::replay, open::Store, records};
+use crate::{
+    domain::{id::RecordId, record::Record},
+    error::SillokError as Error,
+};
+use rusqlite::Connection;
 
 /// Mismatches listed before the report truncates; keeps output bounded.
 const MAX_REPORTED: usize = 20;
@@ -31,62 +31,140 @@ impl DoctorReport {
 }
 
 impl Store {
-    /// Validates integrity and projection agreement.
-    pub fn doctor(&self) -> Result<DoctorReport, SillokError> {
-        let integrity = match self
-            .conn
-            .query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
-        {
+    /// Keep both sides of the comparison on the same SQLite snapshot.
+    pub fn doctor(&self) -> Result<DoctorReport, Error> {
+        let tx = match self.conn.unchecked_transaction() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let stored_events = match events::load_all(&self.conn) {
+        let integrity =
+            match tx.query_row("PRAGMA integrity_check(1)", [], |r| r.get::<_, String>(0)) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+        let mut report = match compare(&tx) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let projection = replay(stored_events.iter());
-        let stored = match records::load(&self.conn, "", &[]) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let mut report = DoctorReport {
-            integrity,
-            events: stored_events.len(),
-            records: stored.len(),
-            unknown_events: projection.unknown_events,
-            warnings: projection.warnings,
-            mismatches: Vec::new(),
-            mismatch_count: 0,
-        };
-        let mut by_id: HashMap<_, _> = stored
-            .into_iter()
-            .map(|record| (record.id, record))
-            .collect();
-        let mut expected: Vec<_> = projection.records.into_values().collect();
-        expected.sort_by_key(|record| (record.created_at, record.id));
-        for record in expected {
-            match by_id.remove(&record.id) {
-                Some(actual) if actual == record => {}
-                Some(_) => note(
-                    &mut report,
-                    format!("record `{}` differs from replay", record.id),
-                ),
-                None => note(
-                    &mut report,
-                    format!("record `{}` is missing from the projection", record.id),
-                ),
-            }
-        }
-        for id in by_id.keys() {
-            note(&mut report, format!("record `{id}` has no events"));
+        report.integrity = integrity;
+        match tx.commit() {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
         }
         Ok(report)
     }
 }
 
-fn note(report: &mut DoctorReport, message: String) {
-    report.mismatch_count += 1;
-    if report.mismatches.len() < MAX_REPORTED {
-        report.mismatches.push(message);
+/// Compare bounded record pages with the canonical projection in identifier
+/// order. Neither a missing row nor an extra one shifts subsequent comparisons.
+pub(crate) fn compare(conn: &Connection) -> Result<DoctorReport, Error> {
+    let mut report = DoctorReport {
+        integrity: "ok".into(),
+        ..DoctorReport::default()
+    };
+    let mut stored = Stored::default();
+    let first = match stored.next(conn) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let mut actual = first;
+    let summary = match replay::project(conn, |expected| {
+        while actual
+            .as_ref()
+            .is_some_and(|record| record.id < expected.id)
+        {
+            if let Some(record) = &actual {
+                report.extra(record.id);
+            }
+            let following = match stored.next(conn) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            actual = following;
+        }
+        if let Some(record) = &actual
+            && record.id == expected.id
+        {
+            if record != &expected {
+                report.note(|| format!("record `{}` differs from replay", record.id));
+            }
+            let following = match stored.next(conn) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            actual = following;
+        } else {
+            report.note(|| format!("record `{}` is missing from the projection", expected.id));
+        }
+        Ok(())
+    }) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    while let Some(record) = actual {
+        report.extra(record.id);
+        let following = match stored.next(conn) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        actual = following;
+    }
+    report.events = summary.events;
+    report.records = stored.count;
+    report.unknown_events = summary.unknown_events;
+    report.warnings = summary.warnings;
+    Ok(report)
+}
+
+impl DoctorReport {
+    /// Keep the full count while bounding the rendered diagnostics.
+    fn note(&mut self, message: impl FnOnce() -> String) {
+        self.mismatch_count += 1;
+        if self.mismatches.len() < MAX_REPORTED {
+            self.mismatches.push(message());
+        }
+    }
+
+    /// Report rows without a corresponding creation event.
+    fn extra(&mut self, id: RecordId) {
+        self.note(|| format!("record `{id}` has no events"));
+    }
+}
+
+/// One bounded batch includes tags via a single indexed join per page.
+#[derive(Default)]
+struct Stored {
+    after: Option<RecordId>,
+    rows: std::vec::IntoIter<Record>,
+    count: usize,
+    end: bool,
+}
+
+impl Stored {
+    /// The high key is the final record fetched, independent of comparisons.
+    fn next(&mut self, conn: &Connection) -> Result<Option<Record>, Error> {
+        if let Some(record) = self.rows.next() {
+            return Ok(Some(record));
+        }
+        if self.end {
+            return Ok(None);
+        }
+        let page = match self.after {
+            None => records::load(conn, "ORDER BY r.record_id LIMIT 128", &[]),
+            Some(id) => records::load(
+                conn,
+                "WHERE r.record_id>?1 ORDER BY r.record_id LIMIT 128",
+                &[&id],
+            ),
+        };
+        let batch = match page {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        self.end = batch.len() < 128;
+        self.count += batch.len();
+        self.after = batch.last().map(|record| record.id);
+        self.rows = batch.into_iter();
+        Ok(self.rows.next())
     }
 }

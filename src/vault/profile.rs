@@ -258,11 +258,7 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let work = match self.work_store() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let report = match work.doctor() {
+        let report = match crate::storage::sqlite::doctor::compare(&self.conn) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

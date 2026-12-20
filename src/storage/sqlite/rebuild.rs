@@ -7,7 +7,6 @@
 use rusqlite::{Connection, TransactionBehavior};
 
 use crate::domain::event::envelope::Event;
-use crate::domain::reducer::replay::Projection;
 use crate::error::SillokError;
 use crate::storage::sqlite::open::Store;
 use crate::storage::sqlite::{events, records};
@@ -21,6 +20,18 @@ pub struct RebuildSummary {
     pub warnings: Vec<String>,
 }
 
+impl RebuildSummary {
+    /// Warnings can be numerous for a damaged log. Bound output and allocations.
+    pub(super) fn warn(&mut self, make: impl FnOnce() -> String) {
+        if self.warnings.len() < 20 {
+            self.warnings.push(make());
+        } else if self.warnings.len() == 20 {
+            self.warnings
+                .push("Additional replay warnings omitted".into());
+        }
+    }
+}
+
 /// What a merge changed.
 #[derive(Debug, Clone, Default)]
 pub struct MergeSummary {
@@ -31,64 +42,18 @@ pub struct MergeSummary {
 
 /// Replaces every projection row with a replay of the event table.
 pub fn rebuild(conn: &Connection) -> Result<RebuildSummary, SillokError> {
-    // Reuse the recorded-time index. Peak memory is the resulting records plus one canonical line.
-    let mut projection = Projection::default();
-    let mut count = 0;
-    for (create, query) in [
-        (
-            true,
-            "SELECT event_json FROM event INDEXED BY event_recorded_idx WHERE event_kind IN ('objective_added','task_recorded') ORDER BY event_recorded_at_ms,event_id",
-        ),
-        (
-            false,
-            "SELECT event_json FROM event INDEXED BY event_recorded_idx WHERE event_kind NOT IN ('objective_added','task_recorded') ORDER BY event_recorded_at_ms,event_id",
-        ),
-    ] {
-        let mut stmt = match conn.prepare(query) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let rows = match stmt.query_map([], |row| row.get::<_, String>(0)) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        for line in rows {
-            let raw = match line {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let event = match Event::parse(raw) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            if create {
-                projection.create(&event);
-            } else {
-                projection.mutate(&event);
-            }
-            count += 1;
-        }
-        if create {
-            projection.repair();
-        }
+    if conn.is_autocommit() {
+        return Err(SillokError::operation(
+            "repair_transaction",
+            "repair requires a write transaction",
+        ));
     }
-    // record_tag rows cascade; parent FKs are deferred until commit.
-    if let Err(error) = conn.execute("DELETE FROM record", []) {
-        return Err(error.into());
+    // Tag rows cascade. Parent FKs are deferred until all records have been restored.
+    match conn.execute("DELETE FROM record", []) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
     }
-    let mut ordered: Vec<_> = projection.records.values().collect();
-    ordered.sort_by_key(|record| (record.created_at, record.id));
-    for record in &ordered {
-        if let Err(error) = records::upsert(conn, record) {
-            return Err(error);
-        }
-    }
-    Ok(RebuildSummary {
-        events: count,
-        records: ordered.len(),
-        unknown_events: projection.unknown_events,
-        warnings: projection.warnings,
-    })
+    super::audit::replay::project(conn, |record| records::upsert(conn, &record))
 }
 
 impl Store {
