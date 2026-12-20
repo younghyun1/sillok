@@ -162,12 +162,25 @@ impl App {
             | Ui::InsightDays(_) => return self.navigate(intent),
             Ui::Focus(delta) => return self.focus_row(delta),
             Ui::Open(key) => return self.inspect(key),
-            Ui::OpenFocused if self.panel == Panel::Main => {
+            Ui::OpenFocused
+                if self.panel == Panel::Main
+                    && self.search.is_some()
+                    && self.query.text.starts_with('>') =>
+            {
+                let command = super::search::commands(&self.query.text).next();
+                if let Some((_, intent)) = command {
+                    return self.input(intent);
+                }
+                return Task::none();
+            }
+            Ui::OpenFocused
+                if self.panel == Panel::Main && !self.loading && self.page.is_some() =>
+            {
                 if let Some(key) = self.selected {
                     return self.inspect(key);
                 }
             }
-            Ui::FinishFocused if self.panel == Panel::Main && !self.search => {
+            Ui::FinishFocused if self.panel == Panel::Main && self.search.is_none() => {
                 if let Some(key) = self.selected {
                     return self.toggle(key, Action::Done);
                 }

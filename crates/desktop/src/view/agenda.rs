@@ -27,7 +27,7 @@ pub fn view(app: &App) -> View<'_> {
     if app.query.pane == Pane::Today && app.size.height > 520. {
         body = body.push(week(app));
     }
-    if app.search && app.query.text.starts_with('>') {
+    if app.search.is_some() && app.query.text.starts_with('>') {
         return commands(app);
     }
     let Some(page) = &app.page else {
@@ -79,23 +79,15 @@ pub fn view(app: &App) -> View<'_> {
 
 /// A command entered after a greater-than sign never changes or runs task content.
 fn commands(app: &App) -> View<'_> {
-    let term = app.query.text.trim_start_matches('>').trim().to_lowercase();
     let mut results = column![small("Commands")].spacing(4);
-    for (name, intent) in [
-        ("New task", Ui::New(Creation::Task)),
-        ("New chore", Ui::New(Creation::Chore)),
-        ("Log work", Ui::New(Creation::Log)),
-        ("Today", Ui::Nav(Pane::Today)),
-        ("Upcoming", Ui::Nav(Pane::Upcoming)),
-        ("History", Ui::Nav(Pane::History)),
-        ("Insights", Ui::Nav(Pane::Insights)),
-        ("Organize", Ui::Panel(Panel::Organize)),
-        ("Settings", Ui::Panel(Panel::Settings)),
-        ("Lock vault", Ui::Panel(Panel::ConfirmLock)),
-    ] {
-        if name.to_lowercase().contains(&term) {
-            results = results.push(action(icon::command(), name, intent, Kind::Quiet).width(Fill));
-        }
+    let mut found = false;
+    for (name, intent) in crate::app::search::commands(&app.query.text) {
+        let kind = if found { Kind::Quiet } else { Kind::Active };
+        results = results.push(action(icon::command(), name, intent, kind).width(Fill));
+        found = true;
+    }
+    if !found {
+        results = results.push(small("No matching commands. Press Escape to return."));
     }
     scrollable(results).height(Fill).into()
 }
@@ -181,7 +173,7 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
     if app.query.date != app.today() {
         controls = controls.push(labelled("Today", Ui::Today, Kind::Active));
     }
-    if app.search {
+    if app.search.is_some() {
         controls = controls.push(small("Type > for commands"));
     }
     if app.size.width >= 820. {
@@ -199,7 +191,7 @@ fn empty(app: &App) -> View<'_> {
     let filtered = app.query.view.is_some()
         || app.query.category.is_some()
         || app.query.parent.is_some()
-        || app.search;
+        || app.search.is_some();
     let (title, detail) = if filtered {
         ("No matches", "Try a different search or clear the filter.")
     } else {

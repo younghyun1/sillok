@@ -45,6 +45,18 @@ function createWorkspace(props: SessionProps) {
   const [saved, setSaved] = createSignal<Draft>();
   const [selected, setSelected] = createSignal<Card[]>([]);
   const [trail, setTrail] = createSignal<Query["after"][]>([]);
+  type Position = { query: Query; trail: Query["after"][]; selected: Pick<Card, "key" | "version">[]; scroll: number; focus?: string };
+  let pending: Position | undefined;
+  function bookmark(scroll: number, focus?: string) {
+    const saved: Position = { query: query(), trail: trail(), selected: selected().map(({ key, version }) => ({ key, version })),
+      scroll, ...(focus ? { focus } : {}) };
+    return () => {
+      pending = saved;
+      setSelected([]);
+      setTrail(saved.trail);
+      setQuery({ ...saved.query });
+    };
+  }
   const key = (item: string) => ({ archive: props.initial.personal, item });
   const prefKey = key("15508459-1b2c-4511-90fb-41125051868a");
   const draftKey = key("5a5f6752-0902-478d-a44e-401ce4756772");
@@ -83,6 +95,21 @@ function createWorkspace(props: SessionProps) {
       if (latest.generation !== view.generation) { reload(); return; }
       setState(latest);
       setPage(view);
+      const restore = pending;
+      if (restore) {
+        pending = undefined;
+        setSelected(view.items.filter(row => restore.selected.some(card =>
+          row.key.archive === card.key.archive && row.key.item === card.key.item && row.version === card.version)));
+        requestAnimationFrame(() => {
+          if (number !== revision) return;
+          const content = document.getElementById("content");
+          if (!content) return;
+          const focus = restore.focus ? document.getElementById(restore.focus) : null;
+          (focus ?? content).focus({ preventScroll: true });
+          content.scrollTop = restore.scroll;
+        });
+        return;
+      }
       setSelected(old => old.filter(card => view.items.some(row =>
         row.key.archive === card.key.archive && row.key.item === card.key.item && row.version === card.version)));
     } catch (error) {
@@ -93,6 +120,7 @@ function createWorkspace(props: SessionProps) {
   }
 
   function filter(input: Partial<Query>): void {
+    pending = undefined;
     if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
     setSelected([]);
     setTrail([]);
@@ -100,6 +128,7 @@ function createWorkspace(props: SessionProps) {
   }
 
   function turn(next: boolean): void {
+    pending = undefined;
     const cursor = next ? page()?.next : trail().at(-1);
     if (cursor === undefined || (next && !cursor)) return;
     const previous = query().after;
@@ -215,7 +244,7 @@ function createWorkspace(props: SessionProps) {
   });
 
   return { client, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
-    query, filter, turn, trail, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
+    query, filter, turn, trail, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
     act, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
 

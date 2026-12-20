@@ -27,13 +27,28 @@ impl App {
         self.error = None;
         self.search_revision += 1;
         let mut reset = true;
+        if self.search.is_some() && matches!(intent, Ui::Clear) {
+            return self.end_search();
+        }
+        if matches!(
+            intent,
+            Ui::Nav(_)
+                | Ui::View(_)
+                | Ui::Group(..)
+                | Ui::Trend(_)
+                | Ui::Children(_)
+                | Ui::Scope(_)
+        ) {
+            self.query.text.clear();
+            self.search = None;
+        }
+        self.anchor = None;
         match intent {
             Ui::Nav(pane) => {
                 self.query.pane = pane;
                 self.query.date = self.today();
                 self.query.text.clear();
                 self.clear_filters();
-                self.search = false;
             }
             Ui::Group(archive, id) => {
                 self.clear_filters();
@@ -47,7 +62,6 @@ impl App {
                 self.query.archive = Some(key.archive);
                 self.query.text.clear();
                 self.query.only = Some(key);
-                self.search = false;
             }
             Ui::Children(key) => {
                 self.clear_filters();
@@ -68,27 +82,23 @@ impl App {
             Ui::Clear => {
                 self.clear_filters();
                 self.query.text.clear();
-                self.search = false;
             }
-            Ui::ToggleSearch(all) => {
-                if all {
-                    self.query.archive = None;
-                    self.query.pane = Pane::Search;
-                    self.clear_filters();
-                }
-                self.panel = Panel::Main;
-                self.search = true;
-                self.query.after = None;
-                self.cursors.clear();
-                return Task::batch([self.fetch(), operation::focus("search")]);
-            }
+            Ui::ToggleSearch(all) => return self.start_search(all),
             Ui::Search(text) => {
+                if self.search.is_none() {
+                    return Task::none();
+                }
                 self.park();
+                self.bulk.clear();
                 self.query.text = text;
                 self.query.after = None;
                 self.cursors.clear();
                 self.offset = 0.;
                 self.revision += 1;
+                if self.query.text.starts_with('>') {
+                    self.loading = false;
+                    return Task::none();
+                }
                 return later(105, Message::Search(self.search_revision));
             }
             Ui::Date(day) => {
@@ -181,7 +191,7 @@ impl App {
                 }
             }
             Panel::ConfirmDelete => self.panel = Panel::Editor,
-            Panel::Main if self.search => return self.navigate(Ui::Clear),
+            Panel::Main if self.search.is_some() => return self.navigate(Ui::Clear),
             Panel::Main => self.bulk.clear(),
             Panel::Editor => {
                 self.panel = Panel::Main;

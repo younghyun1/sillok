@@ -217,7 +217,7 @@ function TaskRow(props: { card: Card; archive: string; selecting: boolean; selec
       <input type="checkbox" checked={selected()} disabled={!canEdit()} aria-label={"Select " + row().title}
         onClick={e => props.select(row(), e.shiftKey)} />
     </Show>
-    <button class="row-open" title={row().title} onKeyDown={move}
+    <button class="row-open" id={`entry-${row().key.archive}-${row().key.item}`} title={row().title} onKeyDown={move}
       onClick={e => (props.selecting || e.shiftKey) && canEdit() ? props.select(row(), e.shiftKey) : void app.open(row().key)}>
       <span class="title-line">
         <Show when={row().icon}><span class="glyph">{row().icon}</span></Show>

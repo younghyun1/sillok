@@ -23,6 +23,7 @@ pub mod receive;
 pub mod reduce;
 pub mod refresh;
 pub mod reports;
+pub mod search;
 pub mod sharing;
 #[cfg(test)]
 mod tests;

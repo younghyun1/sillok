@@ -165,6 +165,10 @@ impl App {
     /// New queries cancel old responses by revision. Local page and report sizes are independent.
     pub fn fetch(&mut self) -> Task<Message> {
         self.revision += 1;
+        if self.search.is_some() && self.query.text.starts_with('>') {
+            self.loading = false;
+            return Task::none();
+        }
         self.loading = true;
         self.now = Timestamp::now();
         let days = cache::span(&self.query, self.days);
@@ -244,8 +248,9 @@ impl App {
         self.bulk
             .retain(|key| page.items.iter().any(|v| v.key == *key));
         self.cache.loaded(&self.query, 0, self.now);
+        let task = self.anchor_page(&page);
         self.page = Some(page);
-        Task::none()
+        task
     }
 
     /// The undo slot is ephemeral. Expiry never deletes the historical event.

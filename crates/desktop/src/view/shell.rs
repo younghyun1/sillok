@@ -118,12 +118,20 @@ fn toolbar(app: &App) -> View<'_> {
         head = head.push(glyph(icon::menu(), "Navigation", Ui::Panel(Panel::Menu)));
     }
     let narrow = app.size.width < 600.;
-    if app.search {
+    if app.search.is_some() {
         return head
             .push(
-                input("Search tasks and notes", &app.query.text, Ui::Search)
-                    .id("search")
-                    .on_submit(Ui::OpenFocused),
+                input(
+                    if app.query.pane == Pane::Search {
+                        "Search all archives or type >"
+                    } else {
+                        "Filter this view"
+                    },
+                    &app.query.text,
+                    Ui::Search,
+                )
+                .id("search")
+                .on_submit(Ui::OpenFocused),
             )
             .push(glyph(icon::x(), "End search", Ui::Clear))
             .into();

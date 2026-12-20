@@ -25,6 +25,7 @@ export function Frame(props: { children: Element }) {
   const [drawer, setDrawer] = createSignal(false);
   const [searching, setSearching] = createSignal(false);
   const [input, setInput] = createSignal("");
+  let restore: (() => void) | undefined;
   let search: HTMLInputElement | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   const selected = () => location.pathname === "/settings" ? "settings" :
@@ -32,6 +33,7 @@ export function Frame(props: { children: Element }) {
 
   function select(pane: Pane, fields: Partial<Query> = {}): void {
     clearTimeout(searchTimer);
+    restore = undefined;
     setSearching(false);
     setInput("");
     setDrawer(false);
@@ -42,9 +44,28 @@ export function Frame(props: { children: Element }) {
 
   function find(global: boolean): void {
     setDrawer(false);
-    if (global) select("search");
+    if (!restore) {
+      const path = location.pathname;
+      const active = document.activeElement;
+      const reset = app.bookmark(document.getElementById("content")?.scrollTop ?? 0,
+        active?.classList.contains("row-open") ? active.id : undefined);
+      restore = () => { reset(); void navigate(path, { scroll: false }); };
+    }
+    if (global) {
+      clearTimeout(searchTimer);
+      app.filter({ pane: "search", text: input(), archive: null, category: null, view: null, parent: null });
+      void navigate("/");
+    }
     setSearching(true);
     onSettled(() => { search?.focus(); search?.select(); });
+  }
+
+  function cancelSearch(): void {
+    clearTimeout(searchTimer);
+    setSearching(false);
+    setInput("");
+    restore?.();
+    restore = undefined;
   }
 
   function narrow(text: string): void {
@@ -62,7 +83,7 @@ export function Frame(props: { children: Element }) {
       else find(event.key.toLowerCase() === "k");
     } else if (event.key === "Escape") {
       setDrawer(false);
-      if (searching()) { setSearching(false); narrow(""); }
+      if (searching()) { cancelSearch(); }
       else app.setSelected([]);
     }
   }
@@ -152,8 +173,8 @@ export function Frame(props: { children: Element }) {
       </div>
       <Show when={searching()}><div class="searchbar">
         <input ref={el => { search = el; }} type="search" aria-label="Search tasks" value={input()}
-          placeholder="Search titles, notes and tags" maxlength={128} onInput={e => narrow(e.currentTarget.value)} />
-        <button aria-label="Clear filter" class="square" onClick={() => { setSearching(false); narrow(""); }}><Icon name={X} /></button>
+          placeholder={app.query().pane === "search" ? "Search all archives" : "Filter this view"} maxlength={128} onInput={e => narrow(e.currentTarget.value)} />
+        <button aria-label="Clear filter" class="square" onClick={() => { cancelSearch(); }}><Icon name={X} /></button>
       </div></Show>
       <Show when={!demo && !app.readonly && app.loaded() && !app.prefs().quiet}><Reminders /></Show>
       <Show when={app.saved() && !app.form() && !app.readonly}>

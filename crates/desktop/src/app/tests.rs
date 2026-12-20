@@ -123,3 +123,46 @@ fn migration_requires_rollback_review_and_kit_confirmation() {
     assert!(gate.stage == Stage::Kit);
     assert!(gate.ready(false).is_err());
 }
+
+#[test]
+fn escape_restores_the_filtered_list_after_global_search() {
+    use super::{events::Ui, model::App};
+    use sillok_core::client::{Cursor, Pane, Ref};
+    let (mut app, initial) = App::new(std::sync::Arc::from(std::path::Path::new("unused")));
+    drop(initial);
+    let key = Ref {
+        archive: Uuid::from_u128(1),
+        item: Uuid::from_u128(2),
+    };
+    app.query.archive = Some(key.archive);
+    app.query.parent = Some(key);
+    app.query.pane = Pane::All;
+    app.query.after = Some(Cursor {
+        lane: 0,
+        updated: 12,
+        key,
+    });
+    app.cursors.push(None);
+    app.selected = Some(key);
+    app.bulk.insert(key);
+    app.offset = 216.;
+    let before = app.query.clone();
+    drop(app.navigate(Ui::ToggleSearch(true)));
+    assert_eq!(app.query.pane, Pane::Search);
+    assert!(app.query.archive.is_none() && app.bulk.is_empty());
+    drop(app.navigate(Ui::Search("find".into())));
+    drop(app.navigate(Ui::ToggleSearch(true)));
+    drop(app.back());
+    assert!(app.search.is_none() && app.anchor.is_some());
+    assert_eq!(before, app.query);
+    assert_eq!(app.selected, Some(key));
+    assert_eq!(app.cursors, vec![None]);
+    assert!(app.bulk.contains(&key));
+}
+
+#[test]
+fn command_filter_is_not_content() {
+    use super::search::commands;
+    assert_eq!(commands("> new CH").next().map(|c| c.0), Some("New chore"));
+    assert_eq!(commands("> not-a-command").count(), 0);
+}
