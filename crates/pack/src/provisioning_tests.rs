@@ -119,3 +119,50 @@ fn recovery_is_temporary_and_separate_from_service_secrets() -> io::Result<()> {
     assert!(!isolated.join("account.key").exists() && !isolated.join("runtime.dsn").exists());
     Ok(())
 }
+
+#[test]
+fn wal_archiving_requires_explicit_private_and_non_overwriting_enrollment() -> io::Result<()> {
+    let dir = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let output = dir.path().join("server");
+    assert!(deploy::wal(dir.path()).is_err());
+    match deploy::create(&output, "https://sillok.example.org") {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let path = output.join("wal.key");
+    assert!(!path.exists());
+    match fs::set_permissions(&output, fs::Permissions::from_mode(0o750)) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    assert!(deploy::wal(&output).is_err());
+    assert!(!path.exists());
+    match fs::set_permissions(&output, fs::Permissions::from_mode(0o700)) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match deploy::wal(&output) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let original = match fs::read(&path) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(matches!(data_encoding::HEXLOWER.decode(&original), Ok(bytes) if bytes.len()==32));
+    assert!(deploy::wal(&output).is_err());
+    let stored = match fs::read(path) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(stored == original);
+    let env = match fs::read(output.join("compose.env")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(!env.windows(original.len()).any(|chunk| chunk == original));
+    Ok(())
+}

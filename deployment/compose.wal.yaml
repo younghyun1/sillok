@@ -1,0 +1,45 @@
+# Append only to the socket-only primary. Never reuse its archive root for another cluster.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - listen_addresses=
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300s
+      - -c
+      - >-
+        archive_command=test -s /run/secrets/wal_key &&
+        sha256sum --status -c "/opt/sillok/wal-g/$$(dpkg --print-architecture).sha256" &&
+        /usr/local/bin/wal-g wal-push "$$PGDATA/%p" &&
+        sync -f /mnt/sillok-wal
+    environment:
+      WALG_FILE_PREFIX: /mnt/sillok-wal
+      WALG_COMPRESSION_METHOD: zstd
+      WALG_LIBSODIUM_KEY_PATH: /run/secrets/wal_key
+      WALG_LIBSODIUM_KEY_TRANSFORM: hex
+      WALG_DOWNLOAD_CONCURRENCY: "1"
+      WALG_UPLOAD_CONCURRENCY: "1"
+      WALG_UPLOAD_DISK_CONCURRENCY: "1"
+      WALG_PREVENT_WAL_OVERWRITE: "true"
+    secrets: [wal_key]
+    volumes:
+      - type: bind
+        source: ${SILLOK_WALG:?Provide the verified WAL-G executable}
+        target: /usr/local/bin/wal-g
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./postgresql/wal-g:/opt/sillok/wal-g:ro
+      - type: bind
+        source: ${SILLOK_WAL_DIR:?Mount a dedicated external archive directory}
+        target: /mnt/sillok-wal
+        bind:
+          create_host_path: false
+secrets:
+  wal_key:
+    file: ${SILLOK_SECRETS:?Set the deployment directory}/wal.key

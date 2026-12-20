@@ -1,6 +1,7 @@
 //! Reproducible development bundles. No signing, installing, uploading or release builds.
 mod android;
 mod apple;
+mod credentials;
 mod deploy;
 mod desktop;
 mod native;
@@ -36,6 +37,11 @@ enum Action {
     },
     /// Create disposable socket credentials for an isolated database restore.
     ConfigureRecovery {
+        #[arg(long)]
+        directory: std::path::PathBuf,
+    },
+    /// Generate a separate encryption key for optional continuous WAL archiving.
+    ConfigureWal {
         #[arg(long)]
         directory: std::path::PathBuf,
     },
@@ -78,6 +84,7 @@ fn execute(command: Action) -> io::Result<()> {
     if !matches!(
         &command,
         Action::ConfigureRecovery { .. }
+            | Action::ConfigureWal { .. }
             | Action::ConfigureValkey { .. }
             | Action::Configure { .. }
     ) {
@@ -89,6 +96,7 @@ fn execute(command: Action) -> io::Result<()> {
     }
     match command {
         Action::ConfigureRecovery { directory } => deploy::recovery(&directory),
+        Action::ConfigureWal { directory } => deploy::wal(&directory),
         Action::ConfigureValkey { directory } => deploy::valkey(&directory),
         Action::Configure { directory, origin } => deploy::create(&directory, &origin),
         Action::Relay { web } => relay::stage(web),

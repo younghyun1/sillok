@@ -1,12 +1,8 @@
 //! Prepare a new private directory for one relay and its local account store.
 //! No account is created, and no key is written inside the source tree.
 
-use data_encoding::BASE64URL_NOPAD;
-use std::{
-    fs,
-    io::{self, Write},
-    path::Path,
-};
+use super::credentials::{existing, token, wal_key, write};
+use std::{fs, io, path::Path};
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -25,45 +21,6 @@ fn origin(input: &str) -> io::Result<Url> {
             "Use a canonical HTTPS origin with a DNS host and no trailing slash",
         )),
     }
-}
-
-/// Each role receives an independent 256-bit random secret.
-fn token() -> io::Result<Zeroizing<String>> {
-    let mut key = Zeroizing::new([0; 32]);
-    if getrandom::fill(key.as_mut()).is_err() {
-        return Err(io::Error::other("Secure random generator unavailable"));
-    }
-    Ok(Zeroizing::new(BASE64URL_NOPAD.encode(key.as_ref())))
-}
-
-/// Each Compose service mounts individual files as different users. Only the owner may traverse the directory.
-fn write(dir: &Path, name: &str, value: &str) -> io::Result<()> {
-    let path = dir.join(name);
-    let mut file = match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    match file.write_all(value.as_bytes()) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    match file.sync_all() {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        match file.set_permissions(fs::Permissions::from_mode(0o444)) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
 }
 
 /// Pair the password used by PostgreSQL setup with a socket-only client credential.
@@ -225,34 +182,10 @@ pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
 /// The server sees only a password digest and may serve two operations on the dedicated key prefix.
 pub(crate) fn valkey(directory: &Path) -> io::Result<()> {
     use sha2::{Digest, Sha256};
-    if !cfg!(unix) || !directory.is_absolute() {
-        return Err(io::Error::other("Specify a private deployment directory"));
-    }
-    let canonical = match directory.canonicalize() {
+    let canonical = match existing(directory) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let metadata = match directory.symlink_metadata() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    if !metadata.is_dir()
-        || canonical.ancestors().any(|path| path.join(".git").exists())
-        || !canonical.join("runtime.dsn").is_file()
-    {
-        return Err(io::Error::other(
-            "Use an existing private Sillok deployment outside version control",
-        ));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o077 != 0 {
-            return Err(io::Error::other(
-                "Deployment directory must be private to its owner",
-            ));
-        }
-    }
     for filename in ["valkey.secret", "valkey.acl"] {
         let exists = match canonical.join(filename).try_exists() {
             Ok(value) => value,
@@ -276,4 +209,17 @@ pub(crate) fn valkey(directory: &Path) -> io::Result<()> {
         Err(error) => return Err(error),
     }
     write(&canonical, "valkey.acl", &acl)
+}
+
+/// Add one independent WAL encryption key without replacing any earlier backup credentials.
+pub(crate) fn wal(directory: &Path) -> io::Result<()> {
+    let canonical = match existing(directory) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let secret = match wal_key() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    write(&canonical, "wal.key", &secret)
 }

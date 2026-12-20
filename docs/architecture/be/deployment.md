@@ -76,7 +76,7 @@ ln "$backup.partial" "$backup"
 rm "$backup.partial"
 ```
 
-A failed pipeline leaves a partial file. The `fetch` mode needs enough WAL retained throughout the copy. For continuous recovery, set up [WAL archiving and point-in-time restore](https://www.postgresql.org/docs/current/continuous-archiving.html) on protected storage and monitor archive lag, continuity, space and failed checkpoints. A periodic base backup by itself cannot satisfy a 15-minute loss target. Measure time through owner reconciliation, including unresponsive owners, when assessing a two-hour restoration objective.
+A failed pipeline leaves a partial file. The `fetch` mode needs enough WAL retained throughout the copy. For continuous recovery, configure [encrypted WAL archiving](wal-archive.md) before taking the backup and monitor archive lag, continuity, space and failed checkpoints. A periodic base backup by itself cannot satisfy a 15-minute loss target. Measure time through owner reconciliation, including unresponsive owners, when assessing a two-hour restoration objective.
 
 ## Restoring a relay
 
@@ -101,7 +101,7 @@ age -d -i "$identity" "$backup" |
     pg_verifybackup "$PGDATA"'
 ```
 
-Stop if either command fails. [pg_verifybackup](https://www.postgresql.org/docs/current/app-pgverifybackup.html) checks the manifest and required WAL. A successful result still needs a startup and application drill. If applying later archived WAL, complete that step on the isolated cluster before fencing. Check the selected recovery point, time and database identity. Never allow two primaries to publish.
+Stop if either command fails. [pg_verifybackup](https://www.postgresql.org/docs/current/app-pgverifybackup.html) checks the manifest and required WAL. A successful result still needs a startup and application drill. If applying later archived WAL, [select and recover to a verified point](wal-archive.md#recover-to-an-explicit-position) on the isolated cluster before fencing. Check the selected recovery point, time and database identity. Never allow two primaries to publish.
 
 ```bash
 "${offline[@]}" up -d --wait postgres

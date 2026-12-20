@@ -1,0 +1,51 @@
+# Append only to compose.recovery.yaml. Target one explicit point on the backup timeline.
+services:
+  postgres:
+    command:
+      - -c
+      - listen_addresses=
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - archive_mode=off
+      - -c
+      - hot_standby=off
+      - -c
+      - recovery_target_timeline=current
+      - -c
+      - recovery_target_lsn=${SILLOK_RECOVERY_LSN:?Specify a verified recovery LSN}
+      - -c
+      - recovery_target_inclusive=on
+      - -c
+      - recovery_target_action=promote
+      - -c
+      # WAL-G returns 74 for a missing object. Any other failure must abort startup.
+      - >-
+        restore_command=test -s /run/secrets/wal_key &&
+        sha256sum --status -c "/opt/sillok/wal-g/$$(dpkg --print-architecture).sha256" || exit 126;
+        /usr/local/bin/wal-g wal-fetch "%f" "$$PGDATA/%p" ||
+        { test "$$?" = 74 && exit 1; exit 126; }
+    environment:
+      WALG_FILE_PREFIX: /mnt/sillok-wal
+      WALG_COMPRESSION_METHOD: zstd
+      WALG_LIBSODIUM_KEY_PATH: /run/secrets/wal_key
+      WALG_LIBSODIUM_KEY_TRANSFORM: hex
+      WALG_DOWNLOAD_CONCURRENCY: "1"
+    secrets: [wal_key]
+    volumes:
+      - type: bind
+        source: ${SILLOK_WALG:?Provide the verified WAL-G executable}
+        target: /usr/local/bin/wal-g
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./postgresql/wal-g:/opt/sillok/wal-g:ro
+      - type: bind
+        source: ${SILLOK_WAL_DIR:?Mount a dedicated external archive directory}
+        target: /mnt/sillok-wal
+        read_only: true
+        bind:
+          create_host_path: false
+secrets:
+  wal_key:
+    file: ${SILLOK_SECRETS:?Set the deployment directory}/wal.key
