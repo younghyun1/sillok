@@ -62,12 +62,21 @@ impl Mobile {
     /// Verify every page and signed checkpoint without installing the archive.
     pub async fn verify_backup(&self, source: String, recovery: String) -> Result<()> {
         let code = Zeroizing::new(recovery);
-        self.offline(move |_| {
+        self.offline(move |path| {
             let kit = match Kit::parse(&code) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
-            Vault::check_backup(Path::new(&source), &kit)
+            let parent = match path.parent() {
+                Some(value) => value,
+                None => {
+                    return Err(SillokError::datashape(
+                        "private_path",
+                        "Missing private backup directory.",
+                    ));
+                }
+            };
+            Vault::check_backup_in(Path::new(&source), &kit, parent)
         })
         .await
     }

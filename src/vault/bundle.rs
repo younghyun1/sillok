@@ -123,7 +123,13 @@ impl Vault {
     /// Exercise the same open, replay and signature checks in an isolated
     /// temporary directory. No helper, notifications or network are started.
     pub fn check_backup(source: &Path, kit: &Kit) -> Result<(), Error> {
-        let stage = match Stage::load(source, kit, tempfile::tempdir()) {
+        Self::check_backup_in(source, kit, &std::env::temp_dir())
+    }
+
+    /// Use an app-private scratch directory on sandboxed devices where the
+    /// process-wide temporary directory may not be writable.
+    pub fn check_backup_in(source: &Path, kit: &Kit, scratch: &Path) -> Result<(), Error> {
+        let stage = match Stage::load(source, kit, tempfile::tempdir_in(scratch)) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
