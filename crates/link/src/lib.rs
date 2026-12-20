@@ -1,0 +1,47 @@
+//! Shared HTTPS transport, WebSocket hints and native account authorization.
+#![forbid(unsafe_code)]
+pub mod origin;
+pub mod tls;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Diagnostic messages never include credentials, response bodies or authentication URLs.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("expected a single HTTPS service origin")]
+    Origin,
+    #[error("invalid trust anchor or key file")]
+    Trust,
+    #[error("secure transport negotiation failed")]
+    Tls(#[from] rustls::Error),
+    #[error("service request failed")]
+    Request(#[from] reqwest::Error),
+    #[error("invalid service response")]
+    Json(#[from] serde_json::Error),
+    #[error("service response exceeded its size limit")]
+    Limit,
+    #[error("server rejected the operation")]
+    Rejected(u16),
+    #[error("service authentication failed")]
+    Authentication,
+    #[error("device or membership revoked")]
+    Revoked,
+    #[error("connection unavailable")]
+    Offline,
+    #[error("unexpected service identity or cursor")]
+    Integrity,
+    #[error("invalid signed object")]
+    Protocol(#[from] sillok_wire::Error),
+    #[error("local communication failed")]
+    Io(#[from] std::io::Error),
+}
+
+impl Error {
+    /// Authentication and integrity errors must not authorize an alternate transport.
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self,
+            Self::Offline | Self::Rejected(408 | 425 | 429 | 500..=599)
+        )
+    }
+}

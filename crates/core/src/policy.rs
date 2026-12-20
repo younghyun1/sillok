@@ -56,7 +56,11 @@ pub enum History {
 impl History {
     /// Reject grants that reuse the previous cohort or fail to advance its epoch.
     pub fn check(self, previous: Scope, next: Scope, past_keys: usize) -> Result<()> {
-        if previous.archive != next.archive || next.stream.is_nil() || next.epoch <= 0 {
+        if (self != Self::New && previous.archive != next.archive)
+            || next.archive.is_nil()
+            || next.stream.is_nil()
+            || next.epoch <= 0
+        {
             return Err(Error::Denied);
         }
         let same = previous.stream == next.stream;

@@ -1,0 +1,29 @@
+[package]
+name = "sillok-link"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native Sillok secure transport and service client"
+
+[lints]
+workspace = true
+
+[dependencies]
+sillok-core.workspace = true
+sillok-wire.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+url.workspace = true
+tokio-tungstenite.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+futures-util = {workspace = true, features = ["sink"]}
+uuid.workspace = true
+jiff.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+tracing.workspace = true
+data-encoding.workspace = true
