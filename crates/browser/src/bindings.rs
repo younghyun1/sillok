@@ -106,7 +106,7 @@ impl Unlock {
 /// Persistent state lives in the encrypted snapshot. Each HTTP round has a single continuation.
 #[wasm_bindgen]
 pub struct Browser {
-    index: Index,
+    index: Option<Index>,
     vault: Vault,
     flow: Flow,
     saved: Option<u64>,
@@ -116,7 +116,7 @@ impl Browser {
     /// Force an initial checkpoint to handle migrations and recovery.
     fn ready(index: Index, vault: Vault) -> Self {
         Self {
-            index,
+            index: Some(index),
             vault,
             flow: Flow::default(),
             saved: None,
@@ -125,7 +125,10 @@ impl Browser {
 
     /// Skip read-only checkpoints. A staged commit must be acknowledged before the next operation.
     fn delta(&mut self) -> Result<Option<String>> {
-        if !self.index.ready() {
+        let Some(index) = &mut self.index else {
+            return Err(Error::Invalid);
+        };
+        if !index.ready() {
             return Err(Error::Pending);
         }
         let changed = self.vault.changes();
@@ -136,7 +139,7 @@ impl Browser {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let update = match self.index.stage(&bytes) {
+        let update = match index.stage(&bytes) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -154,6 +157,20 @@ impl Browser {
 
 #[wasm_bindgen]
 impl Browser {
+    /// Synthetic mode has no disk key and cannot start a network operation.
+    pub fn example(zone: &str) -> Export<Self> {
+        let vault = match crate::local::synthetic(zone) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        Ok(Self {
+            index: None,
+            vault,
+            flow: Flow::default(),
+            saved: None,
+        })
+    }
+
     /// Start an empty account. Initial persistence uses a compare-and-set with an absent base.
     #[wasm_bindgen(constructor)]
     pub fn new(password: &str, recovery: &str) -> Export<Self> {
@@ -183,7 +200,10 @@ impl Browser {
             Ok(value) => value,
             Err(_) => return Err(Error::Invalid.into()),
         };
-        match self.index.published(id) {
+        let Some(index) = &mut self.index else {
+            return Err(Error::Invalid.into());
+        };
+        match index.published(id) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
@@ -193,7 +213,7 @@ impl Browser {
 
     /// Serve local requests between network steps, even when the relay is offline.
     pub fn dispatch(&mut self, kind: &str, body: &str) -> Export<String> {
-        if !self.index.ready() {
+        if self.index.as_ref().is_some_and(|i| !i.ready()) {
             return Err(Error::Pending.into());
         }
         if body.len() > 256 * 1024 {
@@ -208,7 +228,7 @@ impl Browser {
 
     /// Directly pass the response text to Rust to avoid re-encoding signed data in JavaScript.
     pub fn network(&mut self, kind: &str, body: &str, origin: &str) -> Export<String> {
-        if !self.index.ready() {
+        if self.index.as_ref().is_none_or(|i| !i.ready()) {
             return Err(Error::Pending.into());
         }
         let result = match self.flow.drive(&mut self.vault, kind, body, origin) {

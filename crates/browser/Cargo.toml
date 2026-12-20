@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-sillok.workspace = true
+sillok = { workspace = true, features = ["synthetic"] }
 sillok-core.workspace = true
 sillok-wire.workspace = true
 sillok-forms.workspace = true

@@ -10,7 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
-sillok.workspace = true
+sillok = { workspace = true, features = ["synthetic"] }
 sillok-relay = { path = "../relay", features = ["quic"] }
 sillok-link = { workspace = true, features = ["quic"] }
 sillok-wire.workspace = true

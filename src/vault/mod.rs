@@ -49,6 +49,8 @@ pub mod reservation;
 pub mod samples;
 pub mod schema;
 pub mod selection;
+#[cfg(feature = "synthetic")]
+pub mod synthetic;
 pub mod work;
 #[cfg(test)]
 mod write_tests;

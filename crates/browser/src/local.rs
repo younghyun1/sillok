@@ -212,3 +212,15 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
         _ => Err(Error::Invalid),
     }
 }
+/// A separate in-memory image is populated using only the time zone, local clock and generated IDs.
+pub(crate) fn synthetic(zone: &str) -> Result<Vault> {
+    let mut vault = match Vault::memory(Uuid::now_v7(), None) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match sillok::vault::synthetic::populate(&mut vault, zone, Timestamp::now()) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(vault)
+}

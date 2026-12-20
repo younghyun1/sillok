@@ -139,4 +139,15 @@ AGENTS.md
 # XcodeGen and local build output
 /platform/ios/*.xcodeproj/
 /platform/ios/DerivedData/
+# Browser source manifests and local development output
+!/platform/web/package.json
+!/platform/web/package-lock.json
+!/platform/web/tsconfig*.json
+/platform/web/src/wasm/
+/platform/web/public/brand/
+/platform/web/dist/
+/platform/web/demo/
+/platform/web/test-results/
+/platform/web/playwright-report/
+
 

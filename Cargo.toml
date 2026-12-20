@@ -106,6 +106,9 @@ manual_unwrap_or = "allow"
 manual_unwrap_or_default = "allow"
 manual_ok_err = "allow"
 
+[features]
+synthetic = []
+
 [dependencies]
 sillok-core.workspace = true
 sillok-wire.workspace = true

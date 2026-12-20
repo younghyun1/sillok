@@ -1,0 +1,27 @@
+{
+  "name": "sillok-web",
+  "private": true,
+  "type": "module",
+  "version": "2.0.0-alpha.1",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "stage": "vite build --mode development",
+    "demo": "vite build --mode demo",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "test": "node --test tests/*.test.ts",
+    "browser": "playwright test"
+  },
+  "dependencies": {
+    "@solidjs/router": "2.0.1",
+    "@solidjs/web": "2.0.5",
+    "lucide": "1.94.0",
+    "solid-js": "2.0.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

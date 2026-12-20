@@ -3,6 +3,7 @@ mod android;
 mod apple;
 mod native;
 mod process;
+mod web;
 
 use clap::{Parser, Subcommand};
 use std::{env, io, path::Path, process::ExitCode};
@@ -22,6 +23,8 @@ enum Action {
     Android,
     /// Stage Swift bindings, app icons and both Apple Silicon libraries. Requires Xcode.
     Ios,
+    /// Stage the WASM module, typed bindings and two independent static web distributions.
+    Web,
 }
 
 fn main() -> ExitCode {
@@ -55,5 +58,6 @@ fn execute(command: Action) -> io::Result<()> {
         }
         Action::Android => android::stage(),
         Action::Ios => apple::stage(),
+        Action::Web => web::stage(),
     }
 }

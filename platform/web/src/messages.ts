@@ -1,0 +1,56 @@
+import type { Card, Change, Connections, Control, Detail, Draft, Entry, Occasion, Open, Outcome,
+  Page, Patch, Peer, Query, Ref, Report, Result, State } from "./model.ts";
+
+export const demo = import.meta.env.MODE === "demo";
+export type Identify = { password: string; recovery: string; previous: string; file?: Blob; readonly: boolean };
+export type StateOfStorage = { exists: boolean; durable: boolean };
+export type Callback = { code: string; state: string; invite: string | null };
+export type Saved = { key: Ref; modified: number; content: string };
+export type Target = { item: Card["key"]["item"]; base: string; id: string };
+
+// The names and payloads mirror the Rust request enum and browser-specific form helpers.
+export interface Local {
+  state: [undefined, State];
+  connections: [undefined, Connections];
+  members: [string, Peer[]];
+  page: [Query, Page];
+  report: [{ query: Query; days: number }, Report];
+  history: [{ key: Ref; before: number | null }, [number, Entry][]];
+  detail: [Ref, Detail];
+  archive: [{ name: string; shared: boolean }, string];
+  patch: [{ archive: string; targets: Target[]; action: Patch }, number];
+  act: [{ id: string; occasion: Occasion; outcome: Outcome; supersedes: string | null }, number];
+  save: [{ archive: string; mutations: { id: string; change: Change }[] }, number];
+  mute: [{ key: Ref; muted: boolean }, number];
+  resume: [Ref, Saved | null];
+  draft: [{ key: Ref; content: string }, undefined];
+  doctor: [undefined, undefined];
+}
+
+export interface Calls {
+  inspect: [undefined, StateOfStorage];
+  kit: [undefined, string];
+  unlock: [Identify, State];
+  backup: [undefined, Blob];
+  erase: [string, undefined];
+  qr: [string, Uint8Array];
+  request: [{ [K in keyof Local]: { request: K; payload: Local[K][0] } }[keyof Local], unknown];
+  open: [Open, Draft];
+  preview: [Draft, string[]];
+  commit: [Draft, Ref];
+  copy: [Draft, Ref];
+  begin: [undefined, Result];
+  exchange: [Callback, Result];
+  control: [Control, Result];
+  transport: [boolean, undefined];
+  forget: [undefined, undefined];
+  foreground: [boolean, undefined];
+}
+
+export type Call = { [K in keyof Calls]: { id: number; kind: K; body: Calls[K][0] } }[keyof Calls];
+export type Event =
+  | { event: "reply"; id: number; value: unknown }
+  | { event: "error"; id: number; code: string; fatal: boolean }
+  | { event: "update" }
+  | { event: "session"; status: string }
+  | { event: "sealed"; code: string };
