@@ -20,7 +20,7 @@ pub(crate) fn refresh(
 ) -> Result<(), Error> {
     if withdraw {
         match conn.execute("UPDATE delivery SET delivery_state='cancel' WHERE delivery_archive_id=?1 AND delivery_item_id=?2
-            AND delivery_state IN ('claimed','submitted','failed')",params![key.archive,key.item]) {
+            AND delivery_state IN ('reserved','claimed','submitted','failed')",params![key.archive,key.item]) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
@@ -32,7 +32,7 @@ pub(crate) fn refresh(
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    let next = match first(conn, key, account, now) {
+    let next = match first(conn, key, account, now, None) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -61,11 +61,12 @@ pub(crate) fn refresh(
 }
 
 /// Seek by effective boundary. A later version can be scheduled in advance.
-fn first(
+pub(crate) fn first(
     conn: &Connection,
     key: Ref,
     account: Uuid,
     now: Timestamp,
+    after: Option<Timestamp>,
 ) -> Result<Option<Alarm>, Error> {
     let yesterday = match now.checked_sub(SignedDuration::from_hours(24)) {
         Ok(value) => value,
@@ -77,7 +78,7 @@ fn first(
          FROM schedule WHERE schedule_archive_id=?1 AND schedule_item_id=?2 AND schedule_active=1)
          SELECT schedule_revision,r.ledger_body,p.ledger_body,last,
          (SELECT max(delivery_fire_ms) FROM delivery WHERE delivery_archive_id=?1 AND delivery_item_id=?2 AND delivery_revision=schedule_revision
-             AND delivery_state IN ('submitted','claimed','failed','dismissed','acted','withdrawn','cancel'))
+             AND delivery_fire_ms<=?5 AND delivery_state IN ('submitted','claimed','failed','dismissed','acted','withdrawn','cancel'))
          FROM versions JOIN item ON item_archive_id=?1 AND item_id=?2
          JOIN archive ON archive_id=item_archive_id JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?3
          JOIN ledger r ON r.ledger_archive_id=?1 AND r.ledger_id=schedule_revision
@@ -91,7 +92,13 @@ fn first(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut rows = match stmt.query(params![key.archive, key.item, account, millis(yesterday)]) {
+    let mut rows = match stmt.query(params![
+        key.archive,
+        key.item,
+        account,
+        millis(yesterday),
+        millis(now)
+    ]) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -164,6 +171,10 @@ fn first(
                 first.max(yesterday)
             }
             None => yesterday,
+        };
+        let since = match after {
+            Some(t) => since.max(t),
+            None => since,
         };
         let window = candidates::Search {
             now,

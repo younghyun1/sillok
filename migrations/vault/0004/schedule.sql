@@ -100,16 +100,19 @@ CREATE TABLE delivery (
     delivery_due_ms INTEGER NOT NULL,
     delivery_fire_ms INTEGER NOT NULL,
     delivery_expires_ms INTEGER NOT NULL,
-    delivery_state TEXT NOT NULL CHECK(delivery_state IN ('claimed','submitted','failed','cancel','withdrawn','acted','dismissed')),
+    delivery_state TEXT NOT NULL CHECK(delivery_state IN ('reserved','claimed','submitted','failed','cancel','withdrawn','acted','dismissed')),
     delivery_lease_ms INTEGER,
     delivery_platform_id TEXT,
     delivery_attempts INTEGER NOT NULL CHECK(delivery_attempts BETWEEN 1 AND 10),
-    CONSTRAINT delivery_slot_uk UNIQUE(delivery_archive_id,delivery_item_id,delivery_revision,delivery_slot,delivery_fire_ms),
     CONSTRAINT delivery_item_fk FOREIGN KEY(delivery_archive_id,delivery_item_id)
         REFERENCES item(item_archive_id,item_id) ON DELETE CASCADE,
     CONSTRAINT delivery_revision_fk FOREIGN KEY(delivery_archive_id,delivery_revision)
         REFERENCES schedule(schedule_archive_id,schedule_revision)
 ) STRICT, WITHOUT ROWID;
+-- A reservation may be cancelled before its fire time, then legitimately enter the horizon again.
+CREATE UNIQUE INDEX delivery_slot_uk ON delivery(delivery_archive_id,delivery_item_id,delivery_revision,delivery_slot,delivery_fire_ms)
+    WHERE delivery_state NOT IN ('cancel','withdrawn');
+CREATE INDEX delivery_item_fire_idx ON delivery(delivery_archive_id,delivery_item_id,delivery_fire_ms);
 CREATE INDEX delivery_state_idx ON delivery(delivery_state,delivery_lease_ms);
 CREATE INDEX delivery_expiry_idx ON delivery(delivery_expires_ms);
 CREATE INDEX delivery_revision_idx ON delivery(delivery_archive_id,delivery_revision);

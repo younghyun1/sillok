@@ -1,5 +1,8 @@
 //! The public API used by desktop, CLI and the notification helper.
 
+#[path = "routines/mobile.rs"]
+mod mobile;
+
 use jiff::{SignedDuration, Timestamp};
 use sillok::{
     error::SillokError as Error,

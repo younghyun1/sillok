@@ -245,7 +245,7 @@ fn project(conn: &Connection, event: &Event, role: Role, session: Session) -> Re
                         Ok(value) => value,
                         Err(error) => return Err(error.into()),
                     };
-                    match conn.execute("UPDATE delivery SET delivery_state='cancel' WHERE delivery_archive_id=?1 AND delivery_item_id=?2 AND delivery_revision=?3 AND delivery_slot=?4 AND delivery_state IN ('claimed','submitted','failed')",
+                    match conn.execute("UPDATE delivery SET delivery_state='cancel' WHERE delivery_archive_id=?1 AND delivery_item_id=?2 AND delivery_revision=?3 AND delivery_slot=?4 AND delivery_state IN ('reserved','claimed','submitted','failed')",
                         params![key.archive,key.item,action.key.revision,slot]) {
                         Ok(_) => {}
                         Err(error) => return Err(error.into()),

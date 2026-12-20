@@ -176,7 +176,7 @@ fn cancel(conn: &Connection, id: Uuid) -> Result<(), Error> {
     }
     match conn.execute(
         "UPDATE delivery SET delivery_state='cancel' WHERE delivery_archive_id=?1
-        AND delivery_state IN ('claimed','submitted','failed')",
+        AND delivery_state IN ('reserved','claimed','submitted','failed')",
         [id],
     ) {
         Ok(_) => {}

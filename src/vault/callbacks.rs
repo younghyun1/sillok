@@ -140,10 +140,13 @@ impl Vault {
 
 /// The alarm switch and mute remain authoritative even when a banner cannot be withdrawn.
 fn load(conn: &Connection, handle: Uuid, now: Timestamp) -> Result<Activation, Error> {
-    let mut stmt=match conn.prepare_cached("SELECT delivery_archive_id,delivery_item_id,delivery_revision,delivery_slot,deadline_fire_ms FROM delivery
+    let mut stmt=match conn.prepare_cached("SELECT delivery_archive_id,delivery_item_id,delivery_revision,delivery_slot,
+        CASE WHEN deadline_fire_ms>?2 THEN deadline_fire_ms ELSE (SELECT min(d.delivery_fire_ms) FROM delivery d
+        WHERE d.delivery_archive_id=delivery.delivery_archive_id AND d.delivery_item_id=delivery.delivery_item_id
+        AND d.delivery_state IN ('reserved','submitted') AND d.delivery_fire_ms>?2) END FROM delivery
         JOIN preference ON preference_archive_id=delivery_archive_id AND preference_item_id=delivery_item_id AND preference_enabled=1
         LEFT JOIN deadline ON deadline_archive_id=delivery_archive_id AND deadline_item_id=delivery_item_id
-        WHERE delivery_handle=?1 AND delivery_state IN ('claimed','submitted') AND delivery_expires_ms>?2 AND delivery_fire_ms<=?2
+        WHERE delivery_handle=?1 AND delivery_state IN ('reserved','claimed','submitted') AND delivery_expires_ms>?2 AND delivery_fire_ms<=?2
         AND NOT EXISTS(SELECT 1 FROM muted WHERE muted_archive_id=delivery_archive_id AND muted_item_id=delivery_item_id)") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),

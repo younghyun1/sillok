@@ -111,7 +111,7 @@ impl Vault {
 
     /// Persist the withdrawal intent before dropping any keys or stopping the process.
     pub fn cancel_all(&mut self) -> Result<(), Error> {
-        match self.conn.execute("UPDATE delivery SET delivery_state='cancel' WHERE delivery_state IN ('claimed','submitted','failed')",[]) {
+        match self.conn.execute("UPDATE delivery SET delivery_state='cancel' WHERE delivery_state IN ('reserved','claimed','submitted','failed')",[]) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
