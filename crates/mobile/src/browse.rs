@@ -29,6 +29,7 @@ pub struct Browse {
     pub date: String,
     pub zone: String,
     pub search: String,
+    pub area: crate::search::SearchScope,
     pub archive: String,
     pub category: String,
     pub view_archive: String,
@@ -101,6 +102,7 @@ impl Browse {
         };
         let mut query = Query::today(date, self.zone);
         query.text = self.search;
+        query.area = self.area.into();
         query.pane = match self.section {
             PaneKind::Today => Pane::Today,
             PaneKind::All => Pane::All,

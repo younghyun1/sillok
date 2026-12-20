@@ -112,6 +112,7 @@ manual_ok_err = "allow"
 synthetic = []
 
 [dependencies]
+unicode-normalization = { version = "0.1.26", default-features = false }
 sillok-core.workspace = true
 sillok-wire.workspace = true
 data-encoding.workspace = true
@@ -136,14 +137,14 @@ tempfile.workspace = true
 bitcode = { version = "0.6.9", default-features = false, features = ["std", "derive"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
 directories = "6.0.0"
-rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher", "cache", "uuid", "limits", "backup"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher", "cache", "uuid", "limits", "functions", "backup"] }
 tracing-subscriber.workspace = true
 zstd = { version = "0.14.5", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 jiff = { workspace = true, features = ["js"] }
 uuid = { workspace = true, features = ["js"] }
-rusqlite = { version = "0.44.0", default-features = false, features = ["wasm-bindgen", "cache", "uuid", "limits", "serialize", "modern_sqlite"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["wasm-bindgen", "cache", "uuid", "limits", "functions", "serialize", "modern_sqlite"] }
 
 [target.'cfg(any(windows,target_os = "android"))'.dependencies]
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }

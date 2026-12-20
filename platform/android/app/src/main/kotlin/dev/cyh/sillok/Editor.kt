@@ -129,7 +129,7 @@ private fun ParentChoice(screen: Screen, draft: Composer, select: (String) -> Un
         if (!active) return@LaunchedEffect
         delay(150)
         try {
-            val request = Browse(PaneKind.ALL, screen.query.date, screen.query.zone, search,
+            val request = Browse(PaneKind.ALL, screen.query.date, screen.query.zone, search, SearchScope.SUMMARY,
                 draft.identity.archive, "", "", "", "", "", null)
             choices = screen.core.agenda(request).rows.filter { it.objective && it.identity.item != draft.identity.item }
         } catch (cancelled: CancellationException) {

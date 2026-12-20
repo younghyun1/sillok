@@ -149,12 +149,9 @@ impl Selection {
             sel.group(&view.any, " OR ", false);
             sel.group(&view.exclude, " OR ", true);
         }
-        if !query.text.trim().is_empty() {
-            sel.sql.push_str(" AND (instr(lower(item_title),lower(?)) OR instr(lower(item_note),lower(?)) OR instr(lower(item_purpose),lower(?))
-            OR EXISTS(SELECT 1 FROM item_tag WHERE item_tag_archive_id=item_archive_id AND item_tag_item_id=item_id AND instr(lower(item_tag_name),lower(?))))");
-            for _ in 0..4 {
-                sel.args.push(query.text.trim().to_owned().into());
-            }
+        match super::search::apply(&mut sel, query) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
         }
         match query.pane {
             Pane::Trash => sel.sql.push_str(" AND item_reason IS NOT NULL"),

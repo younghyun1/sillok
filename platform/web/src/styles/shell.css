@@ -70,3 +70,6 @@ button.nav-item { gap: .75rem; padding-inline: .625rem; margin-block: .125rem; m
 .toast[role="alert"] { background: var(--danger); color: var(--paper); }
 .drawer-toggle, .rail-toggle, .scrim { display: none; }
 @keyframes enter { from { opacity: 0; transform: translateY(5px); } }
+.searchbar { flex-wrap: wrap; gap: .5rem; }
+.searchbar input { flex: 1 1 15rem; }
+.searchbar select { width: auto; max-width: calc(100% - 3rem); }

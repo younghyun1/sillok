@@ -59,7 +59,7 @@ private fun Home(screen: Screen, library: Library) {
         if (screen.selected.isNotEmpty()) screen.selected = emptyList()
         else {
             search = false
-            screen.navigate(query.copy(search = "", cursor = null))
+            screen.navigate(query.copy(search = "", area = SearchScope.SUMMARY, cursor = null))
         }
     }
     Scaffold(
@@ -97,12 +97,22 @@ private fun Home(screen: Screen, library: Library) {
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = {
                         search = !search
-                        if (!search) screen.navigate(query.copy(search = "", cursor = null))
+                        if (!search) screen.navigate(query.copy(search = "", area = SearchScope.SUMMARY, cursor = null))
                     }) { Text(if (search) "Clear" else "Find") }
                     TextButton(onClick = { screen.settings = true }) { Text("Settings") }
                 }
-                if (search) Field("Find tasks, notes or tags", query.search) {
-                    screen.navigate(query.copy(search = it, cursor = null), debounce = true)
+                if (search) {
+                    Field("Find titles, tags or categories", query.search) {
+                        screen.navigate(query.copy(search = it, cursor = null), debounce = true)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((scope, name) in listOf(SearchScope.SUMMARY to "Summary",
+                            SearchScope.NOTES to "+ Notes", SearchScope.HISTORY to "+ History")) {
+                            FilterChip(selected = query.area == scope, onClick = {
+                                screen.navigate(query.copy(area = scope, cursor = null))
+                            }, label = { Text(name) })
+                        }
+                    }
                 }
                 if (current != 1) DayBar(screen, timeline = current != 3 && !wide)
                 if (current == 1) ListTools(screen, library)

@@ -99,6 +99,31 @@ fn encrypted_upgrade_preserves_work_and_blocks_a_lossy_rollback() -> Result<(), 
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    use sillok_core::client::{Pane, Query, SearchArea};
+    let now = jiff::Timestamp::now();
+    let mut find = Query::today(jiff::civil::date(2026, 3, 7), "UTC".into());
+    find.pane = Pane::Search;
+    find.text = "clean tools".into();
+    let live = match vault.page(&find, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(live.items.is_empty());
+    find.area = SearchArea::History;
+    let old = match vault.page(&find, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(
+        old.items.first().map(|row| row.title.as_str()),
+        Some("Oil tools")
+    );
+    find.text = "01a291d0-8d5e-72fb-9a2a-4ef1ad6fc892".into();
+    let hidden = match vault.page(&find, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(hidden.items.is_empty());
     match vault.restore_legacy(&copy) {
         Ok(_) => {}
         Err(error) => return Err(error),

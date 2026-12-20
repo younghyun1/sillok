@@ -13,6 +13,15 @@ struct PageView: View {
         VStack(spacing: 6) {
             if tab == 1 { filters }
             else { DayBar(model: model, button: tab != 3 && size != .regular) }
+            if !search.isEmpty {
+                Picker("Search fields", selection: Binding(get: { model.query.area }, set: { area in
+                    model.update { $0.area = area }
+                })) {
+                    Text("Summary").tag(SearchScope.summary)
+                    Text("+ Notes").tag(SearchScope.notes)
+                    Text("+ History").tag(SearchScope.history)
+                }.pickerStyle(.segmented).padding(.horizontal)
+            }
             if tab == 3 {
                 Insights(model: model)
             } else if let page = model.page {
@@ -27,8 +36,8 @@ struct PageView: View {
             } else { ProgressView().frame(maxHeight: .infinity) }
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .searchable(text: $search, prompt: "Tasks, notes or tags")
-        .onChange(of: search) { _, value in model.update(debounce: true) { $0.search = value } }
+        .searchable(text: $search, prompt: "Titles, tags or categories")
+        .onChange(of: search) { _, value in model.update(debounce: true) { $0.search = value; if value.isEmpty { $0.area = .summary } } }
         .sheet(isPresented: $organize) { Organization(model: model, library: library) }
         .safeAreaInset(edge: .bottom) { if !model.selected.isEmpty { selection } }
     }

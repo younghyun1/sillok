@@ -37,7 +37,7 @@ export function Frame(props: { children: Element }) {
     setSearching(false);
     setInput("");
     setDrawer(false);
-    app.filter({ pane, date: pane === "today" ? today() : app.query().date, text: "",
+    app.filter({ pane, date: pane === "today" ? today() : app.query().date, text: "", area: "summary",
       archive: null, category: null, view: null, parent: null, ...fields });
     void navigate(pane === "insights" ? "/insights" : "/");
   }
@@ -174,6 +174,15 @@ export function Frame(props: { children: Element }) {
       <Show when={searching()}><div class="searchbar">
         <input ref={el => { search = el; }} type="search" aria-label="Search tasks" value={input()}
           placeholder={app.query().pane === "search" ? "Search all archives" : "Filter this view"} maxlength={128} onInput={e => narrow(e.currentTarget.value)} />
+        <select aria-label="Search fields" value={app.query().area ?? "summary"}
+          onChange={event => {
+            const area = event.currentTarget.value;
+            if (area === "summary" || area === "notes" || area === "history") app.filter({ area });
+          }}>
+          <option value="summary">Titles, tags and categories</option>
+          <option value="notes">Include notes</option>
+          <option value="history">Include notes and history</option>
+        </select>
         <button aria-label="Clear filter" class="square" onClick={() => { cancelSearch(); }}><Icon name={X} /></button>
       </div></Show>
       <Show when={!demo && !app.readonly && app.loaded() && !app.prefs().quiet}><Reminders /></Show>

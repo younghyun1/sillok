@@ -13,6 +13,7 @@ fn today() -> Browse {
         date: "2026-12-21".into(),
         zone: "America/Denver".into(),
         search: String::new(),
+        area: crate::search::SearchScope::Summary,
         archive: String::new(),
         category: String::new(),
         view: String::new(),

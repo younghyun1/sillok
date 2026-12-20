@@ -16,6 +16,10 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
 
 /// Upgrades earlier encrypted development profiles. Released v1 stores use the full copy migration.
 pub(super) fn open(conn: &mut Connection, profile: Uuid) -> Result<(), Error> {
+    match super::search::register(conn) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match schema::verify(conn, profile) {
         Ok(_) => {}
         Err(error) => return Err(error),

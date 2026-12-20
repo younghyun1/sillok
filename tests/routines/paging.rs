@@ -92,6 +92,7 @@ fn today_paginates_across_sections_and_preserves_completed_activity() -> Result<
         zone: "UTC".into(),
         archive: None,
         text: String::new(),
+        area: Default::default(),
         category: None,
         view: None,
         parent: None,

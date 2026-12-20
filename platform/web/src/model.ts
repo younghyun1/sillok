@@ -22,6 +22,7 @@ export const panes = ["today", "inbox", "upcoming", "all", "history", "insights"
 export type Pane = typeof panes[number];
 export type Cursor = { lane: number; updated: number; key: Ref };
 export type Query = {
+  area?: "summary" | "notes" | "history";
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;
   view: Ref | null; only?: Ref | null; parent: Ref | null; after: Cursor | null; limit: number;
 };

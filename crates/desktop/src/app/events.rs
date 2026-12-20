@@ -110,6 +110,7 @@ pub enum Ui {
     Target(Uuid),
     ToggleSearch(bool),
     Search(String),
+    Area(sillok_core::client::SearchArea),
     Focus(i8),
     OpenFocused,
     FinishFocused,

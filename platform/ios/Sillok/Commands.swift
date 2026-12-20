@@ -20,7 +20,7 @@ func readTime(_ raw: String) -> Date { timeFormat.date(from: raw) ?? Date() }
 
 extension Browse {
     static func initial() -> Browse {
-        Browse(section: .today, date: dayString(Date()), zone: TimeZone.current.identifier, search: "",
+        Browse(section: .today, date: dayString(Date()), zone: TimeZone.current.identifier, search: "", area: .summary,
                archive: "", category: "", viewArchive: "", view: "", parent: "", only: "", cursor: nil)
     }
 }

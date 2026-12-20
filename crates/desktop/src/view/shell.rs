@@ -119,7 +119,8 @@ fn toolbar(app: &App) -> View<'_> {
     }
     let narrow = app.size.width < 600.;
     if app.search.is_some() {
-        return head
+        use sillok_core::client::SearchArea::{History, Notes, Summary};
+        let head = head
             .push(
                 input(
                     if app.query.pane == Pane::Search {
@@ -133,7 +134,26 @@ fn toolbar(app: &App) -> View<'_> {
                 .id("search")
                 .on_submit(Ui::OpenFocused),
             )
-            .push(glyph(icon::x(), "End search", Ui::Clear))
+            .push(glyph(icon::x(), "End search", Ui::Clear));
+        if app.query.text.starts_with('>') {
+            return head.into();
+        }
+        let mut choices = row![small(if app.query.pane == Pane::Search {
+            "All archives"
+        } else {
+            "In this view"
+        })]
+        .spacing(5)
+        .align_y(Center);
+        for (label, area) in [
+            ("Titles, tags, categories", Summary),
+            ("+ Notes", Notes),
+            ("+ History", History),
+        ] {
+            choices = choices.push(choice(label, app.query.area == area, Ui::Area(area)));
+        }
+        return column![head, choices.wrap().vertical_spacing(4)]
+            .spacing(6)
             .into();
     }
     let title = if app.query.pane == Pane::Today && app.query.date != app.today() {

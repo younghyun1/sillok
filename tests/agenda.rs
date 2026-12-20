@@ -46,7 +46,7 @@ fn identical_ids_in_two_archives_are_not_combined() -> Result<(), Error> {
         let mut categories = Vec::new();
         let mut events = Vec::new();
         if archive == shared {
-            let name = match Label::try_new("Errands") {
+            let name = match Label::try_new("Zürich errands") {
                 Ok(value) => value,
                 Err(_) => return Err(Error::invalid("label", "fixture")),
             };
@@ -70,6 +70,7 @@ fn identical_ids_in_two_archives_are_not_combined() -> Result<(), Error> {
         let item = Box::new(Item {
             id: item,
             title: title.into(),
+            note: (archive == shared).then(|| "Rare note".into()),
             categories,
             ..Item::default()
         });
@@ -83,6 +84,30 @@ fn identical_ids_in_two_archives_are_not_combined() -> Result<(), Error> {
         }
     }
     let mut query = Query::today(jiff::civil::date(2026, 3, 4), "UTC".into());
+    query.text = "ZU\u{308}RICH".into();
+    let category_match = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(category_match.items.len(), 1);
+    assert_eq!(
+        category_match.items.first().map(|c| c.key.archive),
+        Some(shared)
+    );
+    query.text = "rare note".into();
+    let titles = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(titles.items.is_empty());
+    query.area = sillok_core::client::SearchArea::Notes;
+    let notes = match vault.page(&query, now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(notes.items.len(), 1);
+    query.area = sillok_core::client::SearchArea::Summary;
+    query.text.clear();
     query.limit = 1;
     let first = match vault.page(&query, now) {
         Ok(value) => value,

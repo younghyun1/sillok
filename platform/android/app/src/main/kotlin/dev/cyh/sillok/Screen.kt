@@ -63,7 +63,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
 
     private fun initial() = Browse(
         PaneKind.TODAY, LocalDate.now().toString(), ZoneId.systemDefault().id,
-        "", "", "", "", "", "", "", null
+        "", SearchScope.SUMMARY, "", "", "", "", "", "", null
     )
 
     fun execute(action: suspend CoroutineScope.() -> Unit): Job = viewModelScope.launch(session) {

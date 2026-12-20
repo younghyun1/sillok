@@ -158,6 +158,7 @@ impl App {
             | Ui::Next
             | Ui::ToggleSearch(_)
             | Ui::Search(_)
+            | Ui::Area(_)
             | Ui::Clear
             | Ui::InsightDays(_) => return self.navigate(intent),
             Ui::Focus(delta) => return self.focus_row(delta),

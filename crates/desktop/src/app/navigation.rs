@@ -41,6 +41,7 @@ impl App {
         ) {
             self.query.text.clear();
             self.search = None;
+            self.query.area = Default::default();
         }
         self.anchor = None;
         match intent {
@@ -84,6 +85,9 @@ impl App {
                 self.query.text.clear();
             }
             Ui::ToggleSearch(all) => return self.start_search(all),
+            Ui::Area(area) => {
+                self.query.area = area;
+            }
             Ui::Search(text) => {
                 if self.search.is_none() {
                     return Task::none();

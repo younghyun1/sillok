@@ -41,6 +41,16 @@ pub enum Pane {
     Search,
 }
 
+/// Extra scopes are explicit because searching old revisions is considerably more expensive.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchArea {
+    #[default]
+    Summary,
+    Notes,
+    History,
+}
+
 /// The two UUIDs are the stable tie breaker in the combined view.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cursor {
@@ -58,6 +68,8 @@ pub struct Query {
     pub zone: String,
     pub archive: Option<Uuid>,
     pub text: String,
+    #[serde(default)]
+    pub area: SearchArea,
     pub category: Option<Uuid>,
     pub view: Option<Ref>,
     pub parent: Option<Ref>,
@@ -238,6 +250,7 @@ impl Query {
             zone,
             archive: None,
             text: String::new(),
+            area: SearchArea::Summary,
             category: None,
             view: None,
             parent: None,

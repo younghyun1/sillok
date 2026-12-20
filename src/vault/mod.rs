@@ -54,6 +54,7 @@ pub mod reservation;
 pub mod responsibility;
 pub mod samples;
 pub mod schema;
+mod search;
 pub mod security;
 pub mod selection;
 pub mod statistics;
