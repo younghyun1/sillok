@@ -83,3 +83,7 @@
 .slot-actions button { font-size: .8125rem; padding-inline: .375rem; }
 .empty { display: flex; align-items: center; flex-direction: column; gap: .875rem; padding: 2.5rem .5rem; color: var(--soft); text-align: center; }
 .empty .icon { color: var(--accent); }
+.journey { background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; margin-bottom: 1rem; }
+.journey p { margin: .375rem 0 .875rem; }
+.journey button { margin-right: .5rem; }
+

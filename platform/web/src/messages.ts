@@ -1,5 +1,5 @@
 import type { Card, Change, Connections, Control, Detail, Draft, Entry, Occasion, Open, Outcome,
-  Page, Patch, Peer, Query, Ref, Report, Result, State } from "./model.ts";
+  Page, Patch, Peer, Query, Ref, Relocate, Report, Result, State } from "./model.ts";
 
 export const demo = import.meta.env.MODE === "demo";
 export type Identify = { password: string; recovery: string; previous: string; file?: Blob; readonly: boolean };
@@ -21,6 +21,7 @@ export interface Local {
   patch: [{ archive: string; targets: Target[]; action: Patch }, number];
   act: [{ id: string; occasion: Occasion; outcome: Outcome; supersedes: string | null }, number];
   save: [{ archive: string; mutations: { id: string; change: Change }[] }, number];
+  travel: [{ request: Relocate; apply: boolean }, number];
   mute: [{ key: Ref; muted: boolean }, number];
   resume: [Ref, Saved | null];
   draft: [{ key: Ref; content: string }, undefined];

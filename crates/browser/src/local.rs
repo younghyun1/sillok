@@ -119,6 +119,7 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 | Request::Draft { .. }
                 | Request::Resume(_)
                 | Request::Doctor
+                | Request::Travel { .. }
                 | Request::Patch { .. }
                 | Request::Mute { .. } => {}
                 Request::Save { mutations, .. }

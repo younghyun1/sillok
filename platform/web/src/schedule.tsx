@@ -108,7 +108,7 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
     <details><summary>Time zone, limits and pauses</summary>
       <div class="fields">
         <Input name="Zone" label="IANA time zone" hint="Europe/Paris" />
-        <Show when={!props.shared}><Check field="follow" label="Follow the designated device after confirmation" /></Show>
+        <Show when={!props.shared && !is("Interval", "After")}><Check field="follow" label="Follow the designated device after confirmation" /></Show>
         <Input name="Through" label="Final date" type="date" />
         <Input name="Count" label="Occurrence limit" type="number" />
         <Input name="PauseFrom" label="Pause from" type="date" />

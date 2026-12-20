@@ -25,6 +25,19 @@ fun TaskList(screen: Screen, page: Agenda) {
     LaunchedEffect(screen.query) { state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        page.travel?.let { proposal ->
+            item(key = "zone") {
+                Panel {
+                    Heading(proposal.title)
+                    val stamp = java.time.Instant.ofEpochMilli(proposal.nextMs).atZone(java.time.ZoneId.systemDefault())
+                    Caption("Move from ${proposal.previous} to ${proposal.zone}? Next local time · ${stamp.toLocalDate()} ${formatTime(proposal.nextMs)}")
+                    Row {
+                        TextButton(onClick = { screen.execute { screen.core.relocate(proposal.token, false) } }) { Text("Keep zone") }
+                        Button(onClick = { screen.execute { screen.core.relocate(proposal.token, true) } }) { Text("Move future times") }
+                    }
+                }
+            }
+        }
         if (page.rows.isEmpty()) item {
             Panel {
                 Heading(if (screen.query.search.isEmpty()) "Nothing here yet" else "No matches")

@@ -33,6 +33,10 @@ pub enum Request {
     TestAlert,
     ForgetDevice,
     Page(Query),
+    Travel {
+        request: sillok_core::client::Relocate,
+        apply: bool,
+    },
     Report {
         query: Query,
         days: u16,

@@ -41,7 +41,9 @@ export type Card = {
   parent: string | null; summary: Summary;
 };
 export type Tick = { key: Ref; when: string; planned: Occasion | null; label: string };
+export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
+  travel: { request: Relocate; title: string; previous: string; previous_ms: number | null } | null;
   generation: number; items: Card[]; next: Cursor | null; pending: number; conflicts: number;
   last_sync: number | null; destinations: number; timeline: Tick[]; condensed: boolean;
 };

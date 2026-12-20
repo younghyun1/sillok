@@ -117,6 +117,9 @@ pub struct Rule {
     pub start: DateTime,
     pub zone: String,
     pub cadence: Cadence,
+    /// Exclude elapsed wall slots after a confirmed clock change without resetting the original count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<jiff::Timestamp>,
     #[serde(default)]
     pub through: Option<Date>,
     #[serde(default)]
@@ -134,6 +137,7 @@ impl Rule {
             start,
             zone,
             cadence,
+            resume: None,
             through: None,
             count: None,
             pauses: Vec::new(),

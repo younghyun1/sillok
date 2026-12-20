@@ -78,7 +78,7 @@ fun Routine(screen: Screen, draft: Composer, shared: Boolean, apply: (Composer) 
         TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide options" else "More options") }
         if (advanced) {
             Field("Time zone", get("zone")) { set("zone", it) }
-            if (!shared) SwitchRow("Follow me with confirmation", draft.follow) { apply(draft.copy(follow = it)) }
+            if (!shared && mode != "Interval" && mode != "After completion") SwitchRow("Follow me with confirmation", draft.follow) { apply(draft.copy(follow = it)) }
             DateControl("Through", get("through"), true) { set("through", it) }
             Field("Stop after this many times", get("count")) { set("count", it) }
             if (mode.startsWith("Weekly")) Field("Week starts on (Monday = 1)", get("weekStart")) { set("weekStart", it) }

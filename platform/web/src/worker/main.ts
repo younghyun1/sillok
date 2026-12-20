@@ -9,7 +9,7 @@ const send = (event: Event) => postMessage(event);
 const session = new Session();
 const writer = new Serial(32);
 const sync = new Sync(session, writer, send);
-const edits = new Set(["archive", "patch", "save", "act", "mute", "draft"]);
+const edits = new Set(["archive", "patch", "save", "act", "mute", "travel", "draft"]);
 let active = false;
 
 async function local(call: Call): Promise<unknown> {

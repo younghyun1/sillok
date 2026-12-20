@@ -4,12 +4,19 @@ use super::{
     clock,
     expand::{PAGE, Window},
     rule::{Cadence, Rule},
-    slot::{Anchor, Slot},
+    slot::{Anchor, Nominal, Slot},
 };
 use crate::{Error, Result};
 use jiff::{SignedDuration, Timestamp};
 
 impl Rule {
+    /// Stop elapsed rules once all moved candidates have passed.
+    pub(super) fn has_later_move(&self, ordinal: u64) -> bool {
+        self.exceptions.iter().any(|ex| {
+            matches!(ex.original,Nominal::Ordinal(n) if n>=ordinal) && ex.moved_to.is_some()
+        })
+    }
+
     /// Return the first page in a bounded range. Callers that need completeness use expand.
     pub fn upcoming(
         &self,

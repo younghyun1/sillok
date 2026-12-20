@@ -29,6 +29,10 @@ pub fn view(app: &App) -> View<'_> {
         main = main.push(feedback(app, error, true));
     } else if let Some(label) = app.banner {
         main = main.push(feedback(app, label, false));
+    } else if app.panel == Panel::Main
+        && let Some(travel) = app.page.as_ref().and_then(|p| p.travel.as_ref())
+    {
+        main = main.push(journey(app, travel));
     }
     main = main.push(match app.panel {
         Panel::Menu => library::sidebar(app),
@@ -168,4 +172,42 @@ fn toolbar(app: &App) -> View<'_> {
         ))
         .into()
     }
+}
+
+/// Show the before and after instants in the same device zone.
+fn journey<'a>(app: &App, travel: &'a sillok_core::client::Travel) -> View<'a> {
+    let label = |ms| match jiff::Timestamp::from_millisecond(ms) {
+        Ok(at) => crate::controls::time::history(app, at),
+        Err(_) => String::new(),
+    };
+    let before = match travel.previous_ms {
+        Some(at) => label(at),
+        None => String::new(),
+    };
+    let after = label(travel.request.next_ms);
+    let message = column![
+        text(format!(
+            "Move {} from {} to {}?",
+            travel.title, travel.previous, travel.request.zone
+        ))
+        .size(15),
+        small(format!("Next in local time   {before}   →   {after}"))
+    ]
+    .spacing(3);
+    let actions = row![
+        labelled("Keep zone", Ui::Travel(false), Kind::Quiet),
+        labelled("Move future times", Ui::Travel(true), Kind::Primary)
+    ]
+    .spacing(8);
+    let body: View<'a> = if app.size.width < 850. {
+        column![message, actions].spacing(6).into()
+    } else {
+        row![message.width(Fill), actions].align_y(Center).into()
+    };
+    let ink = app.ink();
+    container(body)
+        .width(Fill)
+        .padding([10, 16])
+        .style(move |_| styles::panel(ink.paper, ink.accent, 0.))
+        .into()
 }

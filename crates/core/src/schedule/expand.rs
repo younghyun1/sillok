@@ -47,6 +47,13 @@ impl Rule {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let window = match self.resume {
+            Some(at) => Window {
+                from: window.from.max(at),
+                ..window
+            },
+            None => window,
+        };
         let local_from = zone.to_datetime(window.from).date();
         let mut day = match local_from.yesterday() {
             Ok(value) => value,
@@ -105,7 +112,7 @@ impl Rule {
             index: 0,
             ordinal,
             seen: 0,
-            finished: false,
+            finished: window.from >= window.until,
         })
     }
 }
@@ -197,7 +204,7 @@ impl Expansion<'_> {
                     Err(error) => return Err(error.into()),
                 };
                 let wall = self.zone.to_datetime(when);
-                if when >= self.window.until && !self.has_later_move(ordinal)
+                if when >= self.window.until && !self.rule.has_later_move(ordinal)
                     || wall.date() > self.last
                 {
                     self.finished = true;
@@ -289,12 +296,5 @@ impl Expansion<'_> {
             skipped: false,
             moved: false,
         }))
-    }
-
-    /// Stop elapsed rules once all moved candidates have passed.
-    fn has_later_move(&self, ordinal: u64) -> bool {
-        self.rule.exceptions.iter().any(|ex| {
-            matches!(ex.original,Nominal::Ordinal(n) if n>=ordinal) && ex.moved_to.is_some()
-        })
     }
 }

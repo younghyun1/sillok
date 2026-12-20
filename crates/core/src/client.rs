@@ -113,6 +113,7 @@ pub struct Card {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
+    pub travel: Option<Travel>,
     pub generation: i64,
     pub items: Vec<Card>,
     pub next: Option<Cursor>,
@@ -122,6 +123,25 @@ pub struct Page {
     pub destinations: i64,
     pub timeline: Vec<Tick>,
     pub condensed: bool,
+}
+
+/// A decision names the exact next slot seen in the preview. A late click cannot shift another rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Relocate {
+    pub key: Ref,
+    pub revision: Uuid,
+    pub zone: String,
+    pub next_ms: i64,
+}
+
+/// A system timezone change is a suggestion, never a background edit.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Travel {
+    pub request: Relocate,
+    pub title: String,
+    pub previous: String,
+    pub previous_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

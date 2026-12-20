@@ -7,7 +7,7 @@ use jiff::{
 };
 use sillok_core::{
     policy::Assignment,
-    schedule::rule::{Hours, Pause, Rule},
+    schedule::rule::{Cadence, Hours, Pause, Rule},
     task::{Label, Measure, Plan, Reminder},
 };
 use std::str::FromStr;
@@ -91,6 +91,9 @@ impl Schedule {
                 rule.pauses.extend_from_slice(&old.rule.pauses);
             }
             if rule.cadence == old.rule.cadence && rule.start == old.rule.start {
+                if rule.zone == old.rule.zone {
+                    rule.resume = old.rule.resume;
+                }
                 rule.exceptions.extend_from_slice(&old.rule.exceptions);
             }
         }
@@ -140,7 +143,11 @@ impl Schedule {
                 scale,
             })
         };
-        let follow_device = if self.follow {
+        let follow_device = if self.follow
+            && !matches!(
+                rule.cadence,
+                Cadence::After { .. } | Cadence::Interval { .. }
+            ) {
             match original.and_then(|p| p.follow_device) {
                 Some(id) => Some(id),
                 None => Some(device),

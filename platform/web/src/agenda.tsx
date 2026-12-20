@@ -121,6 +121,17 @@ export function Agenda() {
           </button>}</For>
         </div>
       </Show>
+      <Show when={!app.readonly && app.page()?.travel} keyed>{proposal => {
+        const decide = (apply: boolean) => app.mutate(() => app.client.request("travel", { request: proposal.request, apply }),
+          { text: apply ? "Future schedule moved" : "Kept original time zone" });
+        return <article class="journey">
+          <strong>{proposal.title}</strong>
+          <p>Move from {proposal.previous} to {proposal.request.zone}? Next local time · {new Date(proposal.request.next_ms)
+            .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
+          <button class="quiet" onClick={() => void decide(false)}>Keep zone</button>
+          <button class="primary" onClick={() => void decide(true)}>Move future times</button>
+        </article>;
+      }}</Show>
       <Show when={app.selected().length}><Bulk clear={() => setSelecting(false)} /></Show>
       <Show when={app.page()} fallback={<p class="muted">{app.busy() ? "Reading local tasks…" : "Unable to load this view."}</p>}>
         <Show when={groups().length} fallback={

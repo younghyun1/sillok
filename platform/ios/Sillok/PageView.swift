@@ -86,6 +86,19 @@ struct PageView: View {
 
     private func list(_ page: Agenda) -> some View {
         List {
+            if let proposal = page.travel {
+                Section("Time zone changed") {
+                    let instant = Date(timeIntervalSince1970: Double(proposal.nextMs) / 1000)
+                    Text(proposal.title).font(.headline)
+                    Text("Move from \(proposal.previous) to \(proposal.zone)? Next local time · \(instant.formatted(date: .abbreviated, time: .shortened))")
+                    Button("Move future times") {
+                        model.run { try await model.core.relocate(token: proposal.token, apply: true) }
+                    }
+                    Button("Keep zone") {
+                        model.run { try await model.core.relocate(token: proposal.token, apply: false) }
+                    }
+                }
+            }
             if page.rows.isEmpty {
                 ContentUnavailableView("Nothing here yet", systemImage: "checkmark.circle",
                     description: Text("Choose another day or archive, or add a task."))

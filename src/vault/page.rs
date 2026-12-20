@@ -78,7 +78,12 @@ impl Vault {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
+        let travel = match self.suggestion(query, now) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         Ok(Page {
+            travel,
             generation,
             items,
             next,

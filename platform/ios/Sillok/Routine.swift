@@ -91,7 +91,7 @@ struct Routine: View {
             DisclosureGroup("More options") {
                 TextField("Time zone", text: field("zone")).textInputAutocapitalization(.never)
                 if shared { TextField("anyone, each or member ID", text: field("assignee")).textInputAutocapitalization(.never) }
-                else { Toggle("Follow me with confirmation", isOn: $draft.follow) }
+                else if mode != "Interval" && mode != "After completion" { Toggle("Follow me with confirmation", isOn: $draft.follow) }
                 OptionalDay(label: "Ends on", value: field("through"))
                 TextField("Stop after this many times", text: field("count")).keyboardType(.numberPad)
                 if mode.hasPrefix("Weekly") {

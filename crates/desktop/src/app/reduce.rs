@@ -33,14 +33,8 @@ impl App {
                     return self.fetch();
                 }
             }
-            Message::Clock(epoch) if epoch == self.epoch => {
-                let was_today = self.today() == self.query.date;
-                self.now = Timestamp::now();
-                if was_today {
-                    self.query.date = self.today();
-                }
-                return self.fetch();
-            }
+            Message::Clock(epoch) if epoch == self.epoch => return self.update_clock(true),
+            Message::Focused if self.session.is_some() => return self.update_clock(false),
             Message::Draft(revision) if revision == self.draft_revision => return self.flush(),
             Message::Search(revision) if revision == self.search_revision => return self.fetch(),
             Message::Clear(revision) if revision == self.toast_revision => {
@@ -53,6 +47,26 @@ impl App {
             _ => {}
         }
         Task::none()
+    }
+
+    /// Re-read the named system zone on focus or a scheduled wake. The vault remains unchanged.
+    fn update_clock(&mut self, tick: bool) -> Task<Message> {
+        let zone = jiff::tz::TimeZone::system();
+        let now = Timestamp::now();
+        let today = self.today();
+        let changed = self.zone != zone || today != zone.to_datetime(now).date();
+        if !changed && !tick {
+            return Task::none();
+        }
+        if let Some(name) = zone.iana_name() {
+            self.query.zone = name.to_owned();
+            self.zone = zone;
+        }
+        self.now = now;
+        if today == self.query.date {
+            self.query.date = self.today();
+        }
+        self.fetch()
     }
 
     /// Keep locked and unlocked intents disjoint, including global keyboard actions.
@@ -87,6 +101,18 @@ impl App {
             self.share = Default::default();
         }
         match intent {
+            Ui::Travel(apply) => {
+                let Some(travel) = self.page.as_ref().and_then(|p| p.travel.as_ref()) else {
+                    return Task::none();
+                };
+                let request = travel.request.clone();
+                let write = Write::simple(if apply {
+                    "Future schedule moved"
+                } else {
+                    "Kept the original zone"
+                });
+                return self.write(Request::Travel { request, apply }, write);
+            }
             Ui::Link(value) => return self.link(value),
             Ui::Panel(panel) => return self.panel(panel),
             Ui::Back => return self.back(),

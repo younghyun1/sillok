@@ -63,6 +63,9 @@ fn timer(input: &(u64, i64)) -> impl Stream<Item = Message> + use<> {
 
 /// Captured text or composition events never become single-key list commands.
 fn keypress(event: Event, status: Status, _id: window::Id) -> Option<Message> {
+    if matches!(event, Event::Window(window::Event::Focused)) {
+        return Some(Message::Focused);
+    }
     if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = &event {
         return Some(Message::Shift(modifiers.shift()));
     }

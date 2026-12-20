@@ -103,8 +103,16 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
             "Who checks in",
             "anyone, each or member ID",
         ));
+    } else if matches!(p, Preset::After | Preset::Interval) {
+        form = form.push(small(
+            "Elapsed intervals keep the same duration when you travel.",
+        ));
     } else {
-        form = form.push(switch("Follow this device", s.follow, Ui::Follow));
+        form = form.push(switch(
+            "Follow this device after confirmation",
+            s.follow,
+            Ui::Follow,
+        ));
     }
     if !editor.preview.is_empty() {
         let mut preview = column![heading("Coming up", 14)].spacing(4);

@@ -48,6 +48,13 @@ impl Vault {
                 };
                 Ok(Reply::State(Box::new(state)))
             }
+            Request::Travel { request, apply } => {
+                let generation = match self.travel(request, apply, now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Changed(generation))
+            }
             Request::Page(query) => {
                 let page = match self.page(&query, now) {
                     Ok(value) => value,

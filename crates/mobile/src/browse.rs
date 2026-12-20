@@ -39,6 +39,7 @@ pub struct Browse {
 
 #[derive(uniffi::Record)]
 pub struct Agenda {
+    pub travel: Option<crate::travel::TravelPrompt>,
     pub generation: i64,
     pub rows: Vec<TaskRow>,
     pub timeline: Vec<Moment>,
@@ -260,7 +261,16 @@ impl Mobile {
                 slot,
             });
         }
+        let travel = match page
+            .travel
+            .map(crate::travel::TravelPrompt::new)
+            .transpose()
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         Ok(Agenda {
+            travel,
             generation: page.generation,
             rows,
             timeline,

@@ -192,6 +192,7 @@ impl Client {
         let write = matches!(
             request,
             Request::Save { .. }
+                | Request::Travel { apply: true, .. }
                 | Request::Patch { .. }
                 | Request::Act { .. }
                 | Request::Click { .. }

@@ -15,3 +15,4 @@ pub mod report;
 pub mod sharing;
 #[cfg(test)]
 mod tests;
+pub mod travel;

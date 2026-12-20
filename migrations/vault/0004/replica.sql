@@ -110,3 +110,14 @@ CREATE TABLE IF NOT EXISTS progress (
     CONSTRAINT progress_pk PRIMARY KEY(progress_archive_id,progress_revision)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS progress_start_idx ON progress(progress_archive_id,progress_start_ms);
+-- Bounded by the number of current personal rules. A dismissed suggestion is device-local.
+CREATE TABLE IF NOT EXISTS travel (
+    travel_archive_id BLOB NOT NULL,
+    travel_item_id BLOB NOT NULL,
+    travel_device_id BLOB NOT NULL CHECK(length(travel_device_id)=16),
+    travel_keep TEXT CHECK(length(travel_keep) BETWEEN 1 AND 128),
+    CONSTRAINT travel_pk PRIMARY KEY(travel_archive_id,travel_item_id),
+    CONSTRAINT travel_fk1 FOREIGN KEY(travel_archive_id,travel_item_id) REFERENCES item(item_archive_id,item_id) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS travel_device_idx ON travel(travel_device_id,travel_archive_id,travel_item_id);
+CREATE INDEX IF NOT EXISTS travel_item_idx ON travel(travel_item_id);

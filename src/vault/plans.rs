@@ -217,7 +217,7 @@ fn revise(
         Err(error) => return Err(error.into()),
     }
     if wins {
-        Ok(())
+        super::travel::index(conn, Ref { archive, item }, plan)
     } else {
         Err(Domain::Conflict.into())
     }

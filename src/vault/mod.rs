@@ -52,6 +52,7 @@ pub mod schema;
 pub mod selection;
 #[cfg(feature = "synthetic")]
 pub mod synthetic;
+pub mod travel;
 pub mod work;
 #[cfg(test)]
 mod write_tests;
