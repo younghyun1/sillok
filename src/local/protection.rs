@@ -110,10 +110,13 @@ impl Direction {
         reader: &mut impl Read,
         limit: usize,
     ) -> Result<T, Error> {
-        let mut bytes = match frame::receive(reader, limit.saturating_add(NONCE + TAG)) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
+        frame::receive::<{ frame::SMALL }, T>(reader, limit.saturating_add(NONCE + TAG), |bytes| {
+            self.open(bytes)
+        })
+    }
+
+    /// Decrypt directly in the frame buffer. Only an owned reply escapes.
+    fn open<T: DeserializeOwned>(self, bytes: &mut [u8]) -> Result<T, Error> {
         if bytes.len() <= NONCE + TAG {
             return Err(denied());
         }
