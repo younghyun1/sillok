@@ -206,6 +206,7 @@ pub fn schedules(vault: &mut Vault, reminders: bool) -> Result<Uuid> {
                     plan: Some(Box::new(plan)),
                 },
                 Change::Remind {
+                    seen: Vec::new(),
                     base: None,
                     item,
                     settings: Reminder {

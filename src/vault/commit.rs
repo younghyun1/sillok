@@ -51,13 +51,17 @@ impl Vault {
             if matches!(command.change, Change::Legacy { .. }) {
                 return Err(Domain::Denied.into());
             }
-            let event = Event {
+            let mut event = Event {
                 id: command.id,
                 archive,
                 recorded: now,
                 author: self.account,
                 change: command.change,
             };
+            match super::preferences::prepare(&tx, &mut event) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
             match apply(&tx, &event, session) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
@@ -177,7 +181,11 @@ pub(crate) fn authorized(
     if !inserted {
         return Ok(false);
     }
-    let applied = project(conn, event, role, session);
+    match super::lineage::track(conn, event) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let applied = super::fork::project(conn, event, role, session, project);
     match applied {
         Ok(()) => {}
         Err(Error::Domain(Domain::Conflict)) if !session.local => {
@@ -208,7 +216,7 @@ fn project(conn: &Connection, event: &Event, role: Role, session: Session) -> Re
         Change::Group { .. }
         | Change::Ungroup { .. }
         | Change::Filter { .. }
-        | Change::Forget { .. } => return group::apply(conn, event),
+        | Change::Forget { .. } => return group::apply(conn, event, session.local),
         Change::Save { .. } | Change::Trash { .. } | Change::Restore { .. } => {
             match items::apply(conn, event, session.local) {
                 Ok(_) => {}

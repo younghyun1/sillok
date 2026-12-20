@@ -65,6 +65,7 @@ pub fn routine(a: &mut Vault, archive: Uuid, assignment: Assignment) -> Result<O
         Mutation {
             id: Uuid::now_v7(),
             change: Change::Remind {
+                seen: Vec::new(),
                 base: None,
                 item,
                 settings: Reminder {

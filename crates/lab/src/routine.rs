@@ -87,6 +87,7 @@ pub async fn create(owner: &Installation) -> Result<(Ref, Occasion)> {
         Mutation {
             id: Uuid::now_v7(),
             change: Change::Remind {
+                seen: Vec::new(),
                 item,
                 base: None,
                 settings: Reminder {

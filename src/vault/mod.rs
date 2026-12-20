@@ -5,6 +5,8 @@ pub mod agenda;
 pub mod archive;
 #[cfg(not(target_arch = "wasm32"))]
 mod attestation;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod branch_tests;
 pub mod callbacks;
 pub mod candidates;
 pub mod catalog;
@@ -26,6 +28,7 @@ pub mod explanation;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
 pub mod foreground;
+mod fork;
 pub mod group;
 pub mod history;
 pub mod horizon;
@@ -35,6 +38,7 @@ pub mod import;
 pub mod inspection;
 pub mod items;
 pub mod ledger;
+mod lineage;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod migration;
 mod mirror;
@@ -42,6 +46,7 @@ pub mod outcomes;
 pub mod page;
 pub mod patch;
 pub mod plans;
+mod preferences;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod previous;
 #[cfg(not(target_arch = "wasm32"))]

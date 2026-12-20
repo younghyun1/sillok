@@ -74,12 +74,14 @@ impl Editor {
                 Err(error) => return Err(error),
             };
             edits.push(change(Change::Remind {
+                seen: Vec::new(),
                 base: old.and_then(|v| v.alert_version),
                 item,
                 settings,
             }));
         } else if !enabled && existing.is_some() && old.is_some_and(|v| v.reminder.enabled) {
             edits.push(change(Change::Remind {
+                seen: Vec::new(),
                 base: old.and_then(|v| v.alert_version),
                 item,
                 settings: Reminder::default(),

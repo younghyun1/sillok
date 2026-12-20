@@ -71,8 +71,10 @@ impl Baseline {
             match &value.change {
                 Change::Save { base: None, .. }
                 | Change::Group { base: None, .. }
-                | Change::Remind { base: None, .. }
                 | Change::Filter { base: None, .. } => {}
+                Change::Remind {
+                    base: None, seen, ..
+                } if seen.is_empty() => {}
                 Change::Schedule {
                     base: None, plan, ..
                 } => {

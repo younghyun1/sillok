@@ -6,7 +6,6 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 use sillok_core::{
     Error as Domain,
-    action::Switch,
     client::Ref,
     policy::Assignment,
     schedule::{
@@ -51,8 +50,8 @@ pub(crate) fn apply(
     let shared = match conn
         .query_row(
             "SELECT archive_kind='shared' FROM archive JOIN item ON item_archive_id=archive_id
-        WHERE archive_id=?1 AND item_id=?2 AND item_kind='task' AND item_reason IS NULL",
-            params![archive, item],
+        WHERE archive_id=?1 AND item_id=?2 AND item_kind='task' AND (item_reason IS NULL OR ?3=0)",
+            params![archive, item, local],
             |row| row.get::<_, bool>(0),
         )
         .optional()
@@ -82,66 +81,8 @@ pub(crate) fn apply(
             }
             revise(conn, event, item, *base, plan.as_deref(), local)
         }
-        Change::Remind { base, settings, .. } => {
-            if settings.quiet.is_some_and(|h| h.start == h.end) {
-                return Err(Domain::Invalid("quiet hours").into());
-            }
-            let previous=match conn.query_row("SELECT preference_version FROM preference WHERE preference_archive_id=?1 AND preference_item_id=?2",
-                    params![archive,item],|row|row.get::<_,Uuid>(0)).optional() {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let next = Switch {
-                id: event.id,
-                observed: *base,
-                enabled: settings.enabled,
-            };
-            match resolve(conn, archive, previous, next, local) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-            match conn.execute("INSERT INTO preference VALUES(?1,?2,?3,?4) ON CONFLICT(preference_archive_id,preference_item_id) DO UPDATE SET preference_version=?3,preference_enabled=?4",params![archive,item,event.id,settings.enabled]) {
-                Ok(_) => {}
-                Err(error) => return Err(error.into()),
-            }
-            Ok(())
-        }
+        Change::Remind { .. } => super::preferences::materialize(conn, event, local),
         _ => Err(Domain::Reference.into()),
-    }
-}
-
-/// A local edit must observe the head. Resolve concurrent siblings identically on both devices.
-fn resolve(
-    conn: &Connection,
-    archive: Uuid,
-    current: Option<Uuid>,
-    next: Switch,
-    local: bool,
-) -> Result<(), Error> {
-    if current == next.observed {
-        return Ok(());
-    }
-    let id = match current {
-        Some(id) if !local => id,
-        _ => return Err(Domain::Conflict.into()),
-    };
-    let prior = match ledger::event(conn, archive, id) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let (observed, enabled) = match prior.change {
-        Change::Remind { base, settings, .. } => (base, settings.enabled),
-        Change::Schedule { base, plan, .. } => (base, plan.is_some()),
-        _ => return Err(Domain::Reference.into()),
-    };
-    let old = Switch {
-        id,
-        observed,
-        enabled,
-    };
-    match old.successor(next) {
-        Ok(winner) if winner == next => ledger::flag(conn, archive, id),
-        _ => Err(Domain::Conflict.into()),
     }
 }
 
@@ -174,12 +115,7 @@ fn revise(
             return Err(Domain::Conflict.into());
         }
     }
-    let next = Switch {
-        id: event.id,
-        observed: base,
-        enabled: plan.is_some(),
-    };
-    let wins = match resolve(conn, archive, previous, next, local) {
+    let wins = match super::lineage::choose(conn, event, previous, local) {
         Ok(()) => true,
         Err(Error::Domain(Domain::Conflict)) if !local => false,
         Err(error) => return Err(error),
@@ -217,6 +153,12 @@ fn revise(
         Err(error) => return Err(error.into()),
     }
     if wins {
+        if previous != base {
+            match super::lineage::timeline(conn, event.archive, item, event.id) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
         super::travel::index(conn, Ref { archive, item }, plan)
     } else {
         Err(Domain::Conflict.into())

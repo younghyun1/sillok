@@ -11,6 +11,10 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
+    match super::lineage::install(conn) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     Ok(())
 }
 
@@ -36,7 +40,8 @@ pub(super) fn open(conn: &mut Connection, profile: Uuid) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     match revision.as_deref() {
-        Some("1") => return Ok(()),
+        Some("2") => return Ok(()),
+        Some("1") => return super::lineage::upgrade(conn),
         Some(_) => {
             return Err(Error::datashape(
                 "vault_revision",

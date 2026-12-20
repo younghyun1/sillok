@@ -165,7 +165,10 @@ impl Builder {
                         }
                     }
                 }
-                Change::Remind { base, .. } => *base = None,
+                Change::Remind { base, seen, .. } => {
+                    *base = None;
+                    seen.clear();
+                }
                 _ => return Err(Domain::Reference.into()),
             }
             match self.push(event.id, event.change) {

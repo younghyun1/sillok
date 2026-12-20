@@ -10,7 +10,7 @@ use sillok_core::{
 use uuid::Uuid;
 
 /// Change a group or filter after checking the observed revision.
-pub(crate) fn apply(conn: &Connection, event: &Event) -> Result<(), Error> {
+pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(), Error> {
     let archive = event.archive;
     let (id, base, query) = match &event.change {
         Change::Group { base, category } => (category.id, *base, GROUP),
@@ -30,7 +30,10 @@ pub(crate) fn apply(conn: &Connection, event: &Event) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     if base != actual {
-        return Err(Domain::Conflict.into());
+        match super::lineage::choose(conn, event, actual, local) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
     match &event.change {
         Change::Group { category, .. } => {
@@ -49,8 +52,8 @@ pub(crate) fn apply(conn: &Connection, event: &Event) -> Result<(), Error> {
         }
         Change::Ungroup { .. } => {
             // The old parent becomes the children's parent. The FK removes only the deleted links.
-            match conn.execute("UPDATE category SET category_parent_id=(SELECT category_parent_id FROM category WHERE category_archive_id=?1 AND category_id=?2),
-                category_version=?3 WHERE category_archive_id=?1 AND category_parent_id=?2",params![archive,id,event.id]) {
+            match conn.execute("UPDATE category SET category_parent_id=(SELECT category_parent_id FROM category WHERE category_archive_id=?1 AND category_id=?2)
+                WHERE category_archive_id=?1 AND category_parent_id=?2",params![archive,id]) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }

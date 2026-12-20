@@ -75,6 +75,7 @@ fn setup(path: &std::path::Path, now: Timestamp) -> Result<(Vault, Ref, Occasion
     });
     let revision = Uuid::now_v7();
     let change = Change::Remind {
+        seen: Vec::new(),
         base: None,
         item: key.item,
         settings: Reminder {

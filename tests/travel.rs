@@ -76,6 +76,7 @@ fn fixture(dir: &std::path::Path, here: bool) -> Result<(Vault, Ref)> {
         Mutation {
             id: Uuid::now_v7(),
             change: Change::Remind {
+                seen: Vec::new(),
                 item,
                 base: None,
                 settings: Reminder {

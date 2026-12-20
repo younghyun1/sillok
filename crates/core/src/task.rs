@@ -194,6 +194,10 @@ pub enum Change {
     },
     Remind {
         base: Option<Uuid>,
+        /// Other concurrent preferences known to the writer. Never include
+        /// pre-admission references in a current-state invitation.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        seen: Vec<Uuid>,
         item: Uuid,
         settings: Reminder,
     },

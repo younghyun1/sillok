@@ -84,36 +84,20 @@ pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(),
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    if current != base {
-        if local || current.is_none() || base.is_none() {
-            return Err(Domain::Conflict.into());
-        }
-        // Tied siblings choose the greater event ID. Subsequent edits of the winning branch
-        // are never overwritten by an unrelated stale edit.
-        let previous = match current {
-            Some(id) => id,
-            None => return Err(Domain::Conflict.into()),
-        };
-        let old = match super::ledger::event(conn, archive, previous) {
-            Ok(value) => value,
+    let fork = current != base;
+    if fork {
+        match super::lineage::choose(conn, event, current, local) {
+            Ok(_) => {}
             Err(error) => return Err(error),
-        };
-        let old_base = match old.change {
-            Change::Save { base, .. } => base,
-            Change::Trash { base, .. } | Change::Restore { base, .. } => Some(base),
-            _ => return Err(Domain::Conflict.into()),
-        };
-        if old_base != base || previous >= event.id {
-            return Err(Domain::Conflict.into());
         }
-        match super::ledger::flag(conn, archive, previous) {
+        match super::fork::prepare(conn, event, item, base) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
     }
     let at = millis(event.recorded);
     match &event.change {
-        Change::Save { item, .. } => save(conn, archive, event.id, event.recorded, item),
+        Change::Save { item, .. } => save(conn, archive, event.id, event.recorded, item, local),
         Change::Trash { reason, .. } => {
             if !valid(reason, 2048) {
                 return Err(Domain::Invalid("retraction reason").into());
@@ -150,12 +134,13 @@ pub(crate) fn apply(conn: &Connection, event: &Event, local: bool) -> Result<(),
 }
 
 /// Save scalars and both membership sets in the same transaction.
-fn save(
+pub(super) fn save(
     conn: &Connection,
     archive: Uuid,
     id: Uuid,
     at: Timestamp,
     item: &Item,
+    local: bool,
 ) -> Result<(), Error> {
     match item.validate() {
         Ok(_) => {}
@@ -202,12 +187,13 @@ fn save(
             Err(error) => return Err(error.into()),
         }
     }
-    let mut categories = match conn.prepare_cached("INSERT INTO item_category VALUES(?1,?2,?3)") {
+    let mut categories = match conn.prepare_cached("INSERT INTO item_category SELECT ?1,?2,category_id FROM category WHERE category_archive_id=?1 AND category_id=?3") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     for category in &item.categories {
         match categories.execute(params![archive, item.id, category]) {
+            Ok(0) if local => return Err(Domain::Reference.into()),
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
