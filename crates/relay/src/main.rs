@@ -9,6 +9,10 @@ async fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let mode = args.next();
     let arg = args.next();
+    if mode.as_deref() == Some("--version") && arg.is_none() {
+        println!("sillok-relay {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     let role = match mode.as_deref() {
         Some("serve") => sillok_logging::Role::Relay,
         _ => sillok_logging::Role::Maintenance,

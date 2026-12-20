@@ -2,6 +2,8 @@
 
 Sillok 2 has two separate Git readers. [The private mirror](../../../crates/replica/src/git) exchanges encrypted operations. [The legacy importer](../../../src/vault/previous.rs) reads one explicitly selected commit written by the 1.x CLI. Connecting a mirror never rewrites the old branch or removes earlier plaintext.
 
+For server disaster recovery use [scheduled PostgreSQL backups](git-backup.md). The 15-minute server job can use the same private repository on a dedicated branch. It covers shared data and accounts independently of client fallback.
+
 ## Private encrypted fallback
 
 In the desktop archive settings, select an owned personal or Work archive and open **Encrypted Git mirror**. Configure Git authentication outside the URL, then choose **Connect Git**. Valid destinations are absolute local `file:///` URLs, HTTPS without embedded credentials, or SSH URLs with an empty user or `git`. Repository shorthand, passwords, fragments and query parameters are rejected. Prefer a dedicated private remote. A Git server can still observe repository membership, commit timing, sizes and traffic.

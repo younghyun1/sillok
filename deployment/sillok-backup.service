@@ -1,0 +1,31 @@
+[Unit]
+Description=Sillok encrypted PostgreSQL snapshot to Git
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=sillok-backup
+Group=sillok-backup
+StateDirectory=sillok-backup
+StateDirectoryMode=0700
+Environment=PATH=/usr/local/libexec/sillok-tools:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/libexec/sillok-backup run --config /etc/sillok-backup/config --state /var/lib/sillok-backup
+TimeoutStartSec=14min30s
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+TasksMax=64
+Nice=10

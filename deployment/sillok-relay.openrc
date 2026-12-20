@@ -1,0 +1,29 @@
+#!/sbin/openrc-run
+# The root-owned /etc/conf.d/sillok-relay exports the non-secret relay configuration.
+description="Sillok encrypted synchronization"
+supervisor=supervise-daemon
+command=/usr/local/libexec/sillok-relay
+command_args=serve
+command_user="sillok-relay:sillok-relay"
+directory="/"
+umask=0077
+respawn_delay=5
+respawn_max=5
+respawn_period=60
+retry="TERM/20/KILL/5"
+output_logger="/usr/bin/logger -t sillok-relay"
+error_logger="/usr/bin/logger -t sillok-relay"
+
+export SILLOK_DATABASE_URL_FILE=/etc/sillok/runtime.dsn
+export SILLOK_ACCOUNT_KEY_FILE=/etc/sillok/account.key
+export SILLOK_KEY_FILE=/etc/sillok/relay-key.pem
+export SILLOK_CHAIN_FILE=/etc/sillok/relay-chain.pem
+
+depend() {
+    need localmount
+    use net postgresql-18 postgresql-19
+}
+
+start_pre() {
+    checkpath --directory --mode 0700 --owner sillok-relay:sillok-relay /run/sillok-relay
+}

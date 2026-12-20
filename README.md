@@ -84,13 +84,15 @@ Set the path with `--store` or `SILLOK_STORE`. The default is `sillok/sillok.db`
 
 No server is needed for local use. The optional [self-hosted Rust relay](docs/architecture/be/deployment.md) supports invitation-only accounts, passkeys, passwords with a second factor, device enrollment and shared lists. The owner chooses the history offered to a new member. Login and local vault unlock use different credentials.
 
-For [manual installation](docs/architecture/be/manual-deployment.md), run `cargo run --locked -p sillok-pack -- relay --manual --web` on the build machine. The archive in `target/host` includes `bin/sillok-relay`, the offline `bin/sillok-setup` tool, PostgreSQL scripts, the web app and optional systemd and Valkey configuration. The server can run directly from the extracted bundle without Docker or Cargo.
+For [manual installation](docs/architecture/be/manual-deployment.md), run `cargo run --locked -p sillok-pack -- relay --manual --web` on the build machine. The archive in `target/host` includes `bin/sillok-relay`, the offline `bin/sillok-setup` and `bin/sillok-backup` tools, PostgreSQL scripts, the web app and optional OpenRC, systemd and Valkey configuration. The server can run directly from the extracted bundle without Docker or Cargo.
 
 A co-located helper can use [a Unix socket](docs/architecture/be/deployment.md#same-host-connections) for all native sync. Set `SILLOK_LISTEN_SOCKET` on the relay and `SILLOK_SERVICE_SOCKET` before starting the helper. Omit `SILLOK_LISTEN` to disable the network listener. The helper keeps the HTTPS identity and uses SSE over HTTP/2.
 
 PostgreSQL stores durable service state and authorizes reads. `SILLOK_PAGE_STORE` selects how the relay reuses encrypted sync pages. Use `memory` for the default bounded in-process cache, `postgres` for uncached reads, `valkey` for an external cache or `tiered` for both caches. See [repository boundaries and settings](docs/architecture/be/repositories.md). The service uses SSE over HTTP/2 for live hints by default. QUIC and WebTransport are optional. All clients resume from committed cursors. See the [relay protocol](docs/architecture/be/protocol.md).
 
 A private archive can use an [encrypted Git mirror](docs/architecture/be/git-sync.md). Shared writes wait in the outbox during a service outage. The old `sillok sync` command belongs to the earlier plaintext format.
+
+[Scheduled server backups](docs/architecture/be/git-backup.md) can reuse your private repository on the separate `sillok-server-v1` branch. The 15-minute job covers the whole Sillok database, including accounts and shared archives, with independent key escrow. It runs under Cronie or systemd. Retain separate device recovery kits and PostgreSQL point-in-time backups.
 
 ## Development
 

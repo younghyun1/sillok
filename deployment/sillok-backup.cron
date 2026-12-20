@@ -1,0 +1,5 @@
+# Install as /etc/cron.d/sillok-backup. Cronie system entries include the OS account.
+SHELL=/bin/bash
+PATH=/usr/local/libexec/sillok-tools:/usr/local/bin:/usr/bin:/bin
+MAILTO=""
+*/15 * * * * sillok-backup umask 077 && ulimit -c 0 && set -o pipefail && /usr/bin/nice -n 10 /usr/local/libexec/sillok-backup run --config /etc/sillok-backup/config --state /var/lib/sillok-backup 2>&1 | /usr/bin/logger -t sillok-backup

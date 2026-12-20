@@ -1,6 +1,6 @@
 # Installing the standalone Sillok relay
 
-The host archive contains the TLS relay, an offline configuration tool, the sign-in page, PostgreSQL setup files and optional service manager examples. The full web app is included when packaged with `--web`. The target needs PostgreSQL 18 or newer and a certificate for a stable HTTPS name. Valkey and systemd are optional. This is an unsigned development build. Verify the archive's provenance before using it. Use disposable data for evaluation.
+The host archive contains the TLS relay, an offline configuration tool, a Git backup utility, the sign-in page, PostgreSQL setup files and optional OpenRC, Cronie and systemd definitions. The full web app is included when packaged with `--web`. The target needs PostgreSQL 18 or newer and a certificate for a stable HTTPS name. Valkey and systemd are optional. This is an unsigned development build. Verify the archive's provenance before using it. Use disposable data for evaluation.
 
 ## Unpack and configure
 
@@ -75,6 +75,41 @@ set +a
 
 On subsequent starts omit `bootstrap`. The relay writes structured JSON diagnostics to stderr for a supervisor to collect. A normal interrupt or SIGTERM stops admission and drains requests and accepted writes. Only one publisher can own a database at a time.
 
+## Optional Gentoo OpenRC service
+
+Use this in place of the systemd installation. Create a dedicated `sillok-relay` system user and group with no interactive login. Apply the PostgreSQL mapping above. Generate `relay.conf` with `--assets /usr/local/share/sillok/web` and the intended listen options, for example `--socket /run/sillok-relay/relay.sock`. Use the active PostgreSQL socket directory. Confirm that `/usr/bin/logger` reaches system logging. The supplied [OpenRC supervisor](https://github.com/OpenRC/openrc/blob/master/supervise-daemon-guide.md) runs the relay in the foreground and creates its private runtime directory.
+
+Run these first-install commands from the extracted archive. Keep `cfg` and `base` set as above. Use a clean shell. Inspect the generated `openrc.conf` before installing it. OpenRC reads it as root, so only trusted shell assignments belong here.
+
+```bash
+sudo install -D -m 0755 "$base/bin/sillok-relay" /usr/local/libexec/sillok-relay
+sudo install -d -m 0755 /usr/local/share/sillok
+sudo cp -R "$base/web" /usr/local/share/sillok/web
+sudo chmod -R a+rX /usr/local/share/sillok/web
+sudo install -d -o root -g sillok-relay -m 0750 /etc/sillok
+sudo install -o root -g sillok-relay -m 0440 "$cfg"/{account.key,runtime.dsn,relay-chain.pem,relay-key.pem} /etc/sillok/
+sed 's/^SILLOK_/export SILLOK_/' "$cfg/relay.conf" >"$cfg/openrc.conf"
+cat "$cfg/openrc.conf"
+```
+
+After review, install the root-owned service files. Run the bootstrap command only for a new deployment with no enrollment token. The redirection creates an operator-owned token outside the service logs. PostgreSQL must be ready before bootstrap.
+
+```bash
+sudo install -o root -g root -m 0600 "$cfg/openrc.conf" /etc/conf.d/sillok-relay
+sudo install -o root -g root -m 0755 "$base/sillok-relay.openrc" /etc/init.d/sillok-relay
+(set -C && sudo -u sillok-relay env SILLOK_DATABASE_TLS=unix \
+  SILLOK_DATABASE_URL_FILE=/etc/sillok/runtime.dsn \
+  /usr/local/libexec/sillok-relay bootstrap >"$cfg/first-enrollment")
+sudo rc-service sillok-relay start
+sudo rc-service sillok-relay status
+```
+
+Confirm readiness and enrollment before adding `sudo rc-update add sillok-relay default`. For a socket-only deployment, run the local health check under the service identity. A proxy needs explicit directory traversal and socket access under a dedicated group. Keep the socket directory writable only by the relay. For tiered caching add a protected `SILLOK_VALKEY_PASSWORD_FILE` export to the root-owned configuration. Keep migration credentials and Git access out of this service.
+
+## Scheduled Git backups
+
+Use the separate `bin/sillok-backup` tool and [backup and recovery guide](git-backup.md) for either supervisor. The archive includes a 15-minute Cronie entry, systemd timer, service unit and `postgresql/backup.sql`. Verify a complete restore before enabling one scheduler. Retain separate physical database backups and the original account secret.
+
 ## Optional systemd service
 
 Install the binary at `/usr/local/libexec/sillok-relay` and the matching web directory at `/usr/local/share/sillok/web`. Set `SILLOK_ASSETS` in `relay.conf` to that installed directory. Use a dedicated local system user named `sillok-relay` so PostgreSQL can resolve the peer. The supplied unit can use this existing identity. Keep private files root-owned. The unit uses [systemd credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials) to expose only the serving credentials.
@@ -117,4 +152,4 @@ Use the one-time enrollment token, set up a passkey or password and authenticato
 
 Verify a restorable encrypted PostgreSQL backup and the independent account key before changing versions. Retain the old bundle. Stop the publisher, install the new binary and matching assets in a fresh location, migrate and reapply the matching grants. Update `SILLOK_ASSETS`, restart and verify readiness and a signed edit. Skip setup, role creation and bootstrap. A rollback after a schema change may require restoring a matching database backup and reconciling device state. Never point an older binary at an incompatible schema.
 
-For removal, stop and disable the service, remove its supervisor configuration and retire the executable and web tree. Preserve the database, account key, device recovery material and backups unless separately authorized to destroy them.
+For removal, suspend the backup scheduler, stop and disable the service, remove its supervisor configuration and retire the executable and web tree. Preserve the database, account key, device recovery material and backups unless separately authorized to destroy them.

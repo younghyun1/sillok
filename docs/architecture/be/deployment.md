@@ -4,7 +4,7 @@ Local vaults and private Git mirrors run without a service. Sharing and live inv
 
 ## Choose a deployment
 
-For a standalone host, follow the [manual installation guide](manual-deployment.md). The archive includes its own setup executable, sign-in assets, SQL and supervisor configuration. Run `sillok-relay serve` in the foreground or use the supplied systemd unit. Both deployment methods support a [Unix socket](#same-host-connections), in-process caching, optional Valkey and an external PostgreSQL instance. Preserve the existing account key and database when moving between them.
+For a standalone host, follow the [manual installation guide](manual-deployment.md). The archive includes its own setup executable, sign-in assets, SQL and supervisor configuration. Run `sillok-relay serve` in the foreground or use the supplied OpenRC or systemd service. Both deployment methods support a [Unix socket](#same-host-connections), in-process caching, optional Valkey and an external PostgreSQL instance. Preserve the existing account key and database when moving between them.
 
 ## Configure a private installation
 
@@ -90,6 +90,22 @@ For a manual host see [PostgreSQL and systemd setup](manual-deployment.md#postgr
 2. Place complete PostgreSQL connection strings in the separate files `migrator.dsn` and `runtime.dsn`. External endpoints replace the generated socket DSNs. Do not expose credentials through process arguments. A private CA file must also be mounted in every service using that connection.
 3. Run `sillok-relay migrate` with `SILLOK_MIGRATION_URL_FILE`. Apply [grants.sql](../../../deployment/postgresql/grants.sql) as `sillok_migrator`. Configure `SILLOK_DATABASE_URL_FILE` for `bootstrap` and `serve` only. The service rejects an administrator, an unprotected stream table, a pending recovery or a pre-18 database.
 4. For an external relay build, include `--features quic,valkey` if required. Keep the application assets and image on the same revision. Check the unit with `systemd-analyze verify` on its destination before activation.
+
+## Scheduled Git snapshots
+
+The [server backup job](git-backup.md) can use the existing private logs repository on the separate `sillok-server-v1` branch. It includes shared streams, accounts and authentication state. The relay receives no Git credentials. Run the host job every 15 minutes with Cronie or systemd. Keep the base backup and WAL procedures below for point-in-time recovery.
+
+For the Compose database, place the socket in a dedicated host directory by appending the [backup overlay](../../../deployment/compose.backup.yaml) after `compose.postgres.yaml`. Do this before the first `up`. On an existing installation, plan a restart of PostgreSQL and all three clients, preserve the existing data volume and reuse the exact Compose project and overlays. The mount changes how clients find the socket. It exposes no TCP port. Keep the socket under a parent traversable only by administrators and the backup user. The container may change the mode and owner of the child mount.
+
+```bash
+export SILLOK_PG_SOCKET_DIR=/var/lib/sillok-sockets/pg
+sudo install -d -o root -g sillok-backup -m 0750 /var/lib/sillok-sockets
+sudo install -d -m 0700 "$SILLOK_PG_SOCKET_DIR"
+relay+=(-f deployment/compose.backup.yaml)
+"${relay[@]}" config --quiet
+```
+
+Use the `relay` command array above including this overlay for normal provisioning. After the first healthy start, apply `deployment/postgresql/backup.sql` once using the database administrator. The Compose server accepts only local SCRAM logins. Set a unique password interactively and enable `sillok_backup` after the grants are in place. Use the matching host PostgreSQL 19 tools and pass `--postgres-socket "$SILLOK_PG_SOCKET_DIR" --pgpass /etc/sillok-backup/pgpass` to the backup utility. Use a separate copy of `account.key` owned by the backup user. Keep Docker access and administrator credentials out of the job.
 
 ## Encrypted base backup
 

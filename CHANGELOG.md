@@ -13,6 +13,8 @@ This development preview changes the local storage and synchronization defaults.
 
 ### Added
 
+- **Server recovery.** [Encrypted Git snapshots](docs/architecture/be/git-backup.md) cover the full Sillok database and separately encrypted account and push keys. The host bundle includes OpenRC support, a Cronie entry and a systemd timer. Recovery can continue the existing branch after host loss.
+- **Mobile delivery.** [Opt-in background signals](docs/design/fe/mobile.md#mobile-wake-signals) use installation ID registration on Android and silent APNs on iOS. Native reminders remain local.
 - **History.** [By day](docs/architecture/be/day-views.md) pages through activity with timestamps and authors. All items and each task’s history remain available on desktop, web and mobile.
 - **Desktop.** A Rust and Iced Today view, timeline, keyboard capture, scoped search, saved views, categories, bulk editing, check-in history, calendar insights, Trash, drafts, conflict review, reduced motion, accessible controls and text scaling.
 - **Reminders.** Recurring and one-off schedules, named time zones, quiet hours, measured targets, schedule previews, wake reconciliation, local mute and synchronized actions. Native capabilities depend on the OS.

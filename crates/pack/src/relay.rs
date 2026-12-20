@@ -37,6 +37,10 @@ pub fn stage(web: bool, manual: bool) -> io::Result<()> {
             "sillok-pack",
             "--bin",
             "sillok-setup",
+            "-p",
+            "sillok-backup",
+            "--bin",
+            "sillok-backup",
         ]);
         if let Some(target) = triple {
             setup.args(["--target", target]);

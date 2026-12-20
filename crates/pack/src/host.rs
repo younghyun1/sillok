@@ -28,9 +28,11 @@ pub(super) fn archive(folder: &Path, binaries: &Path) -> io::Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match copy(binaries.join("sillok-setup"), root.join("bin/sillok-setup")) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
+    for tool in ["sillok-setup", "sillok-backup"] {
+        match copy(binaries.join(tool), root.join("bin").join(tool)) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
     match fs::create_dir(root.join("web")) {
         Ok(_) => {}
@@ -42,6 +44,11 @@ pub(super) fn archive(folder: &Path, binaries: &Path) -> io::Result<()> {
     }
     for file in [
         "postgresql/roles.sql",
+        "postgresql/backup.sql",
+        "sillok-backup.service",
+        "sillok-backup.timer",
+        "sillok-backup.cron",
+        "sillok-relay.openrc",
         "postgresql/grants.sql",
         "postgresql/recovery.sql",
         "postgresql/recovery-end.sql",
@@ -58,6 +65,13 @@ pub(super) fn archive(folder: &Path, binaries: &Path) -> io::Result<()> {
     match copy(
         "docs/architecture/be/manual-deployment.md",
         root.join("README.md"),
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match copy(
+        "docs/architecture/be/git-backup.md",
+        root.join("git-backup.md"),
     ) {
         Ok(_) => {}
         Err(error) => return Err(error),

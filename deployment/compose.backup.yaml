@@ -1,0 +1,20 @@
+# Share only a PostgreSQL Unix socket with a host-side backup job.
+# Use after compose.postgres.yaml. All four services must use the same socket directory.
+x-socket: &socket
+  type: bind
+  source: ${SILLOK_PG_SOCKET_DIR:?Set the dedicated PostgreSQL socket directory}
+  target: /var/run/postgresql
+  read_only: true
+  bind:
+    create_host_path: false
+services:
+  postgres:
+    volumes:
+      - <<: *socket
+        read_only: false
+  relay:
+    volumes: [*socket]
+  migrate:
+    volumes: [*socket]
+  bootstrap:
+    volumes: [*socket]

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Sillok for changed server state every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+AccuracySec=1s
+Persistent=true
+Unit=sillok-backup.service
+
+[Install]
+WantedBy=timers.target
