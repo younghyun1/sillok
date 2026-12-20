@@ -5,7 +5,10 @@ use super::{
     frame,
 };
 use crate::error::SillokError as Error;
-use aws_lc_rs::aead::{AES_256_GCM, Aad, Nonce, RandomizedNonceKey};
+use aws_lc_rs::{
+    aead::{AES_256_GCM, Aad, BoundKey, Nonce, NonceSequence, OpeningKey, SealingKey, UnboundKey},
+    error::Unspecified,
+};
 use serde::{Serialize, de::DeserializeOwned};
 use std::io::{Read, Write};
 use uuid::Uuid;
@@ -15,7 +18,21 @@ const NONCE: usize = 12;
 const TAG: usize = 16;
 
 /// One key per direction. Consuming the key prevents a second frame on the same request.
-pub struct Direction(RandomizedNonceKey);
+pub struct Direction(UnboundKey);
+
+/// One frame per transcript and direction. Refuse reuse even if a future
+/// codec tries to use the bound key twice.
+struct OneNonce(Option<Nonce>);
+
+impl NonceSequence for OneNonce {
+    fn advance(&mut self) -> Result<Nonce, Unspecified> {
+        match self.0.take() {
+            Some(value) => Ok(value),
+            None => Err(Unspecified),
+        }
+    }
+}
+
 pub struct Exchange {
     pub request: Direction,
     pub response: Direction,
@@ -36,7 +53,7 @@ impl Exchange {
         material[80..].copy_from_slice(server);
         let direction = |context: &str| {
             let key = Zeroizing::new(blake3::derive_key(context, material.as_slice()));
-            match RandomizedNonceKey::new(&AES_256_GCM, key.as_slice()) {
+            match UnboundKey::new(&AES_256_GCM, key.as_slice()) {
                 Ok(value) => Ok(Direction(value)),
                 Err(_) => Err(denied()),
             }
@@ -54,7 +71,8 @@ impl Exchange {
 }
 
 impl Direction {
-    /// The provider generates the nonce. Keep the body in one zeroizing buffer.
+    /// Use the OS CSPRNG directly to avoid initializing a separate random
+    /// generator in every short-lived CLI process. Keep the same wire format.
     pub fn send(
         self,
         writer: &mut impl Write,
@@ -65,14 +83,18 @@ impl Direction {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let nonce = match self
-            .0
-            .seal_in_place_append_tag(Aad::from(MAGIC), &mut *bytes)
-        {
-            Ok(value) => value,
+        let mut nonce = [0u8; NONCE];
+        match getrandom::fill(&mut nonce) {
+            Ok(()) => {}
+            Err(error) => return Err(std::io::Error::other(error).into()),
+        }
+        let sequence = OneNonce(Some(Nonce::assume_unique_for_key(nonce)));
+        let mut sealer = SealingKey::new(self.0, sequence);
+        match sealer.seal_in_place_append_tag(Aad::from(MAGIC), &mut *bytes) {
+            Ok(()) => {}
             Err(_) => return Err(denied()),
-        };
-        bytes.extend_from_slice(nonce.as_ref());
+        }
+        bytes.extend_from_slice(&nonce);
         frame::write(writer, &bytes)
     }
 
@@ -95,7 +117,8 @@ impl Direction {
             Ok(value) => value,
             Err(_) => return Err(denied()),
         };
-        let clear = match self.0.open_in_place(nonce, Aad::from(MAGIC), ciphertext) {
+        let mut opener = OpeningKey::new(self.0, OneNonce(Some(nonce)));
+        let clear = match opener.open_in_place(Aad::from(MAGIC), ciphertext) {
             Ok(value) => value,
             Err(_) => return Err(denied()),
         };
@@ -106,6 +129,14 @@ impl Direction {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bound_sequence_stays_exhausted() {
+        let mut source = OneNonce(Some(Nonce::assume_unique_for_key([9u8; NONCE])));
+        assert!(source.advance().is_ok());
+        assert!(source.advance().is_err());
+        assert!(source.advance().is_err());
+    }
+
     /// The transcript, direction and frame integrity are all required for decoding.
     #[test]
     fn framed_calls_are_bound_to_their_authenticated_request() -> Result<(), Error> {
