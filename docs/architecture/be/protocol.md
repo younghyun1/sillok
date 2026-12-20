@@ -10,7 +10,22 @@ Native clients use TLS 1.3. A private root configuration replaces the default tr
 - Use a single `Authorization: Bearer <access>` for native authenticated requests. Opaque session credentials encode 32 random bytes as 43 unpadded base64url characters. Keep them out of paths, query parameters, logs and notification payloads.
 - Use same-origin browser requests with `X-Sillok-Web: 2` and either the configured `Origin` or `Sec-Fetch-Site: same-origin`. Any supplied origin must match. The [extractor](../../../crates/relay/src/routes/access.rs) refuses mixed cookie and bearer channels. Only `GET /events` with same-origin fetch metadata and `Accept: text/event-stream` can omit the custom header for EventSource. Duplicate singleton control headers and duplicated values for the selected cookie are rejected. HTTP/2 may split the cookie header across lines.
 - Request bodies are limited to 64 KiB by default, 512 KiB for `changes`, 2 MiB for `object` and 20 MiB for `rotate`. A roster contains at most 48 devices. These are hard ceilings, including serialized proofs. Individual structures have additional limits.
-- Admission uses the direct peer address. Forty-eight weighted request permits cover extraction and handling. Rotation costs 24, epoch reads 16 and ordinary requests one. Publication has a separate 16-job limit. A dropped client does not release that worker's slot during a commit. The HTTP response timeout is 40 seconds. Live response bodies have their own lifetime.
+- Admission uses the direct peer address. [Rate counters](../../../crates/relay/src/service/limit.rs) have 4,096 fixed slots per request class. A collision can share capacity only within that class. Forty-eight weighted request permits cover extraction and handling. Rotation costs 24, epoch reads 16 and ordinary requests one. Publication has a separate 16-job limit. A dropped client does not release that worker's slot during a commit. The HTTP response timeout is 40 seconds. Live response bodies have their own lifetime.
+
+### Admission budgets
+
+The relay applies the following ceilings in one-minute windows. A reconnect can refresh all 256 archives on several devices. The separate [authentication budgets](security.md) refill gradually, and password hashing still has two worker slots. Increasing the request rate leaves concurrent work bounded.
+
+| Budget | Requests per minute |
+| --- | ---: |
+| General requests per peer | 24,000 |
+| Authentication routes per peer | 600 |
+| Authenticated requests per account | 12,000 |
+| Session exchanges per subject | 60 |
+| Live feeds per device | 120 |
+| WebTransport tickets per device | 120 |
+| Validated QUIC connections per address | 600 |
+| Push registration changes per device | 60 |
 
 ## Account and device lifecycle
 

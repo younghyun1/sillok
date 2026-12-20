@@ -1,5 +1,6 @@
 //! Authenticated opt-in and removal. Registration is never implicit in sign-in.
 
+use crate::service::limit::Traffic;
 use crate::{
     error::{Error, Result},
     repository::{push::Endpoints, session::Principal},
@@ -29,7 +30,7 @@ pub async fn register(
     actor: Principal,
     Body(value, _): Body<Option<Registration>, true>,
 ) -> Result<Json<()>> {
-    if !app.limits.allow(7, actor.device, 12) {
+    if !app.limits.allow(Traffic::Push, actor.device) {
         return Err(Error::Busy);
     }
     let key = match &app.push {

@@ -4,7 +4,10 @@ use super::{archives, auth, directory, live};
 use crate::{
     error::{Error, Result},
     repository::session::Sessions,
-    service::{context::State as App, limit::Peer},
+    service::{
+        context::State as App,
+        limit::{Peer, Traffic},
+    },
 };
 use axum::{
     Router,
@@ -111,11 +114,12 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Result<R
         Some(value) => value.0,
         None => return Err(Error::Invalid),
     };
-    let auth = request.uri().path().contains("/auth/");
-    if !app
-        .limits
-        .allow(u8::from(auth), address, if auth { 120 } else { 6000 })
-    {
+    let traffic = if request.uri().path().contains("/auth/") {
+        Traffic::Authentication
+    } else {
+        Traffic::Request
+    };
+    if !app.limits.allow(traffic, address) {
         return Err(Error::Busy);
     }
     let weight = if request.uri().path().ends_with("/rotate") {

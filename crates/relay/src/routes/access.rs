@@ -1,5 +1,6 @@
 //! Token extraction, exact-origin checks and small content-free error responses.
 
+use crate::service::limit::Traffic;
 use crate::{
     error::{Error, Result},
     repository::session::{Principal, Sessions},
@@ -167,7 +168,7 @@ impl FromRequestParts<State> for Principal {
             Err(error) => return Err(error),
         };
 
-        if !app.limits.allow(2, actor.account, 1800) {
+        if !app.limits.allow(Traffic::Account, actor.account) {
             return Err(Error::Busy);
         }
         Ok(actor)

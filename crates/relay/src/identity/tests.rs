@@ -205,7 +205,7 @@ async fn budget_shares_ipv6_network_limits_and_bounds_memory() -> Result<()> {
         Err(error) => return Err(error),
     };
     use crate::service::limit::Peer;
-    for tail in 0..24 {
+    for tail in 0..super::budget::ATTEMPT_BURST as u16 {
         match budget.source(
             Peer::Network(IpAddr::V6(Ipv6Addr::new(
                 0x2001, 0xdb8, 0, 1, 0, 0, 0, tail,
@@ -219,7 +219,7 @@ async fn budget_shares_ipv6_network_limits_and_bounds_memory() -> Result<()> {
     let same = Peer::Network(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 1, 2, 3, 4)));
     assert!(matches!(budget.source(same, true), Err(Error::Busy)));
     assert!(budget.source(same, false).is_ok());
-    for _ in 0..8 {
+    for _ in 0..super::budget::ACCOUNT_BURST {
         match budget.user(&[1; 32]) {
             Ok(_) => {}
             Err(error) => return Err(error),

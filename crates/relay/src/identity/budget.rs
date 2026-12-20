@@ -9,6 +9,12 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
+// Several devices can enroll or resume together. Keep sustained account
+// traffic below the source allowance even when a proxy shares one peer.
+const SOURCE_BURST: u32 = 480;
+pub(super) const ATTEMPT_BURST: u32 = 96;
+pub(super) const ACCOUNT_BURST: u32 = 32;
+
 struct Buckets {
     key: RandomState,
     limits: Box<[DefaultDirectRateLimiter]>,
@@ -16,12 +22,16 @@ struct Buckets {
 
 impl Buckets {
     /// Independent secret hash seeds make collisions unpredictable. A collision shares one budget.
-    fn new(count: usize, per_minute: u32) -> Result<Self> {
+    fn new(count: usize, per_minute: u32, burst: u32) -> Result<Self> {
         let size = match NonZeroU32::new(per_minute) {
             Some(size) => size,
             None => return Err(Error::Config),
         };
-        let quota = Quota::per_minute(size);
+        let capacity = match NonZeroU32::new(burst) {
+            Some(value) => value,
+            None => return Err(Error::Config),
+        };
+        let quota = Quota::per_minute(size).allow_burst(capacity);
         let limits = (0..count).map(|_| RateLimiter::direct(quota)).collect();
         Ok(Self {
             key: RandomState::new(),
@@ -50,15 +60,15 @@ pub struct Budget {
 impl Budget {
     /// Two password workers can hold 64 MiB of scratch memory at peak.
     pub fn new() -> Result<Self> {
-        let sources = match Buckets::new(256, 60) {
+        let sources = match Buckets::new(256, 240, SOURCE_BURST) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let users = match Buckets::new(1024, 8) {
+        let users = match Buckets::new(1024, 12, ACCOUNT_BURST) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let attempts = match Buckets::new(256, 24) {
+        let attempts = match Buckets::new(256, 48, ATTEMPT_BURST) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

@@ -4,6 +4,7 @@ use super::{
     access::{ACCESS, Browser, REFRESH, Renewal},
     input::Body,
 };
+use crate::service::limit::Traffic;
 use crate::{
     error::{Error, Result},
     repository::{
@@ -73,7 +74,7 @@ pub async fn complete(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    if !app.limits.allow(3, grant.user.subject, 12) {
+    if !app.limits.allow(Traffic::Exchange, grant.user.subject) {
         return Err(Error::Busy);
     }
     let result = app

@@ -1,6 +1,7 @@
 //! Optional HTTP/3 over UDP on the HTTPS port. Tickets are bound to one live login and consumed once.
 
 use super::live::Feed;
+use crate::service::limit::Traffic;
 use crate::{
     error::{Error, Result},
     repository::session::{Principal, Sessions},
@@ -26,7 +27,7 @@ pub struct Tickets(Mutex<Outstanding>);
 
 /// This POST has the same cookie and origin checks as all other authenticated requests.
 pub async fn issue(State(app): State<App>, actor: Principal) -> Result<Json<String>> {
-    if !app.limits.allow(5, actor.device, 24) {
+    if !app.limits.allow(Traffic::Ticket, actor.device) {
         return Err(Error::Busy);
     }
     let secret = match authorization::secret() {
@@ -62,7 +63,7 @@ pub async fn serve(app: App, address: SocketAddr, tls: Arc<rustls::ServerConfig>
         tokio::select! {
             incoming=endpoint.accept()=>{
                 if !incoming.remote_address_validated(){incoming.retry();continue;}
-                if sessions.len()>=512 || !app.limits.allow(6,incoming.remote_address().ip(),120){
+                if sessions.len()>=512 || !app.limits.allow(Traffic::Connection,incoming.remote_address().ip()){
                     incoming.refuse();
                     continue;
                 }

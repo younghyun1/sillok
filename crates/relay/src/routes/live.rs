@@ -1,5 +1,6 @@
 //! Authenticated HTTP/2 event streams. Hints never replace durable cursors.
 
+use crate::service::limit::Traffic;
 use crate::{
     error::{Error, Result},
     repository::{directory::Memberships, session::Principal},
@@ -37,7 +38,7 @@ pub struct Feed {
 impl Feed {
     /// Listen before reading heads so changes racing with the first page cannot disappear.
     pub async fn open(app: App, actor: Principal) -> Result<Self> {
-        if !app.limits.allow(4, actor.device, 24) {
+        if !app.limits.allow(Traffic::Feed, actor.device) {
             return Err(Error::Busy);
         }
         let permit = match app.sockets.clone().try_acquire_owned() {
