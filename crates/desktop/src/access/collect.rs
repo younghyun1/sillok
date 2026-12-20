@@ -38,6 +38,12 @@ pub fn rect(bounds: Rectangle, scale: f32) -> Rect {
     )
 }
 
+/// Opening and window-position queries return display points. Zoom scales only the client area.
+pub fn window_bounds(origin: iced::Point, size: Size, display: f32, zoom: f32) -> Rect {
+    let extent = Size::new(size.width * zoom, size.height * zoom);
+    rect(Rectangle::new(origin, extent), display)
+}
+
 struct Pending {
     id: NodeId,
     node: Node,

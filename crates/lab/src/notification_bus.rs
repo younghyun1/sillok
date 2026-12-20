@@ -87,10 +87,17 @@ pub struct Bus {
 }
 
 impl Bus {
-    /// Refuse to connect to any user-supplied or inherited bus address.
+    /// A fresh address with no service directories prevents activation of the host's session tools.
     pub async fn start() -> Result<Self> {
+        let config = match tokio::task::spawn_blocking(private_config).await {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) => return Err(error),
+            Err(error) => return Err(error.into()),
+        };
         let mut daemon = match Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
+            .arg("--config-file")
+            .arg(config.path())
+            .args(["--nofork", "--print-address=1"])
             .env_remove("DBUS_SESSION_BUS_ADDRESS")
             .kill_on_drop(true)
             .stdin(Stdio::null())
@@ -122,6 +129,7 @@ impl Bus {
         if !address.starts_with("unix:") || address.contains(';') {
             return Err(anyhow::anyhow!("expected one local bus endpoint"));
         }
+        drop(config);
         let (tx, events) = mpsc::channel(16);
         let conn = match Builder::address(address.as_str())
             .name(SERVICE)
@@ -194,4 +202,25 @@ impl Bus {
         }
         Ok(instant)
     }
+}
+
+/// Grant only a private session to clients on this UID. No host notification activation.
+fn private_config() -> Result<tempfile::NamedTempFile> {
+    use std::io::Write;
+    let mut file = match tempfile::NamedTempFile::new() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match file.write_all(
+        br#"<busconfig>
+<type>session</type><listen>unix:tmpdir=/tmp</listen><auth>EXTERNAL</auth>
+<policy context="default">
+  <allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
+</policy>
+</busconfig>"#,
+    ) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(file)
 }

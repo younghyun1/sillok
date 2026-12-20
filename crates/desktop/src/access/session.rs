@@ -17,6 +17,7 @@ pub enum Event {
     Open(window::Id, Option<Point>),
     Attached(window::Id),
     Position(Point),
+    DisplayOrigin(Option<Point>),
     Scale(f32),
     Active(bool),
     Action(NodeId, Action),
@@ -97,7 +98,12 @@ impl App {
         }
         let scale = self.access.scale * self.preferences.scale();
         if let Some(native) = self.access.native.as_mut() {
-            native.bounds(self.access.origin, self.size, scale);
+            native.bounds(collect::window_bounds(
+                self.access.origin,
+                self.size,
+                self.access.scale,
+                self.preferences.scale(),
+            ));
         }
         let epoch = self.epoch;
         self.access.reading = true;
@@ -121,8 +127,22 @@ impl App {
                     window::set_mode(id, window::Mode::Windowed),
                 ]);
             }
-            Event::Active(value) => self.access.active = value,
-            Event::Position(p) => self.access.origin = p,
+            Event::Active(value) => {
+                self.access.active = value;
+                if value {
+                    // The window may have moved while no assistive technology was connected.
+                    let location = window::oldest()
+                        .and_then(window::position)
+                        .map(|point| Message::Access(Event::DisplayOrigin(point)));
+                    return Task::batch([location, self.describe()]);
+                }
+            }
+            Event::DisplayOrigin(Some(origin)) => self.access.origin = origin,
+            Event::Position(p) => {
+                // Iced's Moved event includes app zoom. Store positions in display points.
+                let zoom = self.preferences.scale();
+                self.access.origin = Point::new(p.x * zoom, p.y * zoom);
+            }
             Event::Scale(s) => self.access.scale = s,
             Event::Action(id, action) if self.access.active => {
                 let epoch = self.epoch;

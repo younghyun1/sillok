@@ -2,6 +2,10 @@
 #![forbid(unsafe_code)]
 
 #[cfg(target_os = "linux")]
+mod access;
+#[cfg(target_os = "linux")]
+mod access_bus;
+#[cfg(target_os = "linux")]
 mod alarms;
 mod auth;
 mod browser;
@@ -53,6 +57,9 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Exercise the native desktop over a private Linux accessibility bus.
+    #[cfg(target_os = "linux")]
+    Access,
     /// Measure authorized page cache hits, invalidation and fallback against a private server.
     #[cfg(unix)]
     Repositories(repositories::Options),
@@ -114,6 +121,8 @@ impl Action {
     /// Always identify the operation without printing arguments, credentials or profile paths.
     fn name(&self) -> &'static str {
         match self {
+            #[cfg(target_os = "linux")]
+            Self::Access => "access",
             Self::Process(_) => "process",
             Self::Local(_) => "local",
             Self::Demo { .. } => "demo",
@@ -199,6 +208,8 @@ async fn execute(command: Action) -> Result<()> {
         }
     }
     let assets = match &command {
+        #[cfg(target_os = "linux")]
+        Action::Access => return access::run().await.context("checking Linux accessibility"),
         Action::Handoff => return handoff::run().await,
         Action::Client => return measure::client().await,
         Action::Preview { assets, .. } => Some(assets.clone()),
@@ -254,6 +265,8 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             quic,
             network,
         } => alarms::run(lab, samples, quic, network).await,
+        #[cfg(target_os = "linux")]
+        Action::Access => Err(anyhow::anyhow!("unexpected accessibility command")),
         Action::Blocked => handshake::blocked(lab).await,
         #[cfg(unix)]
         Action::Repositories(_) => Err(anyhow::anyhow!("unexpected repository command")),

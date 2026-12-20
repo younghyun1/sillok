@@ -194,13 +194,14 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     } else {
         Ui::Select(key)
     };
-    line = line.push(glyph(
+    line = line.push(contextual(
         select,
         if selected {
             "Deselect"
         } else {
             "Select for bulk edit"
         },
+        &card.title,
         on,
     ));
     let row = container(line)

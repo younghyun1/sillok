@@ -165,13 +165,20 @@ fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
         if v.open() {
             block = block.push(
                 row![
-                    glyph(icon::check(), "Done", Ui::Slot(Box::new(v), Action::Done)),
-                    glyph(
+                    contextual(
+                        icon::check(),
+                        "Done",
+                        &tick.label,
+                        Ui::Slot(Box::new(v), Action::Done)
+                    ),
+                    contextual(
                         icon::timer(),
                         "Snooze…",
+                        &tick.label,
                         Ui::Slot(Box::new(v), Action::Snooze)
                     ),
                     labelled("Skip", Ui::Slot(Box::new(v), Action::Skip), Kind::Muted)
+                        .context(&tick.label)
                 ]
                 .spacing(2)
                 .align_y(Center)
@@ -179,10 +186,20 @@ fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
             );
         } else if !status.is_empty() {
             let mut actions = row![small(status)].spacing(8).align_y(Center);
-            if v.action.is_some() && v.eligible {
-                actions = actions.push(glyph(
+            if v.action.is_some()
+                && v.eligible
+                && (app
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| Some(s.account) == v.actor)
+                    || app
+                        .archive(tick.key.archive)
+                        .is_some_and(|archive| archive.role >= sillok_core::policy::Role::Editor))
+            {
+                actions = actions.push(contextual(
                     icon::undo_2(),
                     "Undo this check-in",
+                    &tick.label,
                     Ui::Slot(Box::new(v), Action::Undo),
                 ));
             }

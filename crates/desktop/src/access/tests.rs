@@ -115,3 +115,13 @@ fn virtual_row_uses_its_title_and_current_action() {
     stale.custom(None, bounds, &mut mark);
     assert!(matches!(stale.finish(), Outcome::Some(None)));
 }
+
+/// The same window stays on the same screen pixels through zoom, even on a second monitor.
+#[test]
+fn display_origin_is_independent_of_application_zoom() {
+    let origin = iced::Point::new(-178., 121.);
+    let mut screen = collect::window_bounds(origin, Size::new(712., 660.), 1.5, 1.);
+    assert_eq!(screen, accesskit::Rect::new(-267., 181.5, 801., 1171.5));
+    screen = collect::window_bounds(origin, Size::new(356., 330.), 1.5, 2.);
+    assert_eq!(screen, accesskit::Rect::new(-267., 181.5, 801., 1171.5));
+}

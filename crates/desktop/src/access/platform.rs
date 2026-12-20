@@ -91,11 +91,10 @@ impl Native {
     }
 
     /// Root coordinates are set explicitly for AT-SPI. AppKit and UI Automation obtain these from the owner.
-    pub fn bounds(&mut self, _origin: iced::Point, _size: iced::Size, _scale: f32) {
+    pub fn bounds(&mut self, _bounds: accesskit::Rect) {
         #[cfg(target_os = "linux")]
         {
-            let outer = collect::rect(iced::Rectangle::new(_origin, _size), _scale);
-            self.0.set_root_window_bounds(outer, outer);
+            self.0.set_root_window_bounds(_bounds, _bounds);
         }
     }
 

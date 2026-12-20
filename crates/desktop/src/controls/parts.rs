@@ -113,9 +113,20 @@ pub fn action<'a>(
 
 /// Tooltips expose compact actions in a dense header.
 pub fn glyph<'a>(glyph: Text<'a>, label: &'static str, intent: Ui) -> View<'a> {
+    contextual(glyph, label, "", intent)
+}
+
+/// Keep the visual tooltip short and announce the affected task when scanning controls by name.
+pub fn contextual<'a>(
+    glyph: Text<'a>,
+    label: &'static str,
+    context: &'a str,
+    intent: Ui,
+) -> View<'a> {
     let hit = button(container(glyph.size(17)).center(32))
         .padding(0)
         .name(label)
+        .context(context)
         .style(styles::button(Kind::Muted))
         .on_press(intent);
     widget::tooltip(

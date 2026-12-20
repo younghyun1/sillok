@@ -192,28 +192,37 @@ pub fn demo(parent: &Path) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let path = dir.path().join("tasks.db");
-    let kit = match Kit::generate() {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    match migration::enroll(&path, PASSPHRASE, &kit, false, Cost::PORTABLE) {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
-    }
-    let mut vault = match Vault::unlock(&path, PASSPHRASE) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
     let zone = jiff::tz::TimeZone::system();
     let name = match zone.iana_name() {
         Some(name) => name,
         None => "UTC",
+    };
+    match populate(&path, name) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    println!("{}", dir.keep().display());
+    Ok(())
+}
+
+/// The accessibility fixture pins the civil day to the same zone as its child processes.
+pub(super) fn populate(path: &Path, name: &str) -> Result<()> {
+    let kit = match Kit::generate() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match migration::enroll(path, PASSPHRASE, &kit, false, Cost::PORTABLE) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let mut vault = match Vault::unlock(path, PASSPHRASE) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
     };
     match sillok::vault::synthetic::populate(&mut vault, name, Timestamp::now()) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
     drop(vault);
-    println!("{}", dir.keep().display());
     Ok(())
 }
