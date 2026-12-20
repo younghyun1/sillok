@@ -6,6 +6,8 @@ struct Registration: Decodable, Sendable {
     let op: String
     var handle: UUID?
     var strong: Bool?
+    var fire: Int64?
+    var sensitive: Bool?
     var wake: Int64?
     var muted: Bool?
     var service: String?
@@ -15,7 +17,8 @@ struct Registration: Decodable, Sendable {
 @MainActor
 final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let piped = CommandLine.arguments.dropFirst().first == "--pipe"
+    private lazy var status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var live = Set<String>()
     private var service = "Local only"
     private var muted = false
@@ -29,13 +32,28 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
         withExtendedLifetime(delegate) { app.run() }
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationWillFinishLaunching(_ notification: Notification) {
         center.delegate = self
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard piped else {
+            // A notification action may start this bundle without its original pipe.
+            Task {
+                try? await Task.sleep(for: .seconds(15))
+                NSApplication.shared.terminate(nil)
+            }
+            return
+        }
         let actions = [("done", "Done"), ("snooze", "Snooze"), ("skip", "Skip")].map {
             UNNotificationAction(identifier: $0.0, title: $0.1, options: [])
         }
+        let privateActions = actions.map {
+            UNNotificationAction(identifier: $0.identifier, title: $0.title, options: [.authenticationRequired])
+        }
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: "REMINDER", actions: actions, intentIdentifiers: [], options: [.customDismissAction])
+            UNNotificationCategory(identifier: "REMINDER", actions: actions, intentIdentifiers: [], options: [.customDismissAction]),
+            UNNotificationCategory(identifier: "PRIVATE", actions: privateActions, intentIdentifiers: [], options: [.customDismissAction])
         ])
         status.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "Sillok")
         rebuildMenu()
@@ -118,14 +136,19 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
         var accepted = false
         do {
             let granted = try await center.requestAuthorization(options: [.alert, .sound])
-            if granted && live.count < 128 {
+            if granted && (live.count < 128 || id.map { live.contains($0) } == true) {
                 let content = UNMutableNotificationContent()
                 content.title = "Sillok"
                 content.body = id == nil ? "Test notification received." : "A reminder is due."
-                content.categoryIdentifier = id == nil ? "TEST" : "REMINDER"
+                content.categoryIdentifier = id == nil ? "TEST" : (request.sensitive == true ? "PRIVATE" : "REMINDER")
                 content.interruptionLevel = request.strong == true ? .timeSensitive : .active
                 content.sound = .default
-                try await center.add(UNNotificationRequest(identifier: id ?? "TEST", content: content, trigger: nil))
+                let trigger = request.fire.flatMap { fire -> UNNotificationTrigger? in
+                    let date = Date(timeIntervalSince1970: Double(fire) / 1000)
+                    guard date > Date() else { return nil }
+                    return UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+                }
+                try await center.add(UNNotificationRequest(identifier: id ?? "TEST", content: content, trigger: trigger))
                 if let id { live.insert(id) }
                 accepted = true
             }
@@ -163,16 +186,48 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
         let id = response.notification.request.identifier
         let action = response.actionIdentifier
         Task { @MainActor in
-            defer { done() }
-            guard UUID(uuidString: id) != nil else { return }
-            self.live.remove(id)
-            if action == UNNotificationDefaultActionIdentifier {
-                self.open()
-            } else {
-                let click = action == UNNotificationDismissActionIdentifier ? "dismiss" : action
-                guard ["done", "skip", "snooze", "dismiss"].contains(click) else { return }
-                self.emit(["event": "action", "handle": id, "click": click])
+            defer {
+                done()
+                if !self.piped { NSApplication.shared.terminate(nil) }
             }
+            guard let uuid = UUID(uuidString: id) else { return }
+            let known = self.live.remove(id) != nil
+            if action == UNNotificationDefaultActionIdentifier {
+                if self.piped && known { self.open() } else { await self.activate(nil) }
+                return
+            }
+            let click = action == UNNotificationDismissActionIdentifier ? "dismiss" : action
+            guard ["done", "skip", "snooze", "dismiss"].contains(click) else { return }
+            if self.piped && known {
+                self.emit(["event": "action", "handle": id, "click": click])
+            } else {
+                let command = click == "dismiss" ? "stop" : click
+                await self.activate("sillok://reminder/\(uuid.uuidString.lowercased())/\(command)")
+            }
+        }
+    }
+
+    /// Resolve the opaque routing marker in the paired binary. Never open URLs in a browser.
+    private func activate(_ uri: String?) async {
+        let program = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("sillok-desktop")
+        let accepted = await Task.detached {
+            let process = Process()
+            process.executableURL = program
+            process.arguments = uri.map { ["--activate", $0] } ?? []
+            do {
+                try process.run()
+                guard uri != nil else { return true }
+                process.waitUntilExit()
+                return process.terminationStatus == 0
+            } catch {
+                return false
+            }
+        }.value
+        if !accepted {
+            let alert = NSAlert()
+            alert.messageText = "Reminder could not be updated."
+            alert.informativeText = "Open Sillok and check Today."
+            alert.runModal()
         }
     }
 

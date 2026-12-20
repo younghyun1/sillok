@@ -1,10 +1,15 @@
 //! Native result handling and subscription invalidation.
-use super::{Error, Event, Owner, Platform, Reply, Timestamp};
+#[cfg(not(target_os = "macos"))]
+use super::Platform;
+use super::{Error, Event, Owner, Reply, Timestamp};
 impl Owner {
     /// Process adapter acknowledgements only in the originating vault.
     pub(super) fn native(&mut self, event: Event) -> Result<(), Error> {
         let now = Timestamp::now();
         match event {
+            #[cfg(target_os = "macos")]
+            Event::Bridge => self.reset_requests(),
+            #[cfg(not(target_os = "macos"))]
             Event::Wake if !self.muted => {
                 let due = match self.vault.claim(now) {
                     Ok(value) => value,
@@ -20,6 +25,11 @@ impl Owner {
                 }
             }
             Event::Reconcile => return self.rearm(),
+            #[cfg(target_os = "macos")]
+            Event::Submitted { handle, platform } => {
+                return self.reserved(handle, platform.is_some());
+            }
+            #[cfg(not(target_os = "macos"))]
             Event::Submitted { handle, platform } => {
                 let valid = match self.vault.submitted(handle, platform.as_deref(), now) {
                     Ok(value) => value,
@@ -71,6 +81,8 @@ impl Owner {
                 Ok(()) => {}
                 Err(error) => return Err(error),
             }
+            #[cfg(target_os = "macos")]
+            self.reset_requests();
             self.muted = false;
             self.arm(None);
             Ok(())

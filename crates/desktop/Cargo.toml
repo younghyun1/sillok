@@ -44,4 +44,6 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["ApplicationModel", "Foundation", "Win32_System_WinRT"] }
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.12"
 

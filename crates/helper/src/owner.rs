@@ -1,6 +1,9 @@
 //! The vault, roster, leases and decrypted state have one owning thread.
 
 mod delivery;
+#[cfg(target_os = "macos")]
+mod requests;
+mod scheduling;
 
 use super::{
     credentials,
@@ -23,6 +26,8 @@ pub struct Owner {
     pub out: Outputs,
     waiters: Vec<Responder>,
     pending: HashSet<Uuid>,
+    #[cfg(target_os = "macos")]
+    requests: requests::Requests,
     muted: bool,
     hidden: bool,
     issues: VecDeque<&'static str>,
@@ -43,6 +48,8 @@ impl Owner {
             out,
             generation,
             service: Default::default(),
+            #[cfg(target_os = "macos")]
+            requests: Default::default(),
             muted: false,
             hidden: false,
             issues: VecDeque::new(),
@@ -193,80 +200,6 @@ impl Owner {
                 return Ok(());
             }
         }
-    }
-
-    /// Time changes coalesce through one watch channel. No proportional in-memory timer heap.
-    fn arm(&mut self, at: Option<i64>) {
-        self.armed = Deadline {
-            at,
-            serial: self.armed.serial.wrapping_add(1),
-        };
-        self.out.timer.send_replace(self.armed);
-        self.platform_status();
-    }
-
-    /// Publish the last observed online state without changing any timer.
-    fn platform_status(&self) {
-        if self
-            .out
-            .platform
-            .try_send(Platform::State {
-                wake: self.armed.at,
-                muted: self.muted,
-                service: self.service,
-            })
-            .is_err()
-        {
-            tracing::debug!("Platform status queue full");
-        }
-    }
-
-    /// Durable local work always precedes notifications and external submission.
-    fn flush(&mut self, reset: bool) -> Result<(), Error> {
-        let generation = match self.vault.generation() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let previous = self.service;
-        if generation != self.generation || reset {
-            self.service = match self.vault.service() {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-        }
-        if generation != self.generation {
-            self.generation = generation;
-            self.notify();
-        }
-        let entries = match self.vault.cancellations() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        for entry in entries {
-            let handle = entry.handle;
-            if self.pending.contains(&handle) {
-                continue;
-            }
-            if self.out.platform.try_send(Platform::Cancel(entry)).is_err() {
-                break;
-            }
-            self.pending.insert(handle);
-        }
-        let wake = if self.muted {
-            None
-        } else {
-            let value = match self.vault.wake_at() {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            value
-        };
-        if reset || wake != self.armed.at {
-            self.arm(wake);
-        } else if previous != self.service {
-            self.platform_status();
-        }
-        Ok(())
     }
 
     /// Schedule removal of registered banners before withdrawing the endpoint.

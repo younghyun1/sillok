@@ -117,9 +117,14 @@ fn listen() -> windows::core::Result<()> {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let icon = match LoadIconW(None, IDI_APPLICATION) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
+        // A low integer resource name is interpreted by LoadIconW as an ID, not a string.
+        let resource = PCWSTR(std::ptr::without_provenance(1));
+        let icon = match LoadIconW(Some(instance), resource) {
+            Ok(icon) => icon,
+            Err(_) => match LoadIconW(None, IDI_APPLICATION) {
+                Ok(icon) => icon,
+                Err(error) => return Err(error),
+            },
         };
         let mut tray = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,

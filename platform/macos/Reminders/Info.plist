@@ -6,6 +6,7 @@
     <key>CFBundleDisplayName</key><string>Sillok</string>
     <key>CFBundleIdentifier</key><string>dev.cyh.Sillok.Reminders</string>
     <key>CFBundleExecutable</key><string>SillokReminders</string>
+    <key>CFBundleIconFile</key><string>Sillok.icns</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleShortVersionString</key><string>2.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>

@@ -14,6 +14,8 @@ use uuid::Uuid;
 pub enum Event {
     Local(Box<Request>, Responder),
     Sync(sillok_replica::store::Job),
+    #[cfg(target_os = "macos")]
+    Bridge,
     Wake,
     Reconcile,
     Submitted {

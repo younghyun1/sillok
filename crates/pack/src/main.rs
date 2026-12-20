@@ -1,6 +1,7 @@
 //! Reproducible development bundles. No signing, installing, uploading or release builds.
 mod android;
 mod apple;
+mod desktop;
 mod native;
 mod process;
 mod web;
@@ -17,6 +18,15 @@ struct Options {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Bundle the host's CLI, GUI, login item, native notifications and sync helper.
+    Desktop {
+        /// Include GPU and software renderers in the same binary.
+        #[arg(long)]
+        gpu: bool,
+        /// Skip the outer archive. Useful when checking or signing staged applications.
+        #[arg(long)]
+        layout_only: bool,
+    },
     /// Generate both sets of native bindings, without needing either target SDK.
     Bindings,
     /// Stage arm64-v8a and x86_64 JNI libraries plus Kotlin sources.
@@ -45,6 +55,7 @@ fn execute(command: Action) -> io::Result<()> {
         Err(error) => return Err(error),
     }
     match command {
+        Action::Desktop { gpu, layout_only } => desktop::stage(gpu, layout_only),
         Action::Bindings => {
             match native::generate("swift") {
                 Ok(_) => {}

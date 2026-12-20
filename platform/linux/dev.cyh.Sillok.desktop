@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.5
+Type=Application
+Name=Sillok
+GenericName=Tasks and reminders
+Comment=Plan today and review your private task archives
+Exec=sillok-desktop
+TryExec=sillok-desktop
+Icon=dev.cyh.Sillok
+Terminal=false
+Categories=Office;Calendar;Utility;
+Keywords=tasks;reminders;chores;history;calendar;
+StartupNotify=false

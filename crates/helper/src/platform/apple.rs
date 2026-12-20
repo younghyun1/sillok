@@ -6,8 +6,8 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use sillok::vault::delivery::Click;
-use std::{path::PathBuf, process::Stdio};
+use sillok::{local::activation, vault::delivery::Click};
+use std::{path::PathBuf, process::Stdio, sync::Arc};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::Command,
@@ -32,8 +32,10 @@ enum Message {
 
 /// Relaunch a failed adapter only on new activity.
 pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: PathBuf) {
+    let path: Arc<std::path::Path> = path.into();
+    let mut retry = false;
     loop {
-        match bridge(&mut commands, &inbox, &path).await {
+        match bridge(&mut commands, &inbox, &path, retry).await {
             Ok(()) => return,
             Err(_) => send(
                 &inbox,
@@ -43,6 +45,7 @@ pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: Pat
             )
             .await,
         }
+        retry = true;
         match commands.recv().await {
             None | Some(Platform::Close) => return,
             Some(Platform::Send(alert)) => {
@@ -55,7 +58,7 @@ pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: Pat
                 )
                 .await
             }
-            Some(Platform::Cancel(entry)) => send(&inbox, Event::Withdrawn(entry.handle)).await,
+            Some(Platform::Cancel(entry)) => forget(entry.handle).await,
             _ => {}
         }
     }
@@ -65,7 +68,8 @@ pub async fn run(mut commands: mpsc::Receiver<Platform>, inbox: Inbox, path: Pat
 async fn bridge(
     commands: &mut mpsc::Receiver<Platform>,
     inbox: &Inbox,
-    path: &std::path::Path,
+    path: &Arc<std::path::Path>,
+    retry: bool,
 ) -> std::io::Result<()> {
     let current = match std::env::current_exe() {
         Ok(value) => value,
@@ -75,6 +79,7 @@ async fn bridge(
         .with_file_name("SillokReminders.app")
         .join("Contents/MacOS/SillokReminders");
     let mut child = match Command::new(binary)
+        .arg("--pipe")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .kill_on_drop(true)
@@ -93,14 +98,29 @@ async fn bridge(
     };
     let mut input = BufReader::new(reader);
     let mut line = Vec::with_capacity(256);
+    if retry {
+        send(inbox, Event::Bridge).await;
+    }
     loop {
         tokio::select! {
             next=commands.recv()=>{
                 let closing=matches!(next,Some(Platform::Close)|None);
                 let value=match next{
-                    Some(Platform::Send(alert))=>json!({"op":"send","handle":alert.handle,"strong":alert.strong}),
+                    Some(Platform::Send(alert))=>{
+                        let handle=alert.handle;
+                        let store=Arc::clone(path);
+                        let result=tokio::task::spawn_blocking(move||activation::register(handle,&store)).await;
+                        if !matches!(result,Ok(Ok(()))){
+                            send(inbox,Event::Submitted{handle,platform:None}).await;
+                            continue;
+                        }
+                        json!({"op":"send","handle":handle,"strong":alert.strong,"fire":alert.fire,"sensitive":alert.sensitive})
+                    },
                     Some(Platform::Test)=>json!({"op":"test"}),
-                    Some(Platform::Cancel(entry))=>json!({"op":"cancel","handle":entry.handle}),
+                    Some(Platform::Cancel(entry))=>{
+                        forget(entry.handle).await;
+                        json!({"op":"cancel","handle":entry.handle})
+                    },
                     Some(Platform::State{wake,muted,service})=>json!({"op":"state","wake":wake,"muted":muted,"service":service.title()}),
                     Some(Platform::Close)|None=>json!({"op":"close"})
                 };
@@ -118,14 +138,14 @@ async fn bridge(
             message=read(&mut input,&mut line)=>{
                 let message=match message{Ok(value)=>value,Err(error)=>return Err(error)};
                 let event=match message{
-                    Message::Action{handle,click}=>Event::Action(handle,click),
+                    Message::Action{handle,click}=>{forget(handle).await;Event::Action(handle,click)},
                     Message::Withdrawn{handle}=>Event::Withdrawn(handle),
-                    Message::Submitted{handle,ok}=>Event::Submitted{handle,platform:ok.then(||handle.to_string())},
+                    Message::Submitted{handle,ok}=>{if !ok{forget(handle).await;}Event::Submitted{handle,platform:ok.then(||handle.to_string())}},
                     Message::Mute=>Event::Mute,Message::Quit=>Event::Quit,
                     Message::Screen{locked}=>Event::Screen(locked),Message::Reconcile=>Event::Reconcile,
                     Message::Fault=>Event::Fault("Check macOS notification permissions."),
                     Message::Open=>{
-                        if let Ok(mut child)=Command::new(current.with_file_name("sillok-desktop")).arg("--store").arg(path).spawn(){
+                        if let Ok(mut child)=Command::new(current.with_file_name("sillok-desktop")).arg("--store").arg(path.as_ref()).spawn(){
                             tokio::spawn(async move{if child.wait().await.is_err(){tracing::debug!("Desktop exit unavailable");}});
                         }
                         continue
@@ -155,5 +175,15 @@ async fn read(
     match value {
         Ok(value) => Ok(value),
         Err(error) => Err(std::io::Error::other(error)),
+    }
+}
+
+/// Remove only the private routing marker. SQLite remains the authority for durable expiry.
+async fn forget(handle: Uuid) {
+    if !matches!(
+        tokio::task::spawn_blocking(move || activation::forget(handle)).await,
+        Ok(Ok(()))
+    ) {
+        tracing::debug!("Activation cleanup unavailable");
     }
 }
