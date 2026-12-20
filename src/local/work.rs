@@ -120,7 +120,7 @@ pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
 }
 
 /// Use the actual profile path and owner. No forwarded option can cause an external process or alternate store.
-pub(crate) fn run(vault: &Vault, invocation: Invocation) -> Result<Outcome, Error> {
+pub(crate) fn run(vault: &mut Vault, invocation: Invocation) -> Result<Outcome, Error> {
     match allowed(&invocation.command) {
         Ok(_) => {}
         Err(error) => return Err(error),

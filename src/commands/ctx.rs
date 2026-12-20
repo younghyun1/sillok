@@ -19,7 +19,7 @@ pub const ACTOR_ENV: &str = "SILLOK_ACTOR";
 
 /// Resolved global options.
 pub struct Ctx<'a> {
-    pub vault: Option<&'a crate::vault::profile::Vault>,
+    pub vault: Option<&'a mut crate::vault::profile::Vault>,
     pub source: Option<crate::local::work::Source>,
     pub store_path: PathBuf,
     pub zone: Zone,
@@ -76,8 +76,8 @@ impl<'a> Ctx<'a> {
     }
 
     /// Opens an existing store; `None` when it does not exist yet.
-    pub fn open(&mut self) -> Result<Option<Store>, SillokError> {
-        if let Some(vault) = self.vault {
+    pub fn open(&mut self) -> Result<Option<Store<'_>>, SillokError> {
+        if let Some(vault) = self.vault.as_deref_mut() {
             let store = match vault.work_store() {
                 Ok(value) => value,
                 Err(error) => return Err(error),
@@ -95,8 +95,8 @@ impl<'a> Ctx<'a> {
     }
 
     /// Opens the store, creating it when missing.
-    pub fn open_or_create(&mut self) -> Result<Store, SillokError> {
-        if let Some(vault) = self.vault {
+    pub fn open_or_create(&mut self) -> Result<Store<'_>, SillokError> {
+        if let Some(vault) = self.vault.as_deref_mut() {
             return vault.work_store();
         }
         if !self.store_path.exists() && !crate::local::work::legacy_enabled() {

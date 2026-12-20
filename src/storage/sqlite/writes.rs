@@ -73,7 +73,7 @@ fn updated_at(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Store {
+impl Store<'_> {
     /// Appends one event and returns the record it produced or changed.
     pub fn append(&mut self, stamp: Stamp, kind: EventKind) -> Result<Record, SillokError> {
         match self.append_all(stamp, vec![kind]) {

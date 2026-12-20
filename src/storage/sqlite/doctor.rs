@@ -33,7 +33,7 @@ impl DoctorReport {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Store {
+impl Store<'_> {
     /// Keep both sides of the comparison on the same SQLite snapshot.
     pub fn doctor(&self) -> Result<DoctorReport, Error> {
         let tx = match self.conn.unchecked_transaction() {

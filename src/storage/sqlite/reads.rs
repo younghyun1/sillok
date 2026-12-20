@@ -40,7 +40,7 @@ pub struct RecordFilter {
     pub limit: usize,
 }
 
-impl Store {
+impl Store<'_> {
     /// One record by id.
     pub fn record(&self, id: RecordId) -> Result<Option<Record>, SillokError> {
         records::fetch(&self.conn, id)

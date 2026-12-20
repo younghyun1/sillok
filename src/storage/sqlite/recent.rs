@@ -7,7 +7,7 @@ use crate::error::SillokError;
 use crate::storage::sqlite::open::Store;
 use crate::storage::sqlite::records;
 
-impl Store {
+impl Store<'_> {
     /// Most recently touched visible records, optionally in one repository.
     pub fn recent(&self, scope: Option<&Scope>, limit: usize) -> Result<Vec<Record>, SillokError> {
         let limit = match i64::try_from(limit) {
@@ -73,7 +73,7 @@ pub fn scope_params(scope: &Scope) -> Vec<&str> {
     params
 }
 
-impl Store {
+impl Store<'_> {
     /// Every stored spelling of the remote `url` names, plus `url` itself.
     ///
     /// Walks the distinct values of the remote index with one seek each (a

@@ -46,7 +46,7 @@ fn bounds(digits: &str) -> ([u8; 16], [u8; 16]) {
     (low, high)
 }
 
-impl Store {
+impl Store<'_> {
     /// The one record whose id starts with `digits` (from `prefix_digits`).
     /// A range scan of the primary key, stopped at the second match.
     pub fn resolve_prefix(&self, raw: &str, digits: &str) -> Result<RecordId, SillokError> {

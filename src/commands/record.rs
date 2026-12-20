@@ -16,7 +16,6 @@ use crate::domain::id::RecordId;
 use crate::domain::record::{Record, RecordKind, RecordStatus};
 use crate::domain::text;
 use crate::error::SillokError;
-use crate::storage::sqlite::open::Store;
 use crate::sync::auto;
 
 /// `note`.
@@ -88,6 +87,7 @@ pub fn objective_complete(
         (Ok(id), Ok(note)) => (id, note),
         (Err(error), _) | (_, Err(error)) => return Err(error),
     };
+    let stamp = ctx.stamp();
     let mut store = match ctx.open() {
         Ok(Some(value)) => value,
         Ok(None) => return Err(SillokError::RecordNotFound(record_id.to_string())),
@@ -105,17 +105,8 @@ pub fn objective_complete(
         Ok(None) => return Err(SillokError::RecordNotFound(record_id.to_string())),
         Err(error) => return Err(error),
     }
-    // Finished work is what the other replicas are waiting for, so this is
-    // the second moment, after session start, that a due sync is started.
-    if ctx.vault.is_none()
-        && let Some(notice) = auto::maybe_start(&ctx.store_path, ctx.now)
-    {
-        ctx.warnings.push(notice);
-    }
-    append_to(
-        ctx,
-        &mut store,
-        "objective",
+    let record = match store.append(
+        stamp,
         EventKind::RecordAmended {
             clear_note: false,
             record_id,
@@ -126,7 +117,19 @@ pub fn objective_complete(
             tags: None,
             note,
         },
-    )
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    drop(store);
+    // Start a due legacy sync after the completion is durable. Vault writes
+    // already queued their encrypted sync intent in the same transaction.
+    if ctx.vault.is_none()
+        && let Some(notice) = auto::maybe_start(&ctx.store_path, ctx.now)
+    {
+        ctx.warnings.push(notice);
+    }
+    Ok(written(ctx, "objective", &record))
 }
 
 /// `amend`.
@@ -227,25 +230,17 @@ pub fn restore(ctx: &mut Ctx, id: &str) -> Result<Outcome, SillokError> {
 }
 
 fn append(ctx: &mut Ctx, command: &'static str, kind: EventKind) -> Result<Outcome, SillokError> {
+    let stamp = ctx.stamp();
     let mut store = match ctx.open_or_create() {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    append_to(ctx, &mut store, command, kind)
-}
 
-/// Appends through a store the caller already opened.
-fn append_to(
-    ctx: &mut Ctx,
-    store: &mut Store,
-    command: &'static str,
-    kind: EventKind,
-) -> Result<Outcome, SillokError> {
-    let stamp = ctx.stamp();
     let record = match store.append(stamp, kind) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    drop(store);
     Ok(written(ctx, command, &record))
 }
 

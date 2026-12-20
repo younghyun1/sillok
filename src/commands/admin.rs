@@ -133,14 +133,12 @@ pub fn reset(ctx: &mut Ctx, yes: bool) -> Result<Outcome, SillokError> {
             "reset deletes every record; pass --yes",
         ));
     }
+    let now = ctx.now;
     let mut store = match ctx.open_or_create() {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let backup = with_suffix(
-        store.path(),
-        &format!(".reset-{}.bak.db", ctx.now.as_millis()),
-    );
+    let backup = with_suffix(store.path(), &format!(".reset-{}.bak.db", now.as_millis()));
     if let Err(error) = store
         .conn
         .execute("VACUUM INTO ?1", [backup.display().to_string()])
@@ -149,7 +147,7 @@ pub fn reset(ctx: &mut Ctx, yes: bool) -> Result<Outcome, SillokError> {
     }
     let info = StoreInfo {
         archive_id: ArchiveId::new_v7(),
-        created_at: ctx.now,
+        created_at: now,
     };
     let tx = match store
         .conn

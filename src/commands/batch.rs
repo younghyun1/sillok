@@ -86,11 +86,11 @@ pub fn notes(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
             "stdin held no tasks; send one JSON object per line",
         ));
     }
+    let stamp = ctx.stamp();
     let mut store = match ctx.open_or_create() {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let stamp = ctx.stamp();
     let records = match store.append_all(stamp, kinds) {
         Ok(value) => value,
         Err(error) => return Err(error),

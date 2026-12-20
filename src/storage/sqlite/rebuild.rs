@@ -63,7 +63,7 @@ pub fn rebuild(conn: &Connection) -> Result<RebuildSummary, SillokError> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Store {
+impl Store<'_> {
     /// Rebuilds the projection in one transaction.
     pub fn rebuild_projection(&mut self) -> Result<RebuildSummary, SillokError> {
         let tx = match self

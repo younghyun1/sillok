@@ -62,15 +62,15 @@ pub fn existing(
         }
         return work::forward(ctx, command);
     }
-    let vault = match open(&ctx.store_path, stdin) {
+    let mut vault = match open(&ctx.store_path, stdin) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    run(ctx, command, &vault)
+    run(ctx, command, &mut vault)
 }
 
 /// Shorten the context lifetime to that of the explicitly unlocked owner.
-fn run<'a>(mut ctx: Ctx<'a>, command: Command, vault: &'a Vault) -> Result<Outcome, Error> {
+fn run<'a>(mut ctx: Ctx<'a>, command: Command, vault: &'a mut Vault) -> Result<Outcome, Error> {
     ctx.vault = Some(vault);
     commands::route(ctx, command)
 }

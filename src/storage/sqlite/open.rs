@@ -4,8 +4,12 @@
 //! processes, and `busy_timeout` makes a second writer wait instead of
 //! failing, which is what concurrent agents need.
 
-use std::path::{Path, PathBuf};
 use std::time::Duration;
+use std::{
+    borrow::Cow,
+    ops::{Deref, DerefMut},
+    path::Path,
+};
 
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 
@@ -31,17 +35,42 @@ pub enum OpenMode {
     Create,
 }
 
-/// One open store connection for the duration of a command.
+/// A standalone CLI owns the connection. A vault command borrows the serialized
+/// owner's handle and its existing SQLCipher page and statement caches.
 #[derive(Debug)]
-pub struct Store {
-    pub(crate) conn: Connection,
-    path: PathBuf,
+pub(crate) enum Handle<'db> {
+    Owned(Connection),
+    Borrowed(&'db mut Connection),
+}
+impl Deref for Handle<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Owned(db) => db,
+            Self::Borrowed(db) => db,
+        }
+    }
+}
+impl DerefMut for Handle<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        match self {
+            Self::Owned(db) => db,
+            Self::Borrowed(db) => db,
+        }
+    }
+}
+
+/// One exclusive connection for the duration of a command.
+#[derive(Debug)]
+pub struct Store<'db> {
+    pub(crate) conn: Handle<'db>,
+    path: Cow<'db, Path>,
     pub(crate) vault_work: Option<(uuid::Uuid, uuid::Uuid)>,
     /// Notices for the caller, such as a migration that just ran.
     pub warnings: Vec<String>,
 }
 
-impl Store {
+impl<'db> Store<'db> {
     /// Opens the store, migrating a 0.9/0.10 store in place first.
     pub fn open(path: &Path, mode: OpenMode) -> Result<Option<Self>, SillokError> {
         if crate::vault::files::enrolled(path) {
@@ -85,8 +114,8 @@ impl Store {
             };
         }
         let mut store = Self {
-            conn,
-            path: path.to_path_buf(),
+            conn: Handle::Owned(conn),
+            path: Cow::Owned(path.to_owned()),
             vault_work: None,
             warnings,
         };
@@ -106,14 +135,14 @@ impl Store {
 
     /// Reuse the existing Work vocabulary inside an authenticated, encrypted connection.
     pub(crate) fn from_vault(
-        conn: Connection,
-        path: &Path,
+        conn: &'db mut Connection,
+        path: &'db Path,
         archive: uuid::Uuid,
         account: uuid::Uuid,
     ) -> Self {
         Self {
-            conn,
-            path: path.to_owned(),
+            conn: Handle::Borrowed(conn),
+            path: Cow::Borrowed(path),
             vault_work: Some((archive, account)),
             warnings: Vec::new(),
         }
