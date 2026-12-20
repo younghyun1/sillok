@@ -50,7 +50,8 @@ pub(super) fn build(
         let mut count = 0;
         let goal = matches!(version.plan.rule.cadence, Cadence::Goal { .. });
         let complete = match visit.run(card.key, &version, |sample| {
-            let mut at = sample.at;
+            let planned = sample.occasion();
+            let mut at = planned;
             card.summary += sample.counts;
             if !goal
                 && sample.counts.upcoming > 0
@@ -80,11 +81,11 @@ pub(super) fn build(
             if timeline.len() < 512 && count < 64 {
                 timeline.push(Tick {
                     activity: None,
-                    can_undo: sample.at.can_undo(account, card.editable),
+                    can_undo: planned.can_undo(account, card.editable),
                     finished: None,
                     key: card.key,
                     when: at.slot.when,
-                    planned: Some(sample.at),
+                    planned: Some(planned),
                     label: card.title.chars().take(128).collect(),
                 });
                 count += 1;

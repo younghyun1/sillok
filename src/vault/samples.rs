@@ -17,9 +17,18 @@ use sillok_core::{
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// One named opportunity. Historical amounts keep the scale of the original revision.
-pub(crate) struct Sample {
-    pub at: Occasion,
+/// Identity is shared by every slot of a schedule revision.
+struct Series<'a> {
+    key: Ref,
+    revision: &'a Revision,
+    member: Option<Uuid>,
+}
+
+/// Reports need the resolved slot and counts. Only the agenda builds full action tokens.
+pub(super) struct Sample<'a> {
+    series: &'a Series<'a>,
+    pub slot: &'a Slot,
+    pub action: Option<&'a Action>,
     pub counts: Summary,
     pub amount: u64,
     pub goal_open: bool,
@@ -48,11 +57,11 @@ impl Visit<'_> {
     }
 
     /// Return whether the visible range was complete.
-    pub fn run(
+    pub(super) fn run(
         &mut self,
         key: Ref,
         revision: &Revision,
-        mut emit: impl FnMut(Sample),
+        mut emit: impl FnMut(Sample<'_>),
     ) -> Result<bool, Error> {
         let plan = &revision.plan;
         let from = self.span.from.max(plan.from);
@@ -63,6 +72,11 @@ impl Visit<'_> {
         let member = match plan.assignment.member(self.account) {
             Ok(value) => value,
             Err(_) => None,
+        };
+        let series = Series {
+            key,
+            revision,
+            member,
         };
         let goal = match plan.rule.cadence {
             Cadence::Goal { period, target, .. } => Some((period, target)),
@@ -95,12 +109,13 @@ impl Visit<'_> {
             if op.slot.when < from || op.slot.when >= until || goal.is_some() {
                 continue;
             }
-            let at = occasion(key, revision, member, op.slot, Some(*op));
             let mut counts = Summary::default();
-            self.boundary(at.slot.when);
-            counts.record(at.slot, Some(*op), self.now);
+            self.boundary(op.slot.when);
+            counts.record_ref(&op.slot, Some(op), self.now);
             emit(Sample {
-                at,
+                series: &series,
+                slot: &op.slot,
+                action: Some(op),
                 counts,
                 amount: *amount,
                 goal_open: false,
@@ -115,20 +130,19 @@ impl Visit<'_> {
                 Err(error) => return Err(error.into()),
             };
             self.budget = self.budget.saturating_sub(page.len().max(1));
-            for slot in page {
+            for slot in &page {
                 let winner = revision.winners.get(&slot.nominal);
                 if winner.is_some() && goal.is_none() {
                     continue;
                 }
                 let (slot, op, amount) = match winner {
-                    Some((op, total)) => (op.slot, Some(*op), *total),
+                    Some((op, total)) => (&op.slot, Some(op), *total),
                     None => (slot, None, 0),
                 };
                 if slot.when < from || slot.when >= until {
                     continue;
                 }
                 self.boundary(slot.when);
-                let at = occasion(key, revision, member, slot, op);
                 let mut counts = Summary::default();
                 let mut goal_open = false;
                 if let Some((period, target)) = goal
@@ -150,18 +164,22 @@ impl Visit<'_> {
                         self.boundary(end);
                         counts.goal(total, target, end <= self.now);
                     }
-                    goal_open =
-                        total < u64::from(target) && !matches!(at.outcome, Some(Outcome::Skip));
+                    goal_open = total < u64::from(target)
+                        && !op.is_some_and(|action| matches!(action.outcome, Outcome::Skip));
                 } else {
-                    counts.record(slot, op, self.now);
+                    counts.record_ref(slot, op, self.now);
                 }
-                emit(Sample {
-                    at,
+                let sample = Sample {
+                    series: &series,
+                    slot,
+                    action: op,
                     counts,
                     amount,
                     goal_open,
-                });
-                if self.preview && slot.eligible() && at.open() {
+                };
+                let stop = self.preview && sample.occasion().open();
+                emit(sample);
+                if stop {
                     return Ok(true);
                 }
             }
@@ -173,32 +191,28 @@ impl Visit<'_> {
     }
 }
 
-/// The member identifier is derived from assignment, independent of the GUI state.
-fn occasion(
-    key: Ref,
-    revision: &Revision,
-    member: Option<Uuid>,
-    slot: Slot,
-    action: Option<Action>,
-) -> Occasion {
-    let id = SlotKey {
-        archive: key.archive,
-        series: key.item,
-        revision: revision.id,
-        nominal: slot.nominal,
-        member,
-    };
-    Occasion {
-        amount: match &revision.plan.measure {
-            Some(measure) => measure.amount,
-            None => 1,
-        },
-        key: id,
-        slot,
-        outcome: action.map(|a| a.outcome),
-        actor: action.map(|a| a.actor),
-        action: action.map(|a| a.id),
-        actual: action.map(|a| a.at),
-        eligible: revision.allowed,
+impl Sample<'_> {
+    /// Only owned display rows and action tokens can outlive the page or winning record.
+    pub(super) fn occasion(&self) -> Occasion {
+        let revision = self.series.revision;
+        Occasion {
+            amount: match &revision.plan.measure {
+                Some(measure) => measure.amount,
+                None => 1,
+            },
+            key: SlotKey {
+                archive: self.series.key.archive,
+                series: self.series.key.item,
+                revision: revision.id,
+                nominal: self.slot.nominal,
+                member: self.series.member,
+            },
+            slot: *self.slot,
+            outcome: self.action.map(|a| a.outcome),
+            actor: self.action.map(|a| a.actor),
+            action: self.action.map(|a| a.id),
+            actual: self.action.map(|a| a.at),
+            eligible: revision.allowed,
+        }
     }
 }

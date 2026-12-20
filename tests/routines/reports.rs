@@ -247,6 +247,14 @@ fn early_check_in_updates_the_row_without_changing_adherence() -> Result<(), Err
             Err(error) => return Err(error),
         };
         assert_eq!(report.days[0].counts.percent(), rate);
+        assert_eq!(report.days[0].counts, row.summary);
+        // The frozen 08:00 UTC action belongs to Tuesday at 23:00 in Anchorage.
+        let mut total = sillok_core::analytics::Summary::default();
+        for hour in &report.hours {
+            total += *hour;
+        }
+        assert_eq!(total, row.summary);
+        assert_eq!(report.hours[24 + 23], row.summary);
     }
     Ok(())
 }

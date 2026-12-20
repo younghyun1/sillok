@@ -35,6 +35,11 @@ pub enum Cell {
 impl Summary {
     /// Exactly one contribution per opportunity regardless of how many devices acted.
     pub fn record(&mut self, slot: Slot, winning: Option<Action>, now: Timestamp) {
+        self.record_ref(&slot, winning.as_ref(), now);
+    }
+
+    /// Reduce a borrowed page or frozen action without copying its entire evidence.
+    pub fn record_ref(&mut self, slot: &Slot, winning: Option<&Action>, now: Timestamp) {
         if slot.paused {
             self.paused += 1;
             return;

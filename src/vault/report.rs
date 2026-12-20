@@ -113,15 +113,15 @@ impl Vault {
             let mut total = 0_u64;
             let same_zone = query.zone == revision.plan.rule.zone;
             let complete = match visit.run(card.key, &revision, |sample| {
-                let slot = sample.at.slot;
+                let slot = sample.slot;
                 // Fresh slots already have their wall time. Moves, DST gaps and
                 // historical actions must use the current reporting zone.
-                let local =
-                    if same_zone && !slot.moved && !slot.adjusted && sample.at.action.is_none() {
-                        slot.wall
-                    } else {
-                        span.zone.to_datetime(slot.when)
-                    };
+                let local = if same_zone && !slot.moved && !slot.adjusted && sample.action.is_none()
+                {
+                    slot.wall
+                } else {
+                    span.zone.to_datetime(slot.when)
+                };
                 let index = calendar::days(span.first, local.date()) as usize;
                 if let Some(day) = days.get_mut(index) {
                     day.counts += sample.counts;
