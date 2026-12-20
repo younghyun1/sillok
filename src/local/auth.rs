@@ -7,7 +7,8 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 
 /// The authenticated protocol version is part of every handshake.
-const MAGIC: &[u8; 8] = b"SILLOK02";
+pub(super) const MAGIC: &[u8; 8] = b"SILLOK03";
+use super::protection::Exchange;
 
 /// Unrelated to the profile's content keys. Discarded on explicit lock.
 #[derive(Serialize, Deserialize)]
@@ -36,7 +37,7 @@ impl Session {
     }
 
     /// Only write a request body after authenticating the bound helper.
-    pub fn client(&self, mut socket: impl Read + Write) -> Result<(), Error> {
+    pub fn client(&self, mut socket: impl Read + Write) -> Result<Exchange, Error> {
         let first = match random() {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -66,11 +67,11 @@ impl Session {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok(())
+        Exchange::derive(&self.capability, self.instance, &first, &second)
     }
 
     /// Check protocol version and both challenges before parsing application data.
-    pub fn server(&self, mut socket: impl Read + Write) -> Result<(), Error> {
+    pub fn server(&self, mut socket: impl Read + Write) -> Result<Exchange, Error> {
         let mut prefix = [0; 8];
         match socket.read_exact(&mut prefix) {
             Ok(_) => {}
@@ -107,7 +108,7 @@ impl Session {
         if self.tag(b"client", &first, &second) != blake3::Hash::from_bytes(mac) {
             return Err(denied());
         }
-        Ok(())
+        Exchange::derive(&self.capability, self.instance, &first, &second)
     }
 
     /// Fixed sizes and distinct role strings bind the transcript to a single direction.

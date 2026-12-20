@@ -12,6 +12,8 @@ pub mod network;
 #[cfg(windows)]
 pub mod pipe;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod protection;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod socket;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod startup;

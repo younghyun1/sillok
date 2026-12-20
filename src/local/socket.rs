@@ -155,7 +155,10 @@ pub fn check(socket: &Stream) -> Result<(), Error> {
 }
 
 /// Bound the authentication window separately from waiting for a change.
-pub fn connect(session: &Session, watch: bool) -> Result<Stream, Error> {
+pub fn connect(
+    session: &Session,
+    watch: bool,
+) -> Result<(Stream, super::protection::Exchange), Error> {
     let endpoint = match name(session) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -169,10 +172,10 @@ pub fn connect(session: &Session, watch: bool) -> Result<Stream, Error> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    match session.client(&mut socket) {
-        Ok(_) => {}
+    let exchange = match session.client(&mut socket) {
+        Ok(value) => value,
         Err(error) => return Err(error),
-    }
+    };
     #[cfg(windows)]
     socket.replies(watch);
     #[cfg(unix)]
@@ -184,5 +187,5 @@ pub fn connect(session: &Session, watch: bool) -> Result<Stream, Error> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    Ok(socket)
+    Ok((socket, exchange))
 }

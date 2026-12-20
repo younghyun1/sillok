@@ -53,7 +53,7 @@ impl Client {
 
     /// One explicit response. A timeout is never interpreted as a failed write.
     pub fn call(&self, request: &Request) -> Result<Reply, Error> {
-        let mut stream = match socket::connect(
+        let (mut stream, exchange) = match socket::connect(
             &self.session,
             matches!(request, Request::Wait { .. } | Request::Network(_)),
         ) {
@@ -68,11 +68,11 @@ impl Client {
             }
             Err(error) => return Err(error),
         };
-        match frame::send(&mut stream, request, frame::INBOUND) {
+        match exchange.request.send(&mut stream, request, frame::INBOUND) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let response: Reply = match frame::read(&mut stream, frame::OUTBOUND) {
+        let response: Reply = match exchange.response.read(&mut stream, frame::OUTBOUND) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -162,20 +162,20 @@ impl Connection {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        match self.session.server(&mut self.stream) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        let request = match frame::read(&mut self.stream, frame::INBOUND) {
+        let exchange = match self.session.server(&mut self.stream) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        Ok((request, Responder(self.stream)))
+        let request = match exchange.request.read(&mut self.stream, frame::INBOUND) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok((request, Responder(self.stream, exchange.response)))
     }
 }
 
 /// A bounded number of these can subscribe to a generation.
-pub struct Responder(Stream);
+pub struct Responder(Stream, super::protection::Direction);
 impl Responder {
     /// Prune closed windows when a new subscriber arrives. No wakeups during idle.
     pub fn waiting(&self) -> bool {
@@ -203,6 +203,6 @@ impl Responder {
 
     /// The owner transfers this to an I/O worker before serialization.
     pub fn send(mut self, reply: &Reply) -> Result<(), Error> {
-        frame::send(&mut self.0, reply, frame::OUTBOUND)
+        self.1.send(&mut self.0, reply, frame::OUTBOUND)
     }
 }

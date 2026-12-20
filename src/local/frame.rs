@@ -32,6 +32,15 @@ impl Write for Buffer {
 
 /// Big endian length prefix, followed by one complete JSON document.
 pub fn send(writer: &mut impl Write, value: &impl Serialize, limit: usize) -> Result<(), Error> {
+    let bytes = match encode(value, limit) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    write(writer, &bytes)
+}
+
+/// Only bootstrap pipes carry an unsealed frame. All local socket calls seal the same bounded encoding.
+pub(super) fn encode(value: &impl Serialize, limit: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
     let mut frame = Buffer {
         bytes: Zeroizing::new(Vec::with_capacity(512)),
         limit,
@@ -40,12 +49,20 @@ pub fn send(writer: &mut impl Write, value: &impl Serialize, limit: usize) -> Re
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    let length = frame.bytes.len() as u32;
+    Ok(frame.bytes)
+}
+
+/// Transfer an already encoded frame.
+pub(super) fn write(writer: &mut impl Write, bytes: &[u8]) -> Result<(), Error> {
+    let length = match u32::try_from(bytes.len()) {
+        Ok(n) => n,
+        Err(_) => return Err(sillok_core::Error::Limit.into()),
+    };
     match writer.write_all(&length.to_be_bytes()) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    match writer.write_all(&frame.bytes) {
+    match writer.write_all(bytes) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
@@ -58,6 +75,15 @@ pub fn send(writer: &mut impl Write, value: &impl Serialize, limit: usize) -> Re
 
 /// Validate length before reserving any payload storage.
 pub fn read<T: DeserializeOwned>(reader: &mut impl Read, limit: usize) -> Result<T, Error> {
+    let bytes = match receive(reader, limit) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    decode(&bytes)
+}
+
+/// Reject excessive lengths before allocating the ciphertext buffer.
+pub(super) fn receive(reader: &mut impl Read, limit: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
     let mut header = [0; 4];
     match reader.read_exact(&mut header) {
         Ok(_) => {}
@@ -72,7 +98,12 @@ pub fn read<T: DeserializeOwned>(reader: &mut impl Read, limit: usize) -> Result
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    let result = match serde_json::from_slice(&bytes) {
+    Ok(bytes)
+}
+
+/// Decrypted bytes are valid only for the duration of this call.
+pub(super) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
+    let result = match serde_json::from_slice(bytes) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

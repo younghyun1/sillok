@@ -43,11 +43,11 @@ fn closing_a_view_releases_its_generation_slot() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut client = match socket::connect(&session, true) {
+    let (mut client, keys) = match socket::connect(&session, true) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    match frame::send(
+    match keys.request.send(
         &mut client,
         &Request::Wait { generation: 3 },
         frame::INBOUND,
