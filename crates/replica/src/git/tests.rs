@@ -94,7 +94,7 @@ async fn remote_linear_history_and_competing_pushes() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    assert_eq!(entries, [tip.clone()]);
+    assert_eq!(entries, std::slice::from_ref(&tip));
     let body = match b.page(&tip).await {
         Ok(value) => value,
         Err(error) => return Err(error),

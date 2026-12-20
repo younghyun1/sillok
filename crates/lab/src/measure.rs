@@ -121,11 +121,11 @@ pub async fn client() -> Result<()> {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let encoded = match serde_json::to_string(&report) {
+
+        match serde_json::to_string(&report) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
-        };
-        encoded
+        }
     };
     println!("{report}");
     Ok(())

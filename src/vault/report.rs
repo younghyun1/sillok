@@ -29,11 +29,10 @@ impl Span {
             Err(error) => return Err(error.into()),
         };
         let first = if query.pane == Pane::Upcoming {
-            let value = match query.date.tomorrow() {
+            match query.date.tomorrow() {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
-            };
-            value
+            }
         } else {
             query.date
         };

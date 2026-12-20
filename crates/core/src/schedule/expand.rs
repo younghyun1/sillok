@@ -250,11 +250,10 @@ impl Expansion<'_> {
                     return Ok(None);
                 }
                 let candidate = if calendar::includes(self.rule, self.day) {
-                    let result = match calendar::candidate(self.rule, self.day, self.index) {
+                    match calendar::candidate(self.rule, self.day, self.index) {
                         Ok(value) => value,
                         Err(error) => return Err(error),
-                    };
-                    result
+                    }
                 } else {
                     None
                 };

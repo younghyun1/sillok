@@ -91,13 +91,10 @@ pub(crate) fn apply(
     }
     let series = Series::new(key.archive, key.revision, key.member);
     let anchor = match key.nominal {
-        Nominal::After(Some(id)) => {
-            let value = match series.anchor(conn, Some(id)) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            value
-        }
+        Nominal::After(Some(id)) => match series.anchor(conn, Some(id)) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        },
         _ => None,
     };
     match plan.rule.verify(&entry.slot, anchor) {

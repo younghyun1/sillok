@@ -17,9 +17,12 @@ use tokio::{
 use wtransport::{Connection, Endpoint, SendStream, ServerConfig, endpoint::IncomingSession};
 use zeroize::Zeroizing;
 
+/// A single-use ticket maps to an expiry and the issuing session digest.
+type Outstanding = HashMap<[u8; 32], (Instant, [u8; 32])>;
+
 /// Never store bearer values. A ticket grants a single read-only feed, never REST access.
 #[derive(Default)]
-pub struct Tickets(Mutex<HashMap<[u8; 32], (Instant, [u8; 32])>>);
+pub struct Tickets(Mutex<Outstanding>);
 
 /// This POST has the same cookie and origin checks as all other authenticated requests.
 pub async fn issue(State(app): State<App>, actor: Principal) -> Result<Json<String>> {

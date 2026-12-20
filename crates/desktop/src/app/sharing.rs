@@ -213,7 +213,7 @@ impl Share {
                 }
                 for i in 0..4 {
                     let base = (((y + 4) * 4 + i) * size + (x + 4) * 4) * 4;
-                    for pixel in rgba[base..base + 16].chunks_exact_mut(4) {
+                    for pixel in rgba[base..base + 16].as_chunks_mut::<4>().0 {
                         pixel[..3].fill(0);
                     }
                 }

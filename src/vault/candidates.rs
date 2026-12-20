@@ -75,11 +75,10 @@ impl Search {
             }
         }
         let anchor = if matches!(plan.rule.cadence, Cadence::After { .. }) {
-            let value = match series.anchor(conn, None) {
+            match series.anchor(conn, None) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
-            };
-            value
+            }
         } else {
             None
         };

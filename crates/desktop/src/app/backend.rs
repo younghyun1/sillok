@@ -93,7 +93,7 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                 return Ok(Payload::Found(report));
             }
             match channel::call(path, &Request::State) {
-                Ok(reply) => Ok(Payload::Reply(reply)),
+                Ok(reply) => Ok(Payload::Reply(Box::new(reply))),
                 Err(error) if error.code() == "vault_locked" => Ok(Payload::Found(report)),
                 Err(error) => Err(error),
             }
@@ -160,7 +160,7 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
-            Ok(Payload::Reply(state))
+            Ok(Payload::Reply(Box::new(state)))
         }
         Work::Call(request) => {
             let reply = match channel::call(path, &request) {
@@ -183,7 +183,7 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                     ));
                 }
             }
-            Ok(Payload::Reply(reply))
+            Ok(Payload::Reply(Box::new(reply)))
         }
     }
 }

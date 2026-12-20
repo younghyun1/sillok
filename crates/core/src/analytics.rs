@@ -85,11 +85,10 @@ impl Summary {
     /// Return rounded percentage or no eligible slots.
     pub fn percent(self) -> Option<u64> {
         let n = u128::from(self.done) + u128::from(self.missed);
-        if n == 0 {
-            None
-        } else {
-            Some(((u128::from(self.done) * 100 + n / 2) / n) as u64)
-        }
+        // The numerator uses u128 so a u64 counter can never wrap before rounding.
+        (u128::from(self.done) * 100 + n / 2)
+            .checked_div(n)
+            .map(|value| value as u64)
     }
 
     /// One semantic marker per cell, with all counts available in the accompanying table.

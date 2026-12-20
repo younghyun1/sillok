@@ -109,11 +109,11 @@ pub fn dispatch(
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
-            let report = match serde_json::to_value(value) {
+
+            match serde_json::to_value(value) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
-            };
-            report
+            }
         }
         Operation::Create(_) | Operation::Upgrade(_) => {
             let upgrade = matches!(operation, Operation::Upgrade(_));

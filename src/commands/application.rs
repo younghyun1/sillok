@@ -50,11 +50,11 @@ pub(super) fn request(
             if bytes.len() > 2_097_152 {
                 return Err(sillok_core::Error::Limit.into());
             }
-            let value = match serde_json::from_slice(&bytes) {
+
+            match serde_json::from_slice(&bytes) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
-            };
-            value
+            }
         }
         _ => return Err(unexpected()),
     };
@@ -68,13 +68,10 @@ pub(super) fn request(
     };
     let data = match value {
         Reply::Ok => json!({"valid":true}),
-        other => {
-            let value = match serde_json::to_value(other) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            value
-        }
+        other => match serde_json::to_value(other) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        },
     };
     Ok(Outcome::read("vault", data))
 }

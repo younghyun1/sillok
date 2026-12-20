@@ -64,7 +64,7 @@ impl Write {
 pub enum Payload {
     Found(Inspection),
     File(&'static str),
-    Reply(Reply),
+    Reply(Box<Reply>),
 }
 
 /// Typed work takes ownership of passwords and edit buffers while off the UI thread.

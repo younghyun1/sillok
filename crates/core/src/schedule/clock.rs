@@ -45,11 +45,10 @@ pub fn quiet(
         return Ok(None);
     }
     let date = if local.time() >= hours.end {
-        let value = match local.date().tomorrow() {
+        match local.date().tomorrow() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
-        };
-        value
+        }
     } else {
         local.date()
     };

@@ -71,13 +71,10 @@ impl Vault {
                     };
                     ledger::label(&event.change).to_owned()
                 }
-                None => {
-                    let kind = match r.get(5) {
-                        Ok(value) => value,
-                        Err(error) => return Err(error.into()),
-                    };
-                    kind
-                }
+                None => match r.get(5) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                },
             };
             let conflict = match r.get(6) {
                 Ok(value) => value,

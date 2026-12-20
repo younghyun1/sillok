@@ -77,11 +77,10 @@ pub(super) fn arrange(
     // Stable within each section, preserving the day and chronological order.
     items.sort_by_cached_key(key);
     let mut labels = if matches!(group, Grouping::Archive | Grouping::Parent) {
-        let names = match labels(conn, items, group) {
+        match labels(conn, items, group) {
             Ok(value) => value,
             Err(error) => return Err(error),
-        };
-        names
+        }
     } else {
         BTreeMap::new()
     };

@@ -133,13 +133,10 @@ pub(crate) fn fetch(
             Err(error) => return Err(error.into()),
         };
         let until = match stop {
-            Some(ms) => {
-                let value = match Timestamp::from_millisecond(ms) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                value
-            }
+            Some(ms) => match Timestamp::from_millisecond(ms) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            },
             None => Timestamp::MAX,
         };
         let participant: bool = match r.get(4) {

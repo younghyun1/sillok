@@ -64,11 +64,11 @@ pub async fn login(
 pub async fn handshake(lab: &Lab) -> Result<String> {
     let pem = lab.pem.as_bytes().to_vec();
     let origin = lab.relay.origin.as_str().to_owned();
-    let result = match tokio::task::spawn_blocking(move || negotiate(&origin, &pem)).await {
+
+    match tokio::task::spawn_blocking(move || negotiate(&origin, &pem)).await {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    result
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {

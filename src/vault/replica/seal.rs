@@ -30,11 +30,10 @@ impl Pending {
         for entry in self.entries {
             let object = match entry {
                 Entry::Fresh(event) => {
-                    let value = match Envelope::seal(&event, device, &self.key, self.scope) {
+                    match Envelope::seal(&event, device, &self.key, self.scope) {
                         Ok(value) => value,
                         Err(error) => return Err(error.into()),
-                    };
-                    value
+                    }
                 }
                 Entry::Existing(value) => value,
             };

@@ -69,11 +69,10 @@ impl Owner {
         let wake = if self.muted {
             None
         } else {
-            let value = match self.vault.wake_at() {
+            match self.vault.wake_at() {
                 Ok(value) => value,
                 Err(error) => return Err(error),
-            };
-            value
+            }
         };
         #[cfg(target_os = "macos")]
         let wake = if self.muted {

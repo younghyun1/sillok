@@ -51,7 +51,7 @@ impl App {
                 self.gate.found(report);
                 return operation::focus("password");
             }
-            Ok(Payload::Reply(reply)) => reply,
+            Ok(Payload::Reply(reply)) => *reply,
         };
         if matches!(reply, Reply::Locked) {
             return self.locked();

@@ -85,29 +85,20 @@ impl Vault {
         };
         let alert = match due {
             Some(alert) => Some(alert),
-            None => {
-                let retry = match claims::retry(&tx, self.account, ms) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                retry
-            }
+            None => match claims::retry(&tx, self.account, ms) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            },
         };
         let alert = match alert {
-            Some(value) if desktop => {
-                let visible = match briefing::group(&tx, value, ms) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                visible
-            }
-            None if desktop => {
-                let pending = match briefing::retry(&tx, ms) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                pending
-            }
+            Some(value) if desktop => match briefing::group(&tx, value, ms) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            },
+            None if desktop => match briefing::retry(&tx, ms) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            },
             value => value,
         };
         match tx.commit() {

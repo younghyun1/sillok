@@ -176,11 +176,11 @@ fn pivot(state: &mut Baseline, row: &Row<'_>, revision: Uuid) -> Result<Option<A
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
-            let value = match raw.as_deref().map(serde_json::from_slice).transpose() {
+
+            match raw.as_deref().map(serde_json::from_slice).transpose() {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
-            };
-            value
+            }
         }
     };
     if let Some(anchor) = anchor {

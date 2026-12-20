@@ -48,13 +48,10 @@ pub fn notes(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
             Some(input) => input,
             None => return Err(SillokError::Usage("missing batch data".into())),
         },
-        None => {
-            let value = match stdin() {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            value
-        }
+        None => match stdin() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        },
     };
     if input.len() as u64 > MAX_BYTES {
         return Err(SillokError::invalid(

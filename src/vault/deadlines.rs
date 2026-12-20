@@ -161,13 +161,10 @@ pub(crate) fn first(
             Err(error) => return Err(error.into()),
         };
         let until = match last {
-            Some(ms) => {
-                let value = match Timestamp::from_millisecond(ms) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                value
-            }
+            Some(ms) => match Timestamp::from_millisecond(ms) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            },
             None => Timestamp::MAX,
         };
         let since = match previous {

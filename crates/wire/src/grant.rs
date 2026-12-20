@@ -238,7 +238,7 @@ impl Grant {
         };
         let mut previous = Vec::with_capacity(rest.len() / 40);
         let mut prev = 0;
-        for record in rest.chunks_exact(40) {
+        for record in rest.as_chunks::<40>().0 {
             let (index, key) = record.split_at(8);
             let epoch = match <[u8; 8]>::try_from(index) {
                 Ok(value) => i64::from_be_bytes(value),
