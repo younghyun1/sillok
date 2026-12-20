@@ -14,7 +14,7 @@ Use a checkout of this branch. [Rust nightly](rust-toolchain.toml) and `rust-src
 cargo run --locked -p sillok-pack -- desktop
 ```
 
-The [packager](crates/pack/src/desktop.rs) stages development files below `target/desktop`. On Arch Linux and CachyOS, `--pacman 1` produces an [unsigned preview package](docs/architecture/be/software-updates.md#arch-linux-and-cachyos-previews). The default renderer uses Tiny Skia. Append `--gpu` to include wgpu. On Linux, use a new private path to explore the desktop without opening the default profile.
+The [packager](crates/pack/src/desktop.rs) stages development files below `target/desktop`. On Arch Linux and CachyOS, `--pacman 1` produces an [unsigned preview package](docs/architecture/be/software-updates.md#arch-linux-and-cachyos-previews). The [Windows package](docs/architecture/be/software-updates.md#windows-previews) supports native SDK packaging and x64 cross-staging with `--windows-gnu`. The default renderer uses Tiny Skia. Append `--gpu` to include wgpu. On Linux, use a new private path to explore the desktop without opening the default profile.
 
 ```bash
 umask 077

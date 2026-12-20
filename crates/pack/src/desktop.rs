@@ -7,10 +7,26 @@ pub(crate) fn stage(
     gpu: bool,
     layout_only: bool,
     pacman: Option<std::num::NonZeroU32>,
+    windows_gnu: bool,
 ) -> io::Result<()> {
     if pacman.is_some() && !cfg!(target_os = "linux") {
         return Err(io::Error::other("Arch packaging needs a Linux host"));
     }
+    let (os, arch, suffix, binaries) = if windows_gnu {
+        (
+            "windows",
+            "x86_64",
+            ".exe",
+            "target/x86_64-pc-windows-gnu/debug",
+        )
+    } else {
+        (
+            env::consts::OS,
+            env::consts::ARCH,
+            env::consts::EXE_SUFFIX,
+            "target/debug",
+        )
+    };
     let mut build = cargo();
     build.args([
         "build",
@@ -29,7 +45,10 @@ pub(crate) fn stage(
     if gpu {
         build.args(["--features", "sillok-desktop/gpu"]);
     }
-    if cfg!(target_os = "macos") {
+    if windows_gnu {
+        build.args(["--target", "x86_64-pc-windows-gnu"]);
+    }
+    if os == "macos" {
         build.env("MACOSX_DEPLOYMENT_TARGET", "13.0");
     }
     match run(&mut build) {
@@ -45,7 +64,7 @@ pub(crate) fn stage(
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let (layout, bin) = match env::consts::OS {
+    let (layout, bin) = match os {
         "linux" => ("linux", "bin"),
         "macos" => ("Sillok.app", "Contents/MacOS"),
         "windows" => ("msix", ""),
@@ -53,16 +72,16 @@ pub(crate) fn stage(
     };
     let output = staging.path().join(layout);
     for binary in ["sillok", "sillok-helper", "sillok-desktop", "sillok-update"] {
-        let name = format!("{binary}{}", env::consts::EXE_SUFFIX);
+        let name = format!("{binary}{suffix}");
         match copy(
-            Path::new("target/debug").join(&name),
+            Path::new(binaries).join(&name),
             output.join(bin).join(&name),
         ) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
     }
-    match env::consts::OS {
+    match os {
         "linux" => match linux(&output) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -71,7 +90,7 @@ pub(crate) fn stage(
             Ok(_) => {}
             Err(error) => return Err(error),
         },
-        "windows" => match windows(&output) {
+        "windows" => match super::msix::stage(&output, arch) {
             Ok(_) => {}
             Err(error) => return Err(error),
         },
@@ -106,7 +125,7 @@ pub(crate) fn stage(
     if layout_only || pacman.is_some() {
         return Ok(());
     }
-    let mut package = match env::consts::OS {
+    let mut package = match os {
         "linux" => {
             let mut command = Command::new("tar");
             command.args(["-czf", "sillok-linux.tar.gz", "-C", "linux", "bin", "share"]);
@@ -117,11 +136,7 @@ pub(crate) fn stage(
             command.args(["-c", "-k", "--keepParent", "Sillok.app", "Sillok-macos.zip"]);
             command
         }
-        "windows" => {
-            let mut command = Command::new("MakeAppx.exe");
-            command.args(["pack", "/d", "msix", "/p", "Sillok.msix", "/o"]);
-            command
-        }
+        "windows" => return super::msix::package(target, windows_gnu),
         _ => return Err(io::Error::other("Unknown desktop target")),
     };
     run(package.current_dir(target))
@@ -153,7 +168,7 @@ fn linux(root: &Path) -> io::Result<()> {
 }
 
 /// Use one original across the high-density Windows and macOS icons.
-fn icon(source: &image::DynamicImage, size: u32, path: &Path) -> io::Result<()> {
+pub(super) fn icon(source: &image::DynamicImage, size: u32, path: &Path) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         match fs::create_dir_all(parent) {
             Ok(_) => {}
@@ -169,7 +184,7 @@ fn icon(source: &image::DynamicImage, size: u32, path: &Path) -> io::Result<()> 
     }
 }
 
-fn original() -> io::Result<image::DynamicImage> {
+pub(super) fn original() -> io::Result<image::DynamicImage> {
     match image::open("assets/brand/sillok-1280.png") {
         Ok(image) => Ok(image),
         Err(error) => Err(io::Error::other(error)),
@@ -247,46 +262,4 @@ fn mac(root: &Path, intermediate: &Path) -> io::Result<()> {
             "-o",
         ])
         .arg(helper.join("MacOS/SillokReminders")))
-}
-
-/// The development publisher is local. Use the correct signed identity when distributing.
-fn windows(root: &Path) -> io::Result<()> {
-    let arch = match env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "x64",
-        _ => return Err(io::Error::other("Unsupported Windows architecture")),
-    };
-    let manifest = match fs::read_to_string("platform/windows/AppxManifest.xml") {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    match fs::write(
-        root.join("AppxManifest.xml"),
-        manifest.replace("@ARCH@", arch),
-    ) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
-    }
-    let images = root.join("Assets");
-    let source = match original() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    for (name, size) in [("Square44", 44), ("Square150", 150), ("StoreLogo", 50)] {
-        match icon(&source, size, &images.join(format!("{name}.png"))) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        for scale in [125, 150, 200, 400] {
-            match icon(
-                &source,
-                (size * scale + 50) / 100,
-                &images.join(format!("{name}.scale-{scale}.png")),
-            ) {
-                Ok(_) => {}
-                Err(error) => return Err(error),
-            }
-        }
-    }
-    Ok(())
 }

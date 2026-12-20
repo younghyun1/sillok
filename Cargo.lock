@@ -7108,6 +7108,7 @@ dependencies = [
  "data-encoding",
  "getrandom 0.4.4",
  "image",
+ "roxmltree",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",

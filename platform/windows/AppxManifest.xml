@@ -2,13 +2,23 @@
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
     xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
     xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+    xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+    xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-    IgnorableNamespaces="uap uap5 rescap">
+    IgnorableNamespaces="uap uap5 desktop4 desktop6 virtualization rescap">
     <Identity Name="dev.cyh.Sillok" Publisher="CN=Sillok Development" Version="2.0.0.1" ProcessorArchitecture="@ARCH@"/>
     <Properties>
         <DisplayName>Sillok</DisplayName>
         <PublisherDisplayName>Sillok</PublisherDisplayName>
         <Logo>Assets\StoreLogo.png</Logo>
+        <!-- Keep the default profile outside package cleanup. Windows 11 scopes this to Sillok. -->
+        <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+        <virtualization:FileSystemWriteVirtualization>
+            <virtualization:ExcludedDirectories>
+                <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\sillok</virtualization:ExcludedDirectory>
+            </virtualization:ExcludedDirectories>
+        </virtualization:FileSystemWriteVirtualization>
     </Properties>
     <Resources><Resource Language="en-US"/></Resources>
     <Dependencies>
@@ -19,6 +29,11 @@
             <uap:VisualElements DisplayName="Sillok" Description="Tasks and reminders" BackgroundColor="transparent"
                 Square44x44Logo="Assets\Square44.png" Square150x150Logo="Assets\Square150.png"/>
             <Extensions>
+                <uap5:Extension Category="windows.appExecutionAlias" Executable="sillok.exe" EntryPoint="Windows.FullTrustApplication">
+                    <uap5:AppExecutionAlias desktop4:Subsystem="console">
+                        <uap5:ExecutionAlias Alias="sillok.exe"/>
+                    </uap5:AppExecutionAlias>
+                </uap5:Extension>
                 <uap:Extension Category="windows.protocol">
                     <uap:Protocol Name="sillok"><uap:DisplayName>Sillok reminder</uap:DisplayName></uap:Protocol>
                 </uap:Extension>
@@ -30,5 +45,6 @@
     </Applications>
     <Capabilities>
         <rescap:Capability Name="runFullTrust"/>
+        <rescap:Capability Name="unvirtualizedResources"/>
     </Capabilities>
 </Package>

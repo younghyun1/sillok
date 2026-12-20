@@ -19,3 +19,6 @@ clap = { version = "4.6.10", default-features = false, features = ["std", "deriv
 image.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+roxmltree = "0.21.3"

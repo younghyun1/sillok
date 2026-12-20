@@ -4,6 +4,7 @@ mod apple;
 mod credentials;
 mod deploy;
 mod desktop;
+mod msix;
 mod native;
 mod pacman;
 #[cfg(all(test, target_os = "linux"))]
@@ -61,6 +62,9 @@ enum Action {
         /// Skip the outer archive. Useful when checking or signing staged applications.
         #[arg(long)]
         layout_only: bool,
+        /// Cross-stage Windows x64 with MinGW. Uses makemsix unless --layout-only is set.
+        #[arg(long, conflicts_with = "pacman")]
+        windows_gnu: bool,
         /// Linux only. Create an unsigned Arch package with this positive package revision.
         #[arg(long, value_name = "REVISION", conflicts_with = "layout_only")]
         pacman: Option<std::num::NonZeroU32>,
@@ -110,7 +114,8 @@ fn execute(command: Action) -> io::Result<()> {
             gpu,
             layout_only,
             pacman,
-        } => desktop::stage(gpu, layout_only, pacman),
+            windows_gnu,
+        } => desktop::stage(gpu, layout_only, pacman, windows_gnu),
         Action::Bindings => {
             match native::generate("swift") {
                 Ok(_) => {}
