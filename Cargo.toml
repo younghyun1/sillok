@@ -53,6 +53,7 @@ include = [
     "docs/**",
     "examples/**",
     "src/**",
+    "migrations/vault/**",
     "tests/**",
 ]
 

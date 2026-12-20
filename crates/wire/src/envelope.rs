@@ -67,7 +67,7 @@ impl Envelope {
     /// Encrypt once and persist the complete result before any network side effect.
     pub fn seal(event: &Event, owner: &Device, key: &Key, scope: Scope) -> Result<Self> {
         if scope.archive != event.archive
-            || scope.epoch == 0
+            || scope.epoch <= 0
             || scope.stream.is_nil()
             || event.id.is_nil()
         {

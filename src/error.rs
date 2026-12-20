@@ -9,6 +9,12 @@ use rusqlite::ErrorCode;
 /// Application error with a stable machine-readable code.
 #[derive(Debug, thiserror::Error)]
 pub enum SillokError {
+    /// Encrypted object, credential or session failure.
+    #[error("{0}")]
+    Protection(#[from] sillok_wire::Error),
+    /// Shared task, scheduling or authorization error.
+    #[error("{0}")]
+    Domain(#[from] sillok_core::Error),
     /// Caller input failed validation (text, ids, timestamps, flags).
     #[error("{message}")]
     InvalidInput { code: &'static str, message: String },
@@ -90,6 +96,13 @@ impl SillokError {
             | Self::InvalidOperation { code, .. }
             | Self::Datashape { code, .. }
             | Self::Sync { code, .. } => code,
+            Self::Protection(sillok_wire::Error::Credentials) => "weak_passphrase",
+            Self::Protection(_) => "vault_authentication",
+            Self::Domain(sillok_core::Error::Denied) => "permission_denied",
+            Self::Domain(sillok_core::Error::Conflict) => "edit_conflict",
+            Self::Domain(sillok_core::Error::Reference) => "missing_reference",
+            Self::Domain(sillok_core::Error::Limit) => "limit_exceeded",
+            Self::Domain(_) => "invalid_change",
             Self::RecordNotFound(_) => "record_not_found",
             Self::RecordRetracted(_) => "record_retracted",
             Self::Busy(_) => "store_busy",

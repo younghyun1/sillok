@@ -28,3 +28,5 @@ pub mod skill;
 pub mod storage;
 #[doc(hidden)]
 pub mod sync;
+/// Encrypted profiles and their local transactional API.
+pub mod vault;

@@ -36,6 +36,7 @@ pub enum OpenMode {
 pub struct Store {
     pub(crate) conn: Connection,
     path: PathBuf,
+    pub(crate) vault_work: Option<(uuid::Uuid, uuid::Uuid)>,
     /// Notices for the caller, such as a migration that just ran.
     pub warnings: Vec<String>,
 }
@@ -43,6 +44,12 @@ pub struct Store {
 impl Store {
     /// Opens the store, migrating a 0.9/0.10 store in place first.
     pub fn open(path: &Path, mode: OpenMode) -> Result<Option<Self>, SillokError> {
+        if crate::vault::files::enrolled(path) {
+            return Err(SillokError::operation(
+                "vault_locked",
+                "unlock this vault before using the Work archive",
+            ));
+        }
         let mut warnings = Vec::new();
         if !path.exists() {
             if mode == OpenMode::Existing {
@@ -80,6 +87,7 @@ impl Store {
         let mut store = Self {
             conn,
             path: path.to_path_buf(),
+            vault_work: None,
             warnings,
         };
         let ready = match layout {
@@ -93,6 +101,21 @@ impl Store {
         match ready {
             Ok(()) => Ok(Some(store)),
             Err(error) => Err(error),
+        }
+    }
+
+    /// Reuse the existing Work vocabulary inside an authenticated, encrypted connection.
+    pub(crate) fn from_vault(
+        conn: Connection,
+        path: &Path,
+        archive: uuid::Uuid,
+        account: uuid::Uuid,
+    ) -> Self {
+        Self {
+            conn,
+            path: path.to_owned(),
+            vault_work: Some((archive, account)),
+            warnings: Vec::new(),
         }
     }
 

@@ -41,7 +41,7 @@ pub struct Grant {
 /// Key bytes only exist inside zeroizing buffers or owned keys.
 pub struct Keys {
     pub current: Key,
-    pub previous: Vec<(u64, Key)>,
+    pub previous: Vec<(i64, Key)>,
 }
 
 impl Grant {
@@ -51,7 +51,7 @@ impl Grant {
         owner: &Device,
         recipient: &Identity,
         current: &Key,
-        past: &[(u64, &Key)],
+        past: &[(i64, &Key)],
     ) -> Result<Self> {
         match invitation
             .history
@@ -175,7 +175,7 @@ impl Grant {
         for record in rest.chunks_exact(40) {
             let (index, key) = record.split_at(8);
             let epoch = match <[u8; 8]>::try_from(index) {
-                Ok(value) => u64::from_be_bytes(value),
+                Ok(value) => i64::from_be_bytes(value),
                 Err(_) => return Err(Error::Invalid),
             };
             if epoch <= prev || epoch >= inv.next.epoch {

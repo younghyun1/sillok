@@ -9,7 +9,7 @@ use uuid::Uuid;
 pub struct Scope {
     pub archive: Uuid,
     pub stream: Uuid,
-    pub epoch: u64,
+    pub epoch: i64,
 }
 
 /// Ordered by increasing authority.
@@ -56,7 +56,7 @@ pub enum History {
 impl History {
     /// Reject grants that reuse the previous cohort or fail to advance its epoch.
     pub fn check(self, previous: Scope, next: Scope, past_keys: usize) -> Result<()> {
-        if previous.archive != next.archive || next.stream.is_nil() || next.epoch == 0 {
+        if previous.archive != next.archive || next.stream.is_nil() || next.epoch <= 0 {
             return Err(Error::Denied);
         }
         let same = previous.stream == next.stream;
