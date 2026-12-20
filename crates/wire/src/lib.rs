@@ -58,6 +58,8 @@ impl Error {
 pub mod admission;
 pub mod authorization;
 pub mod baseline;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod compatibility;
 pub mod directory;
 pub mod membership;
 pub mod mirror;

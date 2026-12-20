@@ -54,7 +54,7 @@ mod native {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", test))]
 mod browser {
     use crate::{Error, Result, box_key::Key};
     use ml_dsa::{
@@ -91,5 +91,48 @@ mod browser {
             Ok(()) => Ok(()),
             Err(_) => Err(Error::Authentication),
         }
+    }
+}
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::{browser, native};
+    use crate::{Result, box_key::Key};
+
+    /// Both implementations must import the same seed, produce identical public keys and verify each other.
+    #[test]
+    fn native_and_web_providers_exchange_standard_ml_dsa_87_signatures() -> Result<()> {
+        let key = match Key::read(&[8; 32]) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let a = match native::public(&key) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let b = match browser::public(&key) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(a, b);
+        let bytes = b"Sillok interoperable membership fixture";
+        let native_signature = match native::sign(&key, bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let browser_signature = match browser::sign(&key, bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match native::verify(&a, bytes, &browser_signature) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match browser::verify(&b, bytes, &native_signature) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        assert!(native::verify(&a, b"different", &browser_signature).is_err());
+        assert!(browser::verify(&b, b"different", &native_signature).is_err());
+        Ok(())
     }
 }

@@ -38,3 +38,7 @@ ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "ze
 [target.'cfg(all(target_arch = "wasm32",target_os = "unknown"))'.dependencies]
 age = { version = "0.13.0", default-features = false, features = ["web-sys"] }
 getrandom = { workspace = true, features = ["wasm_js"] }
+[dev-dependencies]
+tempfile.workspace = true
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "zeroize"] }
+
