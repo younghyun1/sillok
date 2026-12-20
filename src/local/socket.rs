@@ -1,9 +1,15 @@
 //! Per-user Unix sockets and non-remote Windows named pipes with an owner-only DACL.
 
 use super::auth::{Session, denied};
+#[cfg(windows)]
+use super::pipe::{Listener, Stream};
 use crate::error::SillokError as Error;
-use interprocess::local_socket::{Listener, ListenerOptions, Name, Stream, prelude::*};
-use std::{path::PathBuf, time::Duration};
+#[cfg(unix)]
+use interprocess::local_socket::{Listener, Stream};
+use interprocess::local_socket::{ListenerOptions, Name, prelude::*};
+use std::path::PathBuf;
+#[cfg(unix)]
+use std::time::Duration;
 use uuid::Uuid;
 
 /// A private rendezvous directory outside the user's synced store.
@@ -113,7 +119,11 @@ pub fn bind(session: &Session) -> Result<Listener, Error> {
         };
         options.security_descriptor(descriptor)
     };
-    let listener = match options.create_sync() {
+    #[cfg(windows)]
+    let created = Listener::bind(options);
+    #[cfg(unix)]
+    let created = options.create_sync();
+    let listener = match created {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
@@ -121,6 +131,7 @@ pub fn bind(session: &Session) -> Result<Listener, Error> {
 }
 
 /// Check the authenticated OS principal on both ends. Never authorize by PID.
+#[cfg(unix)]
 pub fn check(socket: &Stream) -> Result<(), Error> {
     #[cfg(unix)]
     {
@@ -153,6 +164,7 @@ pub fn connect(session: &Session, watch: bool) -> Result<Stream, Error> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    #[cfg(unix)]
     match check(&socket) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -161,6 +173,9 @@ pub fn connect(session: &Session, watch: bool) -> Result<Stream, Error> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    #[cfg(windows)]
+    socket.replies(watch);
+    #[cfg(unix)]
     match socket.set_recv_timeout(if watch {
         None
     } else {

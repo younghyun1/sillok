@@ -1,5 +1,7 @@
 //! Local one-request connections. Long waits hold no snapshot, database guard or content key.
 
+#[cfg(windows)]
+use super::pipe::{Listener, Stream};
 use super::{
     api::{Reply, Request, locked},
     auth::Session,
@@ -10,6 +12,7 @@ use crate::{
     storage::path::remove_if_exists,
     vault::{credentials, files},
 };
+#[cfg(unix)]
 use interprocess::local_socket::{Listener, Stream, prelude::*};
 use std::{
     path::{Path, PathBuf},
@@ -154,6 +157,7 @@ pub struct Connection {
 impl Connection {
     /// Authenticate before allocating a frame. Hand the open socket to the reply owner.
     pub fn read(mut self) -> Result<(Request, Responder), Error> {
+        #[cfg(unix)]
         match socket::check(&self.stream) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -173,6 +177,30 @@ impl Connection {
 /// A bounded number of these can subscribe to a generation.
 pub struct Responder(Stream);
 impl Responder {
+    /// Prune closed windows when a new subscriber arrives. No wakeups during idle.
+    pub fn waiting(&self) -> bool {
+        #[cfg(unix)]
+        {
+            use rustix::event::{PollFd, PollFlags, Timespec, poll};
+            let Stream::UdSocket(socket) = &self.0;
+            let mut descriptors = [PollFd::new(socket, PollFlags::IN)];
+            match poll(
+                &mut descriptors,
+                Some(&Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                }),
+            ) {
+                Ok(count) => count == 0,
+                Err(error) => error == rustix::io::Errno::INTR,
+            }
+        }
+        #[cfg(windows)]
+        {
+            self.0.waiting()
+        }
+    }
+
     /// The owner transfers this to an I/O worker before serialization.
     pub fn send(mut self, reply: &Reply) -> Result<(), Error> {
         frame::send(&mut self.0, reply, frame::OUTBOUND)

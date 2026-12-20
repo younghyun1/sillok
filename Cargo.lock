@@ -3138,8 +3138,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3224ab05fe77e9d2dc7bb73963d0f6fdcac2df6cbc2f40d4fae55920193a7e3b"
 dependencies = [
  "doctest-file",
+ "futures-core",
  "libc",
  "recvmsg",
+ "tokio",
  "widestring",
  "windows-sys 0.61.2",
 ]
@@ -5914,6 +5916,7 @@ dependencies = [
  "clap",
  "data-encoding",
  "directories",
+ "futures-executor",
  "getrandom 0.4.4",
  "interprocess",
  "jiff",
@@ -5928,6 +5931,7 @@ dependencies = [
  "sillok-wire",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "uuid",

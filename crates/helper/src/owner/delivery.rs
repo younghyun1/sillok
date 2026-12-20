@@ -59,6 +59,7 @@ impl Owner {
                     Err(error) => return Err(error),
                 }
             }
+            #[cfg(unix)]
             Event::Action(handle, click) => match self.vault.click(handle, click, now) {
                 Ok(_) => {}
                 Err(error) => return Err(error),

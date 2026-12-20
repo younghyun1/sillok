@@ -74,7 +74,12 @@ impl Owner {
     /// Return a pending lock acknowledgement to be completed after key disposal.
     pub fn run(&mut self, inbound: crossbeam_channel::Receiver<Event>) -> Option<Responder> {
         for event in inbound {
-            let local = matches!(event, Event::Local(..) | Event::Action(..));
+            let local = match &event {
+                Event::Local(..) => true,
+                #[cfg(unix)]
+                Event::Action(..) => true,
+                _ => false,
+            };
             let seen = self.generation;
             if matches!(event, Event::Reconcile) {
                 self.out.sync.resume();
@@ -123,6 +128,7 @@ impl Owner {
     fn local(&mut self, request: Request, responder: Responder) {
         let result = match request {
             Request::Wait { generation } if generation == self.generation && !self.hidden => {
+                self.waiters.retain(Responder::waiting);
                 if self.waiters.len() < 16 {
                     self.waiters.push(responder);
                     return;

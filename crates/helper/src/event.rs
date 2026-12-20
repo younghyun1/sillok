@@ -5,7 +5,7 @@ use sillok::{
         api::{Reply, Request},
         channel::Responder,
     },
-    vault::delivery::{Alert, Cancellation, Click},
+    vault::delivery::{Alert, Cancellation},
 };
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
@@ -23,7 +23,8 @@ pub enum Event {
         platform: Option<String>,
     },
     Withdrawn(Uuid),
-    Action(Uuid, Click),
+    #[cfg(unix)]
+    Action(Uuid, sillok::vault::delivery::Click),
     Screen(bool),
     Mute,
     Quit,

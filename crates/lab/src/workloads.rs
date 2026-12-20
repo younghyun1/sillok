@@ -10,6 +10,7 @@ use sillok_core::{
     client::{Mutation, Pane, Query},
     task::{Change, Item},
 };
+use std::time::Instant;
 use uuid::Uuid;
 /// Place rare and frequent matches in the report. Do not accept an empty page as a successful search.
 pub fn views(
