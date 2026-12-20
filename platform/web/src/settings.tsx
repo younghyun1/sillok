@@ -60,7 +60,7 @@ export default function Settings() {
     </div>
     <section class="panel stack">
       <h2>Appearance</h2>
-      <div class="segments"><For each={labels}>{theme => <button aria-pressed={app.prefs().theme === theme}
+      <div class="segments"><For each={labels}>{theme => <button aria-pressed={app.prefs().theme === theme ? "true" : "false"}
         onClick={() => app.appearance({ ...app.prefs(), theme })}>{theme === "contrast" ? "High contrast" : theme}</button>}</For></div>
       <label class="check"><input type="checkbox" checked={app.prefs().compact}
         onChange={e => app.appearance({ ...app.prefs(), compact: e.currentTarget.checked })} />Compact rows</label>

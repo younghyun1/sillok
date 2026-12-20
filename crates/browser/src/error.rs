@@ -13,12 +13,14 @@ pub(crate) enum Error {
     Storage,
     #[error("invalid_request")]
     Invalid,
+    #[cfg(target_arch = "wasm32")]
     #[error("verify_archive")]
     Trust,
     #[error("save_failed")]
     Pending,
     #[error("{0}")]
     Form(&'static str),
+    #[cfg(target_arch = "wasm32")]
     #[error("sign_in_required")]
     Login,
     #[error("{}",.0.code())]

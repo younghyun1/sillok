@@ -11,6 +11,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
 
+/// Use a real issuer path so the production canonical URL checks apply.
+pub const REALM: &str = "/realms/sillok";
+
 /// A fixed issuer response deliberately omits real authenticator interaction.
 pub fn routes(issuer: String) -> Router {
     Router::new()
@@ -45,7 +48,7 @@ async fn authorize(
     url.query_pairs_mut()
         .append_pair("state", &challenge.state)
         .append_pair("code", &format!("browser.{}", challenge.code_challenge))
-        .append_pair("iss", &issuer);
+        .append_pair("iss", &format!("{issuer}{REALM}"));
     Ok(Redirect::to(url.as_str()))
 }
 
@@ -76,6 +79,6 @@ async fn introspect(State(issuer): State<String>, Form(token): Form<Token>) -> J
     let at = jiff::Timestamp::now().as_second();
     let acr = if token.token == "weak" { "1" } else { "2" };
     Json(
-        json!({"active":true,"iss":issuer,"sub":token.token,"client_id":"sillok-lab","acr":acr,"auth_time":at,"exp":at+120} ),
+        json!({"active":true,"iss":format!("{issuer}{REALM}"),"sub":token.token,"client_id":"sillok-lab","acr":acr,"auth_time":at,"exp":at+120} ),
     )
 }

@@ -86,7 +86,7 @@ export default function Manage() {
     <form class="edit" onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
       <div class="edit-body stack">
         <div class="segments"><For each={modes}>{entry =>
-          <button type="button" aria-pressed={mode() === entry} onClick={() => { reset(); setMode(entry); }}>{entry}</button>
+          <button type="button" aria-pressed={mode() === entry ? "true" : "false"} onClick={() => { reset(); setMode(entry); }}>{entry}</button>
         }</For></div>
         <Show when={mode() !== "Archive"}>
           <div class="fields">

@@ -156,7 +156,7 @@ export function Frame(props: { children: Element }) {
     </aside>
     <main id="content" tabindex={-1}>
       <div class="toolbar">
-        <button class="square drawer-toggle" aria-label="Navigation" aria-expanded={drawer()} onClick={() => setDrawer(!drawer())}><Icon name={Menu} /></button>
+        <button class="square drawer-toggle" aria-label="Navigation" aria-expanded={drawer() ? "true" : "false"} onClick={() => setDrawer(!drawer())}><Icon name={Menu} /></button>
         <Show when={demo}><span class="tag">Example · resets on reload</span></Show>
         <Show when={app.readonly}><span class="tag">Read-only export</span></Show>
         <Show when={!demo && !app.readonly}>

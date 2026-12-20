@@ -83,7 +83,7 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
     </div>
     <Show when={is("Weekly", "Local")}>
       <div class="segments days" role="group" aria-label="Days of the week">
-        <For each={[0, 1, 2, 3, 4, 5, 6]}>{i => <button type="button" aria-pressed={!!(current().days & (1 << i))}
+        <For each={[0, 1, 2, 3, 4, 5, 6]}>{i => <button type="button" aria-pressed={!!(current().days & (1 << i)) ? "true" : "false"}
           onClick={() => dirty({ days: current().days ^ (1 << i) })}>{weekday("2024-01-0" + (i + 1))}</button>}</For>
       </div>
     </Show>

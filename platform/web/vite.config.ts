@@ -16,9 +16,13 @@ function inventory(): Plugin {
           ...[32, 64, 192, 512].map(n => "/brand/sillok-" + n + ".png"),
           ...Object.keys(bundle).filter(path => path.startsWith("assets/")).sort().map(path => "/" + path)];
         const digest = createHash("sha256").update(JSON.stringify(files)).update(script.code).digest("hex");
-        const code = script.code.replace(/["']SILLOK_ASSET_VERSION["']/, JSON.stringify(digest))
-          .replace(/["']SILLOK_STATIC_FILES["']/, () => JSON.stringify(JSON.stringify(files)));
-        if (code === script.code || code.includes("SILLOK_")) this.error("Service worker manifest was not injected");
+        // Rolldown can fold the version into its prefix and choose any JavaScript string delimiter.
+        if (!script.code.includes("SILLOK_ASSET_VERSION") || !script.code.includes("SILLOK_STATIC_FILES"))
+          this.error("Missing service worker manifest markers");
+        const list = JSON.stringify(JSON.stringify(files));
+        const code = script.code.replaceAll("SILLOK_ASSET_VERSION", digest)
+          .replace(/["'`]SILLOK_STATIC_FILES["'`]/g, () => list);
+        if (code.includes("SILLOK_STATIC_FILES")) this.error("Service worker manifest was not injected");
         script.code = code;
       },
     },

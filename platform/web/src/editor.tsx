@@ -136,7 +136,7 @@ export default function Edit(props: { draft: Draft }) {
         <fieldset disabled={busy() || !controls()} class="stack">
           <div class="segments" role="group" aria-label="Item type">
             <For each={choices.filter(value => !existing() || value !== "Log")}>{kind =>
-              <button type="button" aria-pressed={form().creation === kind} onClick={() => create(kind)}>
+              <button type="button" aria-pressed={form().creation === kind ? "true" : "false"} onClick={() => create(kind)}>
                 {kind === "Chore" ? "Routine" : kind}
               </button>}</For>
           </div>
@@ -179,7 +179,7 @@ export default function Edit(props: { draft: Draft }) {
           </details>
           <div class="chips">
             <For each={app.state().catalog.groups.filter(([id]) => id === form().key.archive)}>{([, , group]) =>
-              <button type="button" aria-pressed={form().item.categories.includes(group.id)} onClick={() => {
+              <button type="button" aria-pressed={form().item.categories.includes(group.id) ? "true" : "false"} onClick={() => {
                 const list = form().item.categories;
                 item({ categories: list.includes(group.id) ? list.filter(id => id !== group.id) : [...list, group.id] });
               }}>{group.name}</button>}</For>

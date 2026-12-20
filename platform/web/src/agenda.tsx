@@ -101,7 +101,7 @@ export function Agenda() {
           <Show when={dayView()}><p>{dateOf(day()).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p></Show>
         </div>
         <div class="push" />
-        <button class="rail-toggle" aria-pressed={timeline()} onClick={() => setTimeline(!timeline())}>
+        <button class="rail-toggle" aria-pressed={timeline() ? "true" : "false"} onClick={() => setTimeline(!timeline())}>
           <Icon name={Clock3} />Timeline
         </button>
         <Show when={dayView()}>
@@ -112,7 +112,7 @@ export function Agenda() {
       </div>
       <Show when={dayView()}>
         <div class="week" role="group" aria-label="Choose day">
-          <For each={week(day(), startDay())}>{date => <button aria-pressed={date === day()} aria-label={date}
+          <For each={week(day(), startDay())}>{date => <button aria-pressed={date === day() ? "true" : "false"} aria-label={date}
             class={{ current: date === today() }} onClick={() => app.filter({ date })}>
             <span>{weekday(date)}</span><strong>{dateOf(date).getDate()}</strong>
           </button>}</For>
@@ -143,14 +143,14 @@ export function Agenda() {
               <div class="group-title"><h2>{group().title}</h2><span class="count">{group().items.length}</span>
                 <div class="push" />
                 <Show when={!app.readonly && app.query().pane !== "trash"}>
-                  <button class="quiet" aria-pressed={selecting()} onClick={() => { setSelecting(!selecting()); app.setSelected([]); }}>
+                  <button class="quiet" aria-pressed={selecting() ? "true" : "false"} onClick={() => { setSelecting(!selecting()); app.setSelected([]); }}>
                     <Icon name={ListChecks} size={16} />{selecting() ? "Cancel" : "Select"}
                   </button>
                   <button class="square" aria-label={"Add to " + group().title}
                     onClick={() => void app.open(undefined, group().title === "Routines" ? "Chore" : "Task")}><Icon name={Plus} /></button>
                 </Show>
               </div>
-              <ul class="task-list" aria-busy={app.busy()}>
+              <ul class="task-list" aria-busy={app.busy() ? "true" : "false"}>
                 <For each={group().items} keyed={identity}>{row =>
                   <TaskRow card={row()} archive={archiveName(row().key.archive) ?? ""}
                     select={select} selecting={selecting() || !!app.selected().length} />

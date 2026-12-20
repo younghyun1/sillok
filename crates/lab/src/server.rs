@@ -120,7 +120,7 @@ impl Lab {
             Err(error) => return Err(error.into()),
         };
         let provider = match Provider::new(
-            base.clone(),
+            format!("{base}{}", issuer::REALM),
             "sillok-lab".into(),
             Zeroizing::new(secret),
             "2".into(),
@@ -131,7 +131,7 @@ impl Lab {
             Err(error) => return Err(error.into()),
         };
         let app = Service::shared(pool.clone(), origin, provider, None);
-        let routes = router::build(app.clone(), assets).merge(issuer::routes(base));
+        let routes = router::build(app.clone(), assets).nest(issuer::REALM, issuer::routes(base));
         let config = axum_server::tls_rustls::RustlsConfig::from_config(tls.clone());
         let http = match axum_server::from_tcp_rustls(socket, config) {
             Ok(value) => value,

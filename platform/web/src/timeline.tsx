@@ -35,8 +35,8 @@ export function Timeline(props: { close: () => void }) {
     </div>
     <Show when={!preview()}>
       <div class="segments">
-        <button aria-pressed={!activity()} onClick={() => setActivity(false)}>Planned</button>
-        <button aria-pressed={activity()} onClick={() => setActivity(true)}>Activity</button>
+        <button aria-pressed={!activity() ? "true" : "false"} onClick={() => setActivity(false)}>Planned</button>
+        <button aria-pressed={activity() ? "true" : "false"} onClick={() => setActivity(true)}>Activity</button>
       </div>
     </Show>
     <ol class="ticks">
@@ -44,7 +44,7 @@ export function Timeline(props: { close: () => void }) {
         <Icon name={Clock3} size={24} />{activity() ? "No changes on this day" : "No scheduled times"}
       </li>}>{(tick, i) => <li>
         <Show when={showDay(tick, i())}><h3>{displayDay(civil(new Date(tick.when)))}</h3></Show>
-        <button class={["tick-item", { expanded: tick === expanded() }]} aria-expanded={tick === expanded()}
+        <button class={["tick-item", { expanded: tick === expanded() }]} aria-expanded={tick === expanded() ? "true" : "false"}
           onClick={() => tick.planned ? setExpanded(old => old === tick ? undefined : tick) : void app.open(tick.key)}>
           <time datetime={tick.when}>{displayClock(tick.when)}</time>
           <span class="tick-marker" data-status={label(tick.planned)} />

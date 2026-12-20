@@ -62,7 +62,7 @@ export function Snooze(props: { at: Occasion; close: () => void }) {
           new Date(bounds.through).toLocaleString() + "." : "Choose a time within one week."}</p>
         <div class="actions">
           <For each={presets(bounds)}>{preset =>
-            <button disabled={busy()} onClick={() => void save(preset().at)}>{preset().title}</button>
+            <button disabled={busy()} onClick={() => void save(preset.at)}>{preset.title}</button>
           }</For>
         </div>
         <label>Custom time<input type="datetime-local" value={date()}
