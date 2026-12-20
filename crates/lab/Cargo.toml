@@ -10,6 +10,7 @@ publish = false
 workspace = true
 
 [dependencies]
+memchr = {version="2.8.4",default-features=false,features=["std"]}
 sillok = { workspace = true, features = ["synthetic"] }
 sillok-relay = { path = "../relay", features = ["quic"] }
 sillok-link = { workspace = true, features = ["quic"] }

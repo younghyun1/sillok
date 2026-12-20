@@ -6052,6 +6052,7 @@ dependencies = [
  "blake3",
  "clap",
  "jiff",
+ "memchr",
  "quinn",
  "rcgen",
  "reqwest",

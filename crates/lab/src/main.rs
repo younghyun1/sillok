@@ -3,16 +3,19 @@
 
 mod auth;
 mod exercise;
+mod fixtures;
 mod handoff;
 mod handshake;
 mod installation;
 mod issuer;
+mod local;
 mod measure;
 mod metrics;
 mod packet;
 mod path;
 mod permissions;
 mod postgres;
+mod privacy;
 mod recovery;
 mod resources;
 mod routine;
@@ -33,11 +36,15 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Seed a private store and emit native database timings without a service.
+    Local(local::Scale),
+    /// Keep a disposable synthetic profile in a fresh directory for UI verification.
+    Demo { parent: PathBuf },
     /// Two encrypted devices, a shared reminder and membership revocation.
     Exercise,
     /// Timed isolated SSE and HTTP/3 clients with separate process counters.
     Measure {
-        #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u8).range(1..=20))]
+        #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u8).range(1..=100))]
         samples: u8,
         #[arg(long,default_value_t=120,value_parser=clap::value_parser!(u16).range(0..=420))]
         idle: u16,
@@ -65,6 +72,11 @@ fn main() -> ExitCode {
     {
         return ExitCode::FAILURE;
     }
+    let command = match Arguments::parse().command {
+        Action::Local(scale) => return finish(local::measure(scale)),
+        Action::Demo { parent } => return finish(local::demo(&parent)),
+        other => other,
+    };
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .worker_threads(2)
@@ -77,7 +89,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(execute(Arguments::parse().command)) {
+    finish(runtime.block_on(execute(command)))
+}
+
+/// Common error reporting for local measurements and async relay probes.
+fn finish(result: Result<()>) -> ExitCode {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(error=%error,"Lab stopped");
@@ -145,7 +162,11 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             );
             std::future::pending().await
         }
-        Action::Client => Err("invalid lab command".into()),
+        Action::Client | Action::Demo { .. } | Action::Local(_) => {
+            Err("invalid lab command".into())
+        }
     }
 }
 pub mod isolated;
+pub mod legacy;
+pub mod workloads;

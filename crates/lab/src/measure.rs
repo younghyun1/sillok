@@ -127,7 +127,7 @@ pub async fn client() -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     drop(data);
-    if !(1..=20).contains(&setup.samples) || setup.idle > 420 {
+    if !(1..=100).contains(&setup.samples) || setup.idle > 420 {
         return Err("invalid measurement bounds".into());
     }
     let origin = match Origin::parse(&setup.origin) {
