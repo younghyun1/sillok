@@ -21,9 +21,18 @@ fn header_substitution_and_credential_rotation_fail_closed() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let kit = Kit::generate();
+    let kit = match Kit::generate() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let password = "sample credentials for an isolated profile";
-    let mut header = match Header::create(Uuid::from_u128(1), password, &kit, &secret) {
+    let mut header = match Header::create(
+        Uuid::from_u128(1),
+        password,
+        &kit,
+        &secret,
+        sillok_wire::box_key::Cost::PORTABLE,
+    ) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -38,7 +47,11 @@ fn header_substitution_and_credential_rotation_fail_closed() -> Result<()> {
         Err(error) => return Err(error),
     };
     assert_eq!(secret.expose(), restored.expose());
-    assert!(header.recover(&Kit::generate()).is_err());
+    let wrong = match Kit::generate() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(header.recover(&wrong).is_err());
     match header.replace_password("a different synthetic password", &secret) {
         Ok(_) => {}
         Err(error) => return Err(error),

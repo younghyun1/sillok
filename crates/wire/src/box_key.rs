@@ -86,12 +86,16 @@ impl Key {
         }
     }
 
-    /// Fixed v2 Argon2id parameters prevent a modified header from requesting arbitrary memory.
-    pub fn derive(password: &[u8], salt: &[u8; 16]) -> Result<Self> {
+    /// Only allow calibrated and bounded parameter sets. A header cannot request arbitrary memory.
+    pub fn derive(password: &[u8], salt: &[u8; 16], cost: Cost) -> Result<Self> {
+        match cost.validate() {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         if password.len() > 1024 || password.is_empty() {
             return Err(Error::Credentials);
         }
-        let params = match Params::new(65536, 3, 1, Some(32)) {
+        let params = match Params::new(cost.kib, cost.passes, 1, Some(32)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -129,5 +133,54 @@ pub mod bytes {
             Ok(bytes) => Ok(bytes),
             Err(_) => Err(D::Error::custom("invalid data")),
         }
+    }
+}
+
+/// The wrapping policy is authenticated as part of the header and independent of server credentials.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Cost {
+    pub kib: u32,
+    pub passes: u32,
+}
+
+impl Cost {
+    pub const DESKTOP: Self = Self {
+        kib: 262144,
+        passes: 3,
+    };
+    pub const PORTABLE: Self = Self {
+        kib: 65536,
+        passes: 3,
+    };
+
+    /// Cap time as well as memory before calling the provider.
+    pub fn validate(self) -> Result<()> {
+        if matches!(self.kib, 65536 | 131072 | 262144 | 524288) && (3..=6).contains(&self.passes) {
+            Ok(())
+        } else {
+            Err(Error::Invalid)
+        }
+    }
+
+    /// Run only at setup on a background worker. Keep the memory floor and increase work on fast machines.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn calibrate(self) -> Result<Self> {
+        match self.validate() {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let start = std::time::Instant::now();
+        let key = match Key::derive(b"public workload calibration", &[0; 16], self) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        drop(key);
+        let elapsed = start.elapsed().as_millis().max(1);
+        let target = (500 * u128::from(self.passes)).div_ceil(elapsed);
+        Ok(Self {
+            kib: self.kib,
+            passes: target.clamp(u128::from(self.passes), 6) as u32,
+        })
     }
 }

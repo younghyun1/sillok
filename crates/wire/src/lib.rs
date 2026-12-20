@@ -3,11 +3,14 @@
 
 pub mod account;
 pub mod box_key;
+pub mod checkpoint;
 pub mod device;
+mod durable;
 pub mod envelope;
 pub mod grant;
 pub mod local;
 pub mod protocol;
+pub mod update;
 
 /// A sealed page cannot be accepted beyond this size without explicit large-object framing.
 pub const PAGE_LIMIT: usize = 512 * 1024;

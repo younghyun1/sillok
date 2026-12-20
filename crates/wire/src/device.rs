@@ -1,12 +1,12 @@
 //! Device authorship and hybrid age recipient keys. Only public material crosses enrollment.
 
+use crate::durable;
 use crate::{
     Error, Result,
     box_key::{Key, bytes},
 };
 use age::{pq, secrecy::ExposeSecret};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
-use ml_dsa::{KeyInit, Keypair, MlDsa65, Verifier};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -36,7 +36,8 @@ pub struct Identity {
 pub struct Device {
     pub id: Uuid,
     signing: SigningKey,
-    long_term: ml_dsa::SigningKey<MlDsa65>,
+    long_term: Key,
+    public: Vec<u8>,
     pub(crate) receiver: pq::Identity,
 }
 
@@ -63,14 +64,19 @@ impl Device {
             Ok(value) => value,
             Err(_) => return Err(Error::Invalid),
         };
-        let seed = match <&ml_dsa::Seed>::try_from(pq) {
+        let long_term = match Key::read(pq) {
             Ok(value) => value,
-            Err(_) => return Err(Error::Invalid),
+            Err(error) => return Err(error),
+        };
+        let public = match durable::public(&long_term) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
         };
         Ok(Self {
             id,
             signing: SigningKey::from_bytes(ed),
-            long_term: ml_dsa::SigningKey::from_seed(seed),
+            long_term,
+            public,
             receiver,
         })
     }
@@ -80,7 +86,7 @@ impl Device {
         let secret = self.receiver.to_string();
         save(
             self.signing.as_bytes(),
-            self.long_term.as_seed().as_slice(),
+            self.long_term.expose(),
             secret.expose_secret(),
         )
     }
@@ -90,7 +96,7 @@ impl Device {
         Identity {
             device: self.id,
             verify: self.signing.verifying_key().to_bytes(),
-            durable: self.long_term.verifying_key().encode().to_vec(),
+            durable: self.public.to_owned(),
             recipient: self.receiver.to_public().to_string(),
         }
     }
@@ -106,7 +112,7 @@ impl Device {
 
     /// Sign a checkpoint or manifest. Requiring both proofs prevents stripping either.
     pub fn attest(&self, domain: &str, body: &impl Serialize) -> Result<Proof> {
-        let message = match serde_json::to_vec(&("sillok-v2-proof", domain, body)) {
+        let message = match serde_json::to_vec(&("sillok-v2-ed25519-ml-dsa-87", domain, body)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -114,15 +120,11 @@ impl Device {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let result: std::result::Result<ml_dsa::Signature<MlDsa65>, _> =
-            self.long_term.try_sign(&message);
-        match result {
-            Ok(value) => Ok(Proof {
-                ed,
-                pq: value.encode().to_vec(),
-            }),
-            Err(_) => Err(Error::Authentication),
-        }
+        let pq = match durable::sign(&self.long_term, &message) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Proof { ed, pq })
     }
 
     /// Open an age hybrid object only after checking the sender's proof.
@@ -177,7 +179,7 @@ impl Identity {
 
     /// Verify both signatures using this independently trusted identity.
     pub fn verify_proof(&self, domain: &str, body: &impl Serialize, proof: &Proof) -> Result<()> {
-        let message = match serde_json::to_vec(&("sillok-v2-proof", domain, body)) {
+        let message = match serde_json::to_vec(&("sillok-v2-ed25519-ml-dsa-87", domain, body)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -185,17 +187,6 @@ impl Identity {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        let key = match ml_dsa::VerifyingKey::<MlDsa65>::new_from_slice(&self.durable) {
-            Ok(value) => value,
-            Err(_) => return Err(Error::Invalid),
-        };
-        let sig = match ml_dsa::Signature::<MlDsa65>::try_from(proof.pq.as_slice()) {
-            Ok(value) => value,
-            Err(_) => return Err(Error::Invalid),
-        };
-        match key.verify(&message, &sig) {
-            Ok(()) => Ok(()),
-            Err(_) => Err(Error::Authentication),
-        }
+        durable::verify(&self.durable, &message, &proof.pq)
     }
 }

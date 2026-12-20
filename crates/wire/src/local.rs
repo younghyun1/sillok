@@ -2,9 +2,9 @@
 
 use crate::{
     Error, Result, VERSION,
-    box_key::{Ciphertext, Key, bytes},
+    box_key::{Ciphertext, Cost, Key},
 };
-use age::{pq, secrecy::ExposeSecret};
+use data_encoding::BASE32_NOPAD;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -17,56 +17,68 @@ pub struct Header {
     pub profile: Uuid,
     salt: [u8; 16],
     password: Ciphertext,
-    #[serde(with = "bytes")]
-    recovery: Vec<u8>,
+    recovery: Ciphertext,
+    pub cost: Cost,
 }
 
 /// A kit belongs off-device. Never format it in logs, argv or a debug representation.
-pub struct Kit(pq::Identity);
+pub struct Kit(Key);
 
 impl Kit {
-    /// Generate the kit before enrollment so the user can confirm possession.
-    pub fn generate() -> Self {
-        Self(pq::Identity::generate())
+    /// A high-entropy offline recovery key, independent of any recipient or password.
+    pub fn generate() -> Result<Self> {
+        let key = match Key::random() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self(key))
     }
 
     /// Explicit recovery-only presentation.
     pub fn reveal(&self) -> Zeroizing<String> {
-        Zeroizing::new(self.0.to_string().expose_secret().to_owned())
+        Zeroizing::new(BASE32_NOPAD.encode(self.0.expose()))
     }
 
-    /// A malformed or classical identity must not unlock this format.
+    /// Accept only the canonical spelling of a 256-bit recovery key.
     pub fn parse(input: &str) -> Result<Self> {
-        if input.len() > 256 {
+        let text = input.trim();
+        if text.len() != 52 {
             return Err(Error::Invalid);
         }
-        match input.trim().parse::<pq::Identity>() {
-            Ok(value) => Ok(Self(value)),
-            Err(_) => Err(Error::Authentication),
-        }
+        let bytes = match BASE32_NOPAD.decode(text.as_bytes()) {
+            Ok(value) => Zeroizing::new(value),
+            Err(_) => return Err(Error::Authentication),
+        };
+        let key = match Key::read(&bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self(key))
     }
 }
 
 impl Header {
     /// Bind the wrapped database key to the profile and the KDF policy.
-    pub fn create(profile: Uuid, password: &str, kit: &Kit, key: &Key) -> Result<Self> {
+    pub fn create(profile: Uuid, password: &str, kit: &Kit, key: &Key, cost: Cost) -> Result<Self> {
         let mut salt = [0; 16];
         match getrandom::fill(&mut salt) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        let protected = match wrap(profile, password, &salt, key) {
+        let protected = match wrap(profile, password, &salt, key, cost) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let mut data = Zeroizing::new(Vec::with_capacity(48));
-        data.extend_from_slice(profile.as_bytes());
-        data.extend_from_slice(key.expose());
-        let recovery = match age::encrypt(&kit.0.to_public(), &data) {
+        let context = match serde_json::to_vec(&("sillok-recovery", VERSION, profile)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
+        let recovery = match kit.0.seal(&context, key.expose()) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         Ok(Self {
+            cost,
             version: VERSION,
             profile,
             salt,
@@ -82,7 +94,7 @@ impl Header {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        let protected = match wrap(self.profile, password, &salt, key) {
+        let protected = match wrap(self.profile, password, &salt, key, self.cost) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -96,11 +108,11 @@ impl Header {
         if self.version != VERSION {
             return Err(Error::Version);
         }
-        let wrapper = match Key::derive(password.as_bytes(), &self.salt) {
+        let wrapper = match Key::derive(password.as_bytes(), &self.salt, self.cost) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let context = match serde_json::to_vec(&("sillok-v2-vault", self.profile)) {
+        let context = match serde_json::to_vec(&("sillok-v2-vault", self.profile, self.cost)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -113,31 +125,37 @@ impl Header {
 
     /// The caller must also verify the database key and profile id against the encrypted database.
     pub fn recover(&self, kit: &Kit) -> Result<Key> {
-        if self.version != VERSION || self.recovery.len() > 8192 {
+        if self.version != VERSION {
             return Err(Error::Version);
         }
-        let data = match age::decrypt(&kit.0, &self.recovery) {
+        let context = match serde_json::to_vec(&("sillok-recovery", VERSION, self.profile)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let data = Zeroizing::new(data);
-        match data.strip_prefix(self.profile.as_bytes().as_slice()) {
-            Some(key) => Key::read(key),
-            None => Err(Error::Scope),
-        }
+        let data = match kit.0.open(&context, &self.recovery) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Key::read(&data)
     }
 }
 
-/// Argon2id runs on a dedicated worker. One profile derivation uses 64 MiB.
-fn wrap(profile: Uuid, password: &str, salt: &[u8; 16], key: &Key) -> Result<Ciphertext> {
+/// Argon2id runs on a dedicated worker. Memory and passes are bounded.
+fn wrap(
+    profile: Uuid,
+    password: &str,
+    salt: &[u8; 16],
+    key: &Key,
+    cost: Cost,
+) -> Result<Ciphertext> {
     if password.trim().chars().count() < 15 || password.len() > 1024 || profile.is_nil() {
         return Err(Error::Credentials);
     }
-    let wrapper = match Key::derive(password.as_bytes(), salt) {
+    let wrapper = match Key::derive(password.as_bytes(), salt, cost) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let context = match serde_json::to_vec(&("sillok-v2-vault", profile)) {
+    let context = match serde_json::to_vec(&("sillok-v2-vault", profile, cost)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
