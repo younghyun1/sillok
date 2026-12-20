@@ -1,0 +1,189 @@
+import { createContext, createEffect, createSignal, lazy, Loading, onSettled, Show, useContext } from "solid-js";
+import { createRouter, hashHistory } from "@solidjs/router";
+import type { Client } from "./client.ts";
+import type { Card, Creation, Draft, Occasion, Outcome, Page, Patch, Query, Ref, State } from "./model.ts";
+import { civil, initial, nowTime, today, zone } from "./calendar.ts";
+import { demo } from "./messages.ts";
+import { explain } from "./ui.tsx";
+import { Frame } from "./frame.tsx";
+import { Agenda } from "./agenda.tsx";
+
+const Editor = lazy(() => import("./editor.tsx"));
+const ArchiveManager = lazy(() => import("./archive.tsx"));
+const Settings = lazy(() => import("./settings.tsx"));
+const Insights = lazy(() => import("./insights.tsx"));
+const Router = createRouter({ history: hashHistory(), routes: [
+  { path: "/settings", component: Settings }, { path: "/insights", component: Insights },
+  { path: "*all", component: Agenda },
+] });
+
+export type SessionProps = {
+  client: Client; initial: State; readonly: boolean;
+  lock: (reason?: string, broadcast?: boolean) => void;
+};
+type Toast = { text: string; undo?: () => Promise<unknown>; failed?: boolean };
+type Theme = "system" | "dark" | "light" | "contrast";
+type Preferences = { theme: Theme; compact: boolean; reduce: boolean };
+const defaults: Preferences = { theme: "system", compact: false, reduce: false };
+const Context = createContext<ReturnType<typeof createWorkspace>>();
+export const useWorkspace = () => useContext(Context);
+
+function createWorkspace(props: SessionProps) {
+  const client = props.client;
+  const [state, setState] = createSignal(props.initial);
+  const [query, setQuery] = createSignal(initial());
+  const [page, setPage] = createSignal<Page>();
+  const [busy, setBusy] = createSignal(false);
+  const [toast, setToast] = createSignal<Toast>();
+  const [session, setSession] = createSignal(demo ? "example" : props.readonly ? "read_only" : "local");
+  const [form, setForm] = createSignal<Draft>();
+  const [manager, setManager] = createSignal(false);
+  const [prefs, setPrefs] = createSignal<Preferences>(defaults);
+  const [refresh, setRefresh] = createSignal(0);
+  const [saved, setSaved] = createSignal<Draft>();
+  const [selected, setSelected] = createSignal<Card[]>([]);
+  const [trail, setTrail] = createSignal<Query["after"][]>([]);
+  const key = (item: string) => ({ archive: props.initial.personal, item });
+  const prefKey = key("15508459-1b2c-4511-90fb-41125051868a");
+  const draftKey = key("5a5f6752-0902-478d-a44e-401ce4756772");
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let revision = 0;
+  let committing = false;
+  let request = 0;
+  const reload = () => setRefresh(value => value + 1);
+
+  function say(value: Toast): void {
+    clearTimeout(toastTimer);
+    setToast(value);
+    if (!value.failed) toastTimer = setTimeout(() => setToast(undefined), 8_000);
+  }
+  function fail(error: unknown): void { say({ text: explain(error), failed: true }); }
+
+  async function snapshot(input: Query): Promise<void> {
+    const number = ++revision;
+    setBusy(true);
+    try {
+      const [latest, view] = await Promise.all([client.request("state", undefined), client.request("page", input)]);
+      if (number !== revision) return;
+      if (latest.generation !== view.generation) { reload(); return; }
+      setState(latest);
+      setPage(view);
+      setSelected(old => old.filter(card => view.items.some(row =>
+        row.key.archive === card.key.archive && row.key.item === card.key.item && row.version === card.version)));
+    } catch (error) {
+      if (number === revision) { setPage(undefined); fail(error); }
+    } finally {
+      if (number === revision) setBusy(false);
+    }
+  }
+
+  function filter(input: Partial<Query>): void {
+    setSelected([]);
+    setTrail([]);
+    setQuery(old => ({ ...old, ...input, after: null }));
+  }
+
+  function turn(next: boolean): void {
+    const cursor = next ? page()?.next : trail().at(-1);
+    if (cursor === undefined || (next && !cursor)) return;
+    const previous = query().after;
+    setTrail(old => next ? [...old.slice(-31), previous] : old.slice(0, -1));
+    setQuery(old => ({ ...old, after: cursor }));
+    setSelected([]);
+  }
+
+  async function open(key?: Ref, creation: Creation = "Task", archive?: string): Promise<void> {
+    const latest = ++request;
+    const date = query().date;
+    const start = new Date(Date.now() + 3600_000);
+    try {
+      const draft = await client.call("open", {
+        item: key?.item ?? null, archive: key?.archive ?? archive ?? query().archive ?? state().personal,
+        creation, date: date === today() && creation === "Chore" ? civil(start) : date,
+        time: nowTime(start), zone: zone(),
+      });
+      if (latest === request) setForm(draft);
+    } catch (error) { fail(error); }
+  }
+
+
+  async function mutate(action: () => Promise<unknown>, success: Toast): Promise<boolean> {
+    if (committing || props.readonly) return false;
+    committing = true;
+    try {
+      await action();
+      say(success);
+      reload();
+      return true;
+    } catch (error) {
+      fail(error);
+      return false;
+    } finally { committing = false; }
+  }
+
+  function act(occasion: Occasion, outcome: Outcome): Promise<boolean> {
+    const id = crypto.randomUUID();
+    const undo = () => client.request("act", { id: crypto.randomUUID(), occasion, outcome: { type: "undo" }, supersedes: id });
+    const labels = { done: "Recorded", skip: "Skipped once", snooze: "Snoozed", undo: "Undone" };
+    const previous = outcome.type === "undo" ? occasion.action : null;
+    return mutate(() => client.request("act", { id, occasion, outcome, supersedes: previous }),
+      outcome.type === "undo" ? { text: labels.undo } : { text: labels[outcome.type], undo });
+  }
+
+  function patch(cards: Card[], action: Patch): Promise<boolean> {
+    const first = cards[0];
+    if (!first || cards.some(card => !card.editable || card.key.archive !== first.key.archive)) {
+      fail("Select editable items from one archive.");
+      return Promise.resolve(false);
+    }
+    const archive = first.key.archive;
+    const targets = cards.map(card => ({ item: card.key.item, base: card.version, id: crypto.randomUUID() }));
+    const undo = () => client.request("patch", { archive,
+      targets: targets.map(row => ({ item: row.item, base: row.id, id: crypto.randomUUID() })),
+      action: { type: "status", value: first.status } });
+    const message: Toast = action.type === "status" && cards.every(card => card.status === first.status)
+      ? { text: action.value === "completed" ? "Completed" : "Status updated", undo }
+      : { text: "Updated " + cards.length + (cards.length === 1 ? " item" : " items") };
+    return mutate(() => client.request("patch", { archive, targets, action }), message);
+  }
+
+  async function saveDraft(draft?: Draft): Promise<void> {
+    if (props.readonly) return;
+    await client.request("draft", { key: draftKey, content: draft ? JSON.stringify(draft) : "" });
+    setSaved(draft);
+  }
+
+  function appearance(next: Preferences): void {
+    setPrefs(next);
+    if (!props.readonly) void client.request("draft", { key: prefKey, content: JSON.stringify(next) }).catch(fail);
+  }
+
+  createEffect(() => ({ input: query(), version: refresh() }), ({ input }) => { void snapshot(input); });
+  onSettled(() => {
+    client.update = reload;
+    client.status = setSession;
+    client.sealed = props.lock;
+    void client.request("resume", draftKey).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
+    void client.request("resume", prefKey).then(d => {
+      if (d) setPrefs({ ...defaults, ...JSON.parse(d.content) as Preferences });
+    }).catch(fail);
+    return () => { ++revision; ++request; clearTimeout(toastTimer); };
+  });
+
+  return { client, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
+    query, filter, turn, trail, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
+    act, patch, mutate, manager, setManager, prefs, appearance, form, setForm, saved, saveDraft, open };
+}
+
+export function Workspace(props: SessionProps) {
+  const context = createWorkspace(props);
+  return <Context value={context}>
+    <Router>{outlet => <Frame>
+      <Loading fallback={<p role="status">Opening view…</p>}>{outlet.children}</Loading>
+      <Loading>
+        <Show when={context.form()} keyed>{draft => <Editor draft={draft} />}</Show>
+        <Show when={context.manager()}><ArchiveManager /></Show>
+      </Loading>
+    </Frame>}</Router>
+  </Context>;
+}

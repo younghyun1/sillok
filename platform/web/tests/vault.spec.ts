@@ -1,0 +1,123 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+const demo = process.env["SILLOK_EXAMPLE"] === "1";
+const secret = "These synthetic rows belong in the disposable test";
+const marker = "Sillok synthetic plain text 42d93";
+const action = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+async function create(page: Page): Promise<string> {
+  await page.goto("/");
+  await page.getByLabel("New local password").fill(secret);
+  await page.getByLabel("Confirm password").fill(secret);
+  const kit = page.getByLabel("New recovery kit");
+  await expect(kit).toHaveText(/^[A-Z2-7]{52}$/);
+  const key = await kit.innerText();
+  await page.getByRole("checkbox").check();
+  await action(page, "Create vault").click();
+  await expect(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  return key;
+}
+
+async function capture(page: Page): Promise<void> {
+  await page.keyboard.press("Control+n");
+  await page.getByLabel("Title", { exact: true }).fill(marker);
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
+}
+
+test("an offline change survives reload, recovery, export and read-only opening", async ({ page, context }) => {
+  test.skip(demo);
+  const recovery = await create(page);
+  await capture(page);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByLabel("Local password", { exact: true }).fill(secret);
+  await action(page, "Unlock").click();
+  await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
+  await context.setOffline(false);
+  await action(page, "Lock Vault").click();
+  await action(page, "Use recovery kit").click();
+  await page.getByLabel("Previous recovery kit").fill(recovery);
+  await page.getByLabel("New local password").fill(secret + " changed");
+  await page.getByLabel("Confirm password").fill(secret + " changed");
+  await expect(page.getByLabel("New recovery kit")).toHaveText(/^[A-Z2-7]{52}$/);
+  await page.getByRole("checkbox").check();
+  await action(page, "Recover vault").click();
+  await action(page, "Settings").click();
+  const start = page.waitForEvent("download");
+  await action(page, "Export encrypted vault").click();
+  const file = await start;
+  const encrypted = await readFile(await file.path());
+  expect(encrypted.includes(marker)).toBe(false);
+  expect(encrypted.includes(secret)).toBe(false);
+  expect(encrypted.includes(recovery)).toBe(false);
+  expect(encrypted.includes("SQLite format 3")).toBe(false);
+  await action(page, "Lock Vault").click();
+  await action(page, "Read an export").click();
+  await page.getByLabel("Encrypted export").setInputFiles({
+    name: "synthetic.sillok", mimeType: "application/octet-stream", buffer: encrypted,
+  });
+  await page.getByLabel("Local password").fill(secret + " changed");
+  await action(page, "Open read-only").click();
+  await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
+  await expect(action(page, "Add task")).toHaveCount(0);
+});
+
+test("one writer holds the profile and another tab can lock it", async ({ page, context }) => {
+  test.skip(demo);
+  await create(page);
+  await capture(page);
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.getByLabel("Local password").fill(secret);
+  await action(other, "Unlock").click();
+  await expect(other.getByRole("alert")).toContainText("another tab");
+  await action(other, "Lock all tabs").click();
+  await expect(action(page, "Unlock")).toBeVisible();
+  await other.getByLabel("Local password").fill(secret);
+  await action(other, "Unlock").click();
+  await expect(other.getByText(marker, { exact: true }).first()).toBeVisible();
+});
+
+test("the disposable issuer can enroll, publish and sync without an idle polling loop", async ({ page, browserName }) => {
+  const token = process.env["SILLOK_ENROLL"];
+  test.skip(demo || !token || browserName !== "chromium");
+  await create(page);
+  await action(page, "Settings").click();
+  await page.getByLabel(/One-use enrollment code/).fill(token ?? "");
+  await action(page, "Sign in to sync").click();
+  await page.getByRole("link", { name: /Continue at/ }).click();
+  await page.bringToFront();
+  await action(page, "Publish encrypted archive").click();
+  await action(page, "Confirm").click();
+  await expect(action(page, "Rotate archive keys")).toBeVisible();
+  await action(page, "Back to Today").click();
+  await capture(page);
+  await expect(page.locator(".sync-label")).toContainText("SSE");
+  let background = 0;
+  page.context().on("request", event => { if (event.url().endsWith("/v2/streams")) background++; });
+  await new Promise(resolve => setTimeout(resolve, 3_000));
+  expect(background).toBeLessThan(5);
+});
+
+test("the isolated example supports capture, routine preview, insights and narrow layouts", async ({ page }) => {
+  test.skip(!demo);
+  await page.goto("/");
+  await expect(page.getByText("Drink a glass of water").first()).toBeVisible();
+  await capture(page);
+  await action(page, "Add task").click();
+  await action(page, "Routine").click();
+  await page.getByLabel("Title", { exact: true }).fill("Test weekly calendar");
+  await page.getByLabel("Repeat", { exact: true }).selectOption("Weekly");
+  await expect(page.locator(".preview-body")).toContainText(/\d\d:\d\d/);
+  await action(page, "Save").click();
+  await action(page, "Insights").click();
+  await expect(page.locator(".calendar-heatmap > button")).toHaveCount(91);
+  await action(page, "Back to Today").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await action(page, "Timeline").click();
+  await expect(page.locator(".timeline")).toBeVisible();
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+});

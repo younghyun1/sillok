@@ -58,6 +58,9 @@ pub struct Query {
     pub category: Option<Uuid>,
     pub view: Option<Ref>,
     pub parent: Option<Ref>,
+    /// Restrict an inspector or history report to a single authorized item.
+    #[serde(default)]
+    pub only: Option<Ref>,
     pub after: Option<Cursor>,
     pub limit: u16,
 }
@@ -208,6 +211,7 @@ impl Query {
             category: None,
             view: None,
             parent: None,
+            only: None,
             after: None,
             limit: 48,
         }

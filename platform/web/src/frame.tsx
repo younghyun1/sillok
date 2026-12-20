@@ -1,0 +1,176 @@
+import { createSignal, For, onSettled, Show, type Element } from "solid-js";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { Archive, CalendarDays, CalendarRange, ChartNoAxesCombined, CheckCheck, ChevronRight, History, Inbox,
+  ListFilter, Lock, Menu, Plus, Search, Settings2, Trash2, X, type IconNode } from "lucide";
+import { useWorkspace } from "./workspace.tsx";
+import { Icon, Mark } from "./ui.tsx";
+import { demo } from "./messages.ts";
+import { today } from "./calendar.ts";
+import type { Pane, Query } from "./model.ts";
+
+const navigation: [Pane, string, IconNode][] = [
+  ["today", "Today", CalendarDays], ["inbox", "Inbox", Inbox], ["upcoming", "Upcoming", CalendarRange],
+  ["all", "All tasks", CheckCheck], ["history", "History", History], ["insights", "Insights", ChartNoAxesCombined],
+];
+const labels: Record<string, string> = {
+  local: "On this device", example: "Example data", read_only: "Read only", offline: "Offline · changes queued",
+  sse: "Live · SSE", quic: "Live · WebTransport", sign_in_required: "Sign in required", unsupported_transport: "Transport unavailable",
+};
+
+export function Frame(props: { children: Element }) {
+  const app = useWorkspace();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [drawer, setDrawer] = createSignal(false);
+  const [searching, setSearching] = createSignal(false);
+  const [input, setInput] = createSignal("");
+  let search: HTMLInputElement | undefined;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  const selected = () => location.pathname === "/settings" ? "settings" :
+    location.pathname === "/insights" ? "insights" : app.query().pane;
+
+  function select(pane: Pane, fields: Partial<Query> = {}): void {
+    clearTimeout(searchTimer);
+    setSearching(false);
+    setInput("");
+    setDrawer(false);
+    app.filter({ pane, date: pane === "today" ? today() : app.query().date, text: "",
+      archive: null, category: null, view: null, parent: null, ...fields });
+    void navigate(pane === "insights" ? "/insights" : "/");
+  }
+
+  function find(global: boolean): void {
+    setDrawer(false);
+    if (global) select("search");
+    setSearching(true);
+    onSettled(() => { search?.focus(); search?.select(); });
+  }
+
+  function narrow(text: string): void {
+    setInput(text);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => app.filter({ text }), 125);
+  }
+
+  function shortcuts(event: KeyboardEvent): void {
+    if (event.isComposing || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && ["n", "k", "f"].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      if (event.key.toLowerCase() === "n") { if (!app.readonly) void app.open(); }
+      else find(event.key.toLowerCase() === "k");
+    } else if (event.key === "Escape") {
+      setDrawer(false);
+      if (searching()) { setSearching(false); narrow(""); }
+      else app.setSelected([]);
+    }
+  }
+
+  onSettled(() => {
+    window.addEventListener("keydown", shortcuts);
+    return () => { window.removeEventListener("keydown", shortcuts); clearTimeout(searchTimer); };
+  });
+
+  return <div class={["workspace", { dense: app.prefs().compact, reduced: app.prefs().reduce, "menu-open": drawer() }]}
+    data-theme={app.prefs().theme}>
+    <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
+    <Show when={drawer()}><button aria-label="Close menu" class="scrim" onClick={() => setDrawer(false)} /></Show>
+    <aside class="nav" aria-label="Workspace">
+      <div class="brand-line">
+        <Mark />
+        <button class="square drawer-toggle" aria-label="Close navigation" onClick={() => setDrawer(false)}><Icon name={X} /></button>
+      </div>
+      <button class="find" onClick={() => find(true)}><Icon name={Search} />Search <kbd>{/Mac/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></button>
+      <nav aria-label="Views">
+        <For each={navigation}>{([pane, label, icon]) =>
+          <button class={["nav-item", { chosen: selected() === pane && !app.query().view }]}
+            aria-current={selected() === pane && !app.query().view ? "page" : undefined} onClick={() => select(pane)}>
+            <Icon name={icon} />{label}
+          </button>}</For>
+      </nav>
+      <div class="nav-lists">
+        <h3>Archives<Show when={!app.readonly}>
+          <button aria-label="Manage archives, categories and views" class="square" onClick={() => {
+            setDrawer(false); app.setManager(true);
+          }}><Icon name={Plus} size={16} /></button>
+        </Show></h3>
+        <For each={app.state().archives} keyed={a => a.scope.archive}>{item => {
+          const id = () => item().scope.archive;
+          return <div>
+            <button class={["nav-item", { chosen: app.query().archive === id() && !app.query().category }]}
+              onClick={() => select("all", { archive: id() })}>
+              <Icon name={Archive} /><span class="ellipsis">{item().name}</span>
+              <Show when={item().kind === "shared"}><small>Shared</small></Show>
+            </button>
+            <For each={app.state().catalog.groups.filter(([archive]) => archive === id())}>{([, , category]) =>
+              <button class={["nav-item", "indent", { chosen: app.query().category === category.id }]}
+                onClick={() => select("all", { archive: id(), category: category.id })}>
+                <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5"
+                  fill={category.accent === null ? "currentColor" : "#" + category.accent.toString(16).padStart(6, "0")} /></svg>
+                <span class="ellipsis">{category.name}</span>
+              </button>}</For>
+          </div>;
+        }}</For>
+        <Show when={app.state().catalog.views.length}><h3>Saved views</h3>
+          <For each={app.state().catalog.views}>{([archive, , view]) =>
+            <button class={["nav-item", { chosen: app.query().view?.item === view.id }]}
+              onClick={() => select("all", { view: { archive, item: view.id } })}>
+              <Icon name={ListFilter} /><span class="ellipsis">{view.name}</span>
+            </button>}</For>
+        </Show>
+      </div>
+      <div class="nav-bottom">
+        <button class={["nav-item", { chosen: selected() === "trash" }]} onClick={() => select("trash")}><Icon name={Trash2} />Trash</button>
+        <button class={["nav-item", { chosen: selected() === "settings" }]} onClick={() => { setDrawer(false); void navigate("/settings"); }}>
+          <Icon name={Settings2} />Settings
+        </button>
+        <div class="separator" />
+        <button class="nav-item account" onClick={() => { setDrawer(false); void navigate("/settings"); }}>
+          <span class="state-light" data-state={app.session()}></span><span class="ellipsis">{labels[app.session()] ?? "Local"}</span>
+          <Icon name={ChevronRight} size={14} />
+        </button>
+      </div>
+    </aside>
+    <main id="content" tabindex={-1}>
+      <div class="toolbar">
+        <button class="square drawer-toggle" aria-label="Navigation" aria-expanded={drawer()} onClick={() => setDrawer(!drawer())}><Icon name={Menu} /></button>
+        <Show when={demo}><span class="tag">Example · resets on reload</span></Show>
+        <Show when={app.readonly}><span class="tag">Read-only export</span></Show>
+        <Show when={!demo && !app.readonly}>
+          <span class="sync-label">{app.page()?.pending ? app.page()?.pending + " queued" : labels[app.session()]}</span>
+        </Show>
+        <div class="push" />
+        <Show when={selected() !== "settings"}>
+          <button class="square" aria-label="Filter this view" title="Filter this view" onClick={() => find(false)}><Icon name={Search} /></button>
+        </Show>
+        <button aria-label="Lock Vault" title="Lock Vault on all tabs" class="square"
+          onClick={() => app.lock("", true)}><Icon name={Lock} /></button>
+        <Show when={!app.readonly}>
+          <button class="primary" onClick={() => void app.open()}><Icon name={Plus} />Add task</button>
+        </Show>
+      </div>
+      <Show when={searching()}><div class="searchbar">
+        <input ref={el => { search = el; }} type="search" aria-label="Search tasks" value={input()}
+          placeholder="Search titles, notes and tags" maxlength={128} onInput={e => narrow(e.currentTarget.value)} />
+        <button aria-label="Clear filter" class="square" onClick={() => { setSearching(false); narrow(""); }}><Icon name={X} /></button>
+      </div></Show>
+      <Show when={app.saved() && !app.form() && !app.readonly}>
+        <div class="notice">Unfinished draft
+          <button onClick={() => app.setForm(app.saved())}>Resume</button>
+          <button onClick={() => void app.saveDraft().catch(app.fail)}>Discard</button>
+        </div>
+      </Show>
+      <Show when={app.page()?.conflicts}>
+        <div class="notice warning">Conflicting changes are available in History.<button onClick={() => select("history")}>Review</button></div>
+      </Show>
+      {props.children}
+    </main>
+    <Show when={app.toast()} keyed>{item =>
+      <div class="toast" role={item.failed ? "alert" : "status"}>
+        {item.text}
+        <Show when={item.undo} keyed>{undo => <button onClick={() => void app.mutate(undo, { text: "Undone" })}>Undo</button>}</Show>
+        <button class="square" aria-label="Dismiss" onClick={app.dismiss}><Icon name={X} size={15} /></button>
+      </div>
+    }</Show>
+  </div>;
+}

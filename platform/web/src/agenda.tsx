@@ -1,0 +1,232 @@
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleCheckBig, Clock3, ListChecks, Plus, Repeat2 } from "lucide";
+import { civil, dateOf, displayClock, displayDay, shift, startDay, today, week, weekday, zone } from "./calendar.ts";
+import type { Card, Pane } from "./model.ts";
+import { useWorkspace } from "./workspace.tsx";
+import { Icon } from "./ui.tsx";
+import { Timeline } from "./timeline.tsx";
+import { Bulk } from "./bulk.tsx";
+
+const titles: Record<Pane, string> = {
+  today: "Today", inbox: "Inbox", upcoming: "Upcoming", all: "All tasks", history: "History",
+  trash: "Trash", insights: "Insights", search: "Search",
+};
+const identity = (item: Card) => item.key.archive + "/" + item.key.item;
+
+export function Agenda() {
+  const app = useWorkspace();
+  const [timeline, setTimeline] = createSignal(false);
+  const [selecting, setSelecting] = createSignal(false);
+  const day = () => app.query().date;
+  const dayView = () => app.query().pane === "today";
+  const archiveName = (id: string) => app.state().archives.find(a => a.scope.archive === id)?.name;
+  const groups = createMemo(() => {
+    const cards = app.page()?.items ?? [];
+    if (dayView()) return [
+      { title: "Routines", items: cards.filter(item => item.scheduled) },
+      { title: "Tasks", items: cards.filter(item => !item.scheduled) },
+    ].filter(group => group.items.length > 0);
+    const saved = app.state().catalog.views.find(([archive, , view]) =>
+      archive === app.query().view?.archive && view.id === app.query().view?.item)?.[2];
+    const collect = new Map<string, Card[]>();
+    for (const card of cards) {
+      let title = app.query().pane === "trash" ? "Retracted items" : "Items";
+      if (saved?.group === "status") title = card.status;
+      else if (saved?.group === "archive") title = archiveName(card.key.archive) ?? "Archive";
+      else if (saved?.group === "parent") title = cards.find(row => row.key.item === card.parent)?.title ?? "Other";
+      else if (saved?.group === "day" || app.query().pane === "upcoming") {
+        const date = card.next ? civil(new Date(card.next.slot.when)) : card.due;
+        title = date ? displayDay(date) : "No date";
+      }
+      const list = collect.get(title);
+      if (list) list.push(card);
+      else collect.set(title, [card]);
+    }
+    return Array.from(collect, ([title, items]) => ({ title, items }));
+  });
+  const heading = createMemo(() => {
+    const query = app.query();
+    if (query.view) return app.state().catalog.views.find(([id, , v]) =>
+      id === query.view?.archive && v.id === query.view.item)?.[2].name ?? "Saved view";
+    if (query.category) return app.state().catalog.groups.find(([id, , g]) =>
+      id === query.archive && g.id === query.category)?.[2].name ?? "Category";
+    if (query.parent) return "Subtasks";
+    if (query.archive) return archiveName(query.archive) ?? "Archive";
+    return dayView() && day() !== today() ? weekday(day(), "long") : titles[query.pane];
+  });
+
+  onSettled(() => {
+    let previous = today();
+    let timer: ReturnType<typeof setTimeout>;
+    function rollover(): void {
+      clearTimeout(timer);
+      const here = today();
+      if (previous !== here || zone() !== app.query().zone) {
+        app.filter({ zone: zone(), date: day() === previous ? here : day() });
+        previous = here;
+      }
+      const next = new Date();
+      next.setHours(24, 0, 0, 0);
+      timer = setTimeout(rollover, Math.max(1000, next.getTime() - Date.now()));
+    }
+    rollover();
+    document.addEventListener("visibilitychange", rollover);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", rollover); };
+  });
+
+  function select(card: Card, range: boolean): void {
+    const old = app.selected();
+    const last = old.at(-1);
+    if (last && last.key.archive !== card.key.archive) {
+      app.fail("Select items from a single archive.");
+      return;
+    }
+    if (range && last) {
+      const cards = groups().flatMap(group => group.items);
+      const from = cards.findIndex(row => identity(row) === identity(last));
+      const until = cards.findIndex(row => identity(row) === identity(card));
+      const selected = new Map(old.map(row => [identity(row), row]));
+      for (const row of cards.slice(Math.min(from, until), Math.max(from, until) + 1)) {
+        if (row.editable && row.key.archive === card.key.archive) selected.set(identity(row), row);
+      }
+      app.setSelected([...selected.values()]);
+    } else {
+      const other = old.filter(row => identity(row) !== identity(card));
+      app.setSelected(other.length !== old.length ? other : [...old, card]);
+    }
+  }
+
+  return <div class={["agenda", { "rail-open": timeline() }]}>
+    <section class="list-view">
+      <div class="heading">
+        <div>
+          <h1>{heading()}</h1>
+          <Show when={dayView()}><p>{dateOf(day()).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p></Show>
+        </div>
+        <div class="push" />
+        <button class="rail-toggle" aria-pressed={timeline()} onClick={() => setTimeline(!timeline())}>
+          <Icon name={Clock3} />Timeline
+        </button>
+        <Show when={dayView()}>
+          <button class="square" aria-label="Previous week" onClick={() => app.filter({ date: shift(day(), -7) })}><Icon name={ChevronLeft}/></button>
+          <button class="quiet" onClick={() => app.filter({ date: today() })}>Today</button>
+          <button class="square" aria-label="Next week" onClick={() => app.filter({ date: shift(day(), 7) })}><Icon name={ChevronRight}/></button>
+        </Show>
+      </div>
+      <Show when={dayView()}>
+        <div class="week" role="group" aria-label="Choose day">
+          <For each={week(day(), startDay())}>{date => <button aria-pressed={date === day()} aria-label={date}
+            class={{ current: date === today() }} onClick={() => app.filter({ date })}>
+            <span>{weekday(date)}</span><strong>{dateOf(date).getDate()}</strong>
+          </button>}</For>
+        </div>
+      </Show>
+      <Show when={app.selected().length}><Bulk clear={() => setSelecting(false)} /></Show>
+      <Show when={app.page()} fallback={<p class="muted">{app.busy() ? "Reading local tasks…" : "Unable to load this view."}</p>}>
+        <Show when={groups().length} fallback={
+          <div class="empty">
+            <Icon name={CircleCheckBig} size={32} /><h2>{app.page()?.next ? "No matches on this page" : "Nothing here yet"}</h2>
+            <Show when={!app.readonly && app.query().pane !== "trash"}>
+              <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add a routine</button>
+            </Show>
+          </div>}>
+          <For each={groups()} keyed={g => g.title}>{group =>
+            <section class="task-group">
+              <div class="group-title"><h2>{group().title}</h2><span class="count">{group().items.length}</span>
+                <div class="push" />
+                <Show when={!app.readonly && app.query().pane !== "trash"}>
+                  <button class="quiet" aria-pressed={selecting()} onClick={() => { setSelecting(!selecting()); app.setSelected([]); }}>
+                    <Icon name={ListChecks} size={16} />{selecting() ? "Cancel" : "Select"}
+                  </button>
+                  <button class="square" aria-label={"Add to " + group().title}
+                    onClick={() => void app.open(undefined, group().title === "Routines" ? "Chore" : "Task")}><Icon name={Plus} /></button>
+                </Show>
+              </div>
+              <ul class="task-list" aria-busy={app.busy()}>
+                <For each={group().items} keyed={identity}>{row =>
+                  <TaskRow card={row()} archive={archiveName(row().key.archive) ?? ""}
+                    select={select} selecting={selecting() || !!app.selected().length} />
+                }</For>
+              </ul>
+            </section>
+          }</For>
+        </Show>
+      </Show>
+      <div class="pager">
+        <Show when={app.query().after}><button onClick={() => app.trail().length ? app.turn(false) : app.filter({})}>
+          <Icon name={ChevronLeft} />Previous
+        </button></Show>
+        <Show when={!app.readonly && app.query().pane !== "trash"}>
+          <button class="add-row" onClick={() => void app.open()}><Icon name={Plus} />Add a task</button>
+        </Show>
+        <Show when={app.page()?.next}><button onClick={() => app.turn(true)}>More<Icon name={ChevronRight} /></button></Show>
+      </div>
+    </section>
+    <Timeline close={() => setTimeline(false)} />
+  </div>;
+}
+
+function TaskRow(props: { card: Card; archive: string; selecting: boolean; select: (card: Card, range: boolean) => void }) {
+  const app = useWorkspace();
+  const row = () => props.card;
+  const selected = () => app.selected().some(card => identity(card) === identity(row()));
+  const canEdit = () => !app.readonly && row().editable && !row().trashed;
+  const canAct = () => !app.readonly && !row().trashed && (row().scheduled ? !!row().next?.eligible : row().editable);
+  const description = () => row().scheduled ? "Check in" : row().completed ? "Reopen" : "Complete";
+  let container: HTMLLIElement | undefined;
+
+  function toggle(): void {
+    const card = row();
+    if (!canAct()) return;
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".row-open"));
+    const index = buttons.findIndex(button => container?.contains(button));
+    const target = buttons[index + 1] ?? buttons[index - 1];
+    const saving = card.scheduled && card.next ? app.act(card.next, { type: "done", amount: card.amount })
+      : app.patch([card], { type: "status", value: card.completed ? "open" : "completed" });
+    void saving.then(saved => {
+      if (saved && !document.querySelector("dialog[open]")) target?.focus({ preventScroll: true });
+    });
+  }
+
+  function move(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === " ") { event.preventDefault(); toggle(); }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".row-open"));
+    const index = buttons.findIndex(button => container?.contains(button));
+    buttons[index + (event.key === "ArrowUp" ? -1 : 1)]?.focus();
+  }
+
+  return <li class={["task", { selected: selected(), completed: row().completed }]} ref={el => { container = el; }}>
+    <Show when={props.selecting} fallback={
+      <button class="tick" aria-label={description() + " " + row().title} disabled={!canAct()} onClick={toggle}>
+        <span><Show when={row().completed}><Icon name={Check} size={14} /></Show></span>
+      </button>}>
+      <input type="checkbox" checked={selected()} disabled={!canEdit()} aria-label={"Select " + row().title}
+        onClick={e => props.select(row(), e.shiftKey)} />
+    </Show>
+    <button class="row-open" title={row().title} onKeyDown={move}
+      onClick={e => (props.selecting || e.shiftKey) && canEdit() ? props.select(row(), e.shiftKey) : void app.open(row().key)}>
+      <span class="title-line">
+        <Show when={row().icon}><span class="glyph">{row().icon}</span></Show>
+        <span class="ellipsis">{row().title}</span>
+        <Show when={row().recurring}><Icon name={Repeat2} size={14} /></Show>
+      </span>
+      <span class="task-context">
+        <Show when={row().status !== "open"}><span>{row().status}</span></Show>
+        <span>{props.archive}</span>
+        <Show when={row().next} fallback={
+          <Show when={row().due} keyed>{date => <span class={{ overdue: date < today() && !row().completed }}>{displayDay(date)}</span>}</Show>
+        }>{slot => <span class="time">{slot().outcome?.type === "snooze" ?
+          displayClock((slot().outcome as { until: string }).until) : displayClock(slot().slot.when)}</span>}</Show>
+      </span>
+    </button>
+    <Show when={canAct() && !props.selecting && row().next}>{slot =>
+      <button title="Snooze 10 minutes" aria-label={"Snooze " + row().title + " 10 minutes"} class="square snooze"
+        onClick={() => void app.act(slot(), { type: "snooze", until: new Date(Math.max(Date.now(), Date.parse(slot().slot.when)) + 600_000).toISOString() })}>
+        <Icon name={CalendarClock} size={16} />
+      </button>
+    }</Show>
+  </li>;
+}

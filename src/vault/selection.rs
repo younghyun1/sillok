@@ -55,6 +55,14 @@ impl Selection {
             }
             sel.and("item_archive_id=?", id(value));
         }
+        if let Some(key) = query.only {
+            match archive::access(conn, key.archive, account) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            sel.and("item_archive_id=?", id(key.archive));
+            sel.and("item_id=?", id(key.item));
+        }
         if let Some(parent) = query.parent {
             sel.and("item_archive_id=?", id(parent.archive));
             sel.and("item_parent_id=?", id(parent.item));

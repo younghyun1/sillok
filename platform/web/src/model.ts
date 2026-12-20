@@ -6,7 +6,9 @@ export type Kind = "private" | "shared" | "work" | "personal";
 export type Archive = { scope: Scope; name: string; kind: Kind; role: Role; partial: boolean };
 export type Group = { id: string; name: string; parent: string | null; icon: string; accent: number | null; position: number };
 export type Status = "open" | "active" | "blocked" | "completed";
-export type Predicate = "recurring" | { category: string } | { status: Status } | { tag: string } | { frequency: string };
+export type Predicate = "recurring" | { category: string } | { status: Status } | { tag: string } | { frequency: string }
+  | { parent: string } | { archive: string } | { kind: "task" | "objective" } | { repository: string }
+  | { due: { from: string; through: string } };
 export type Filter = {
   id: string; name: string; position: number; compact: boolean; group: "none" | "archive" | "status" | "parent" | "day";
   all: Predicate[]; any: Predicate[]; exclude: Predicate[];
@@ -21,7 +23,7 @@ export type Pane = typeof panes[number];
 export type Cursor = { updated: number; key: Ref };
 export type Query = {
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;
-  view: Ref | null; parent: Ref | null; after: Cursor | null; limit: number;
+  view: Ref | null; only?: Ref; parent: Ref | null; after: Cursor | null; limit: number;
 };
 export type Outcome = { type: "done"; amount: number } | { type: "snooze"; until: string } | { type: "skip" | "undo" };
 export type Occasion = {
@@ -93,7 +95,7 @@ export type Destination = {
   isolated: number; acknowledged: number; devices: number; applied: number; last_ms: number | null; error: string | null;
 };
 export type Offer = {
-  scope: Scope; issuer: Address; fingerprint: string; pin: string; role: Role; history: Access; expires_ms: number;
+  id: string; scope: Scope; issuer: Address; fingerprint: string; pin: string; role: Role; history: Access; expires_ms: number;
 };
 export type Connections = {
   origin: string | null; signed_in: boolean; online: boolean; quic: boolean; error: string | null;

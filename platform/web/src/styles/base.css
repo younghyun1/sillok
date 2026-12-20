@@ -1,0 +1,142 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  color-scheme: light;
+  --canvas: #f8f8f5;
+  --paper: #fff;
+  --nav: #eff2ee;
+  --text: #202625;
+  --soft: #56635f;
+  --line: #d7dfd9;
+  --edge: #7c8984;
+  --accent: #12665c;
+  --primary-text: #fff;
+  --tint: #dceee7;
+  --hover: #e6ebe7;
+  --danger: #a73234;
+  --warn: #87501b;
+  --shadow: 0 1px 2px #152b2105, 0 6px 18px #28382e04;
+  --easing: cubic-bezier(.2, .7, .2, 1);
+  --dark-canvas: #151918;
+  --dark-paper: #1d2321;
+  --dark-nav: #191f1d;
+  --dark-text: #edf2ef;
+  --dark-soft: #b0bfb9;
+  --dark-line: #364740;
+  --dark-edge: #819b90;
+  --dark-accent: #82dcc8;
+  --dark-primary: #092621;
+  --dark-tint: #223f37;
+  --dark-hover: #29332f;
+  --dark-danger: #ffaaa7;
+  --dark-warn: #ffce91;
+  background: var(--canvas);
+  color: var(--text);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: var(--dark-canvas); --paper: var(--dark-paper); --nav: var(--dark-nav);
+  --text: var(--dark-text); --soft: var(--dark-soft); --line: var(--dark-line);
+  --edge: var(--dark-edge); --accent: var(--dark-accent); --primary-text: var(--dark-primary);
+  --tint: var(--dark-tint); --hover: var(--dark-hover); --danger: var(--dark-danger); --warn: var(--dark-warn);
+}
+@media (prefers-color-scheme: dark) {
+  .gate, [data-theme="system"] {
+    color-scheme: dark;
+    --canvas: var(--dark-canvas); --paper: var(--dark-paper); --nav: var(--dark-nav);
+    --text: var(--dark-text); --soft: var(--dark-soft); --line: var(--dark-line);
+    --edge: var(--dark-edge); --accent: var(--dark-accent); --primary-text: var(--dark-primary);
+    --tint: var(--dark-tint); --hover: var(--dark-hover); --danger: var(--dark-danger); --warn: var(--dark-warn);
+  }
+}
+[data-theme="contrast"] {
+  --text: #000; --soft: #000; --accent: #00372e; --line: #111; --edge: #000;
+  --canvas: #fff; --paper: #fff; --primary-text: #fff; --tint: #cde9ff; --nav: #fff;
+}
+@media (forced-colors: active) {
+  button, [role="button"], .cell { border: 1px solid ButtonText !important; }
+  [aria-pressed="true"], button.chosen { outline: 2px solid Highlight; }
+}
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, ol, fieldset { margin: 0; padding: 0; }
+body { font-size: .9375rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+fieldset { border: 0; min-inline-size: 0; }
+ul, ol { list-style: none; }
+h1, h2, h3, strong { line-height: 1.28; font-weight: 630; text-wrap: pretty; }
+h1 { font-size: clamp(1.375rem, 2.3vw, 1.75rem); letter-spacing: -.035em; }
+h2 { font-size: 1rem; letter-spacing: -.018em; }
+h3 { font-size: .875rem; }
+p, li, h1, h2, h3, code, output, [role="alert"] { overflow-wrap: anywhere; }
+p { line-height: 1.55; }
+small, .muted { color: var(--soft); font-size: .8125rem; line-height: 1.45; }
+a { color: var(--accent); }
+button, input, select, textarea, .external {
+  font: inherit; color: inherit; line-height: 1.35; accent-color: var(--accent); border-radius: .5rem; max-width: 100%;
+}
+button, .external {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  min-height: 2.25rem;
+  padding: .375rem .75rem;
+  font-size: .875rem;
+  font-weight: 535;
+  text-decoration: none;
+  transition: background 100ms var(--easing), color 100ms var(--easing), transform 90ms var(--easing);
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):hover, .external:hover { background: var(--hover); }
+button:not(:disabled):active { transform: translateY(1px); }
+button:disabled { opacity: .52; cursor: default; }
+button.primary {
+  background: var(--accent);
+  color: var(--primary-text);
+  font-weight: 620;
+  padding-inline: 1rem;
+  box-shadow: inset 0 1px #ffffff1c, 0 2px 4px #0b302812;
+}
+button.primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent), var(--text) 15%); }
+button.outline, a.outline { border-color: var(--edge); }
+button.square { min-width: 2.125rem; min-height: 2.125rem; padding: .25rem; }
+button.quiet, .square { color: var(--soft); }
+button.quiet { font-size: .8125rem; padding-inline: .5rem; }
+button.danger, [role="alert"] { color: var(--danger); }
+[role="alert"] { font-size: .875rem; }
+input:not([type="checkbox"], [type="radio"]), select, textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  border: 1px solid var(--edge);
+  padding: .5rem .625rem;
+  background-color: var(--paper);
+  color: var(--text);
+  font-size: .9375rem;
+  font-weight: 400;
+}
+input::placeholder, textarea::placeholder { color: var(--soft); opacity: .88; }
+input[type="checkbox"] { width: 1.05rem; height: 1.05rem; margin: .125rem; flex: none; }
+textarea { resize: vertical; }
+:where(button, input, select, a, summary, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; z-index: 1;
+}
+:where(input, textarea, select):focus { border-color: var(--accent); }
+label { display: grid; min-width: 0; gap: .35rem; font-size: .8125rem; font-weight: 590; }
+label.check { display: flex; gap: .625rem; align-items: center; font-size: .875rem; font-weight: 460; cursor: pointer; }
+details > summary { cursor: pointer; font-size: .875rem; font-weight: 580; padding-block: .5rem; }
+summary::marker { color: var(--soft); }
+details[open] > summary { margin-bottom: .5rem; }
+.icon { flex: none; vertical-align: middle; }
+.push { flex: 1; }
+.ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.fields { display: grid; gap: .75rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+.stack > button { align-self: start; }
+.wide { width: 100%; }
+.scroll { overflow-x: auto; padding: .25rem; }
+.actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.tag, .count { display: inline-flex; align-items: center; gap: .375rem; color: var(--accent); background: var(--tint); border-radius: 1rem; padding: .225rem .625rem; font-size: .75rem; font-weight: 600; width: fit-content; }
+.count { color: var(--soft); background: var(--hover); padding: .09rem .45rem; }
