@@ -13,6 +13,7 @@ use uuid::Uuid;
 /// No raw credentials enter either queue.
 pub enum Event {
     Local(Box<Request>, Responder),
+    Sync(sillok_replica::store::Job),
     Wake,
     Reconcile,
     Submitted {
@@ -51,4 +52,5 @@ pub struct Outputs {
     pub platform: mpsc::Sender<Platform>,
     pub timer: watch::Sender<Deadline>,
     pub replies: Replies,
+    pub sync: sillok_replica::queue::Sender,
 }

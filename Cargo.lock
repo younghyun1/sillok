@@ -5748,6 +5748,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sillok",
+ "sillok-replica",
  "sillok-wire",
  "thiserror 2.0.21",
  "tikv-jemallocator",
@@ -5817,6 +5818,28 @@ dependencies = [
  "url",
  "uuid",
  "wtransport",
+ "zeroize",
+]
+
+[[package]]
+name = "sillok-replica"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "blake3",
+ "data-encoding",
+ "getrandom 0.4.4",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sillok",
+ "sillok-core",
+ "sillok-link",
+ "sillok-wire",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
  "zeroize",
 ]
 

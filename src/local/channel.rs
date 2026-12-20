@@ -50,19 +50,21 @@ impl Client {
 
     /// One explicit response. A timeout is never interpreted as a failed write.
     pub fn call(&self, request: &Request) -> Result<Reply, Error> {
-        let mut stream =
-            match socket::connect(&self.session, matches!(request, Request::Wait { .. })) {
-                Ok(value) => value,
-                Err(Error::Io(error))
-                    if matches!(
-                        error.kind(),
-                        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-                    ) =>
-                {
-                    return Err(locked());
-                }
-                Err(error) => return Err(error),
-            };
+        let mut stream = match socket::connect(
+            &self.session,
+            matches!(request, Request::Wait { .. } | Request::Network(_)),
+        ) {
+            Ok(value) => value,
+            Err(Error::Io(error))
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+                ) =>
+            {
+                return Err(locked());
+            }
+            Err(error) => return Err(error),
+        };
         match frame::send(&mut stream, request, frame::INBOUND) {
             Ok(_) => {}
             Err(error) => return Err(error),

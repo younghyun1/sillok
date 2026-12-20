@@ -1,0 +1,179 @@
+//! Fair per-archive budgets. At most one delivery and one upload per stream per round.
+
+use crate::{
+    error::{Error, Result},
+    session::Active,
+    store::crypto,
+};
+use jiff::Timestamp;
+use sillok::vault::replica::{advance::NextEpoch, keys::Pinned, outbox::Route};
+use sillok_wire::{directory::Head, transfer::Range};
+
+impl Active {
+    /// Reconcile authenticated epochs in order. A stream generation change requires a recovery decision.
+    pub(crate) async fn stream(&self, head: Head, mut pin: Pinned, receipts: bool) -> Result<bool> {
+        let id = pin.scope.archive;
+        if !head.accepted
+            || head.scope.stream != pin.scope.stream
+            || head.scope.archive != id
+            || head.cursor.generation != pin.cursor.generation
+            || head.cursor.position < pin.cursor.position
+            || head.after > pin.cursor.position
+            || head.scope.epoch < pin.scope.epoch
+        {
+            return Err(Error::Integrity);
+        }
+        if head.scope.epoch > pin.scope.epoch {
+            let admission = match self
+                .user()
+                .admission(head.scope.stream, pin.scope.epoch + 1)
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let boundary = admission.membership.roster.position;
+            if boundary > head.cursor.position || boundary < pin.cursor.position {
+                return Err(Error::Integrity);
+            }
+            if boundary > pin.cursor.position {
+                let updated = match self.download(pin, boundary).await {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                pin = updated;
+                if pin.cursor.position < boundary {
+                    return Ok(true);
+                }
+            }
+            let prior = match self.store.call(move |vault| vault.roster(pin.scope)).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            let (signer, actor) = (self.signer.clone(), self.actor);
+            let change =
+                match crypto(move || NextEpoch::verify(pin, &prior, admission, actor, &signer))
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+            let updated = match self
+                .store
+                .call(move |vault| vault.advance(change, Timestamp::now()))
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            pin = updated;
+            if pin.scope.epoch < head.scope.epoch {
+                return Ok(true);
+            }
+        }
+        if pin.scope != head.scope || pin.pin != head.pin || pin.role != head.role {
+            return Err(Error::Integrity);
+        }
+        let download = pin.cursor.position < head.cursor.position;
+        if download {
+            let updated = match self.download(pin, head.cursor.position).await {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            pin = updated;
+        }
+        if download || receipts || head.acknowledged < pin.cursor.position {
+            let state = match self.user().acknowledge(pin.scope.stream, pin.cursor).await {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            match self
+                .store
+                .call(move |vault| vault.acknowledged(pin, state, now()))
+                .await
+            {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if pin.cursor.position < head.cursor.position {
+            return Ok(true);
+        }
+        self.upload(pin).await
+    }
+
+    /// Pull through an immutable head. A concurrent append will deliver another hint.
+    async fn download(&self, pin: Pinned, through: i64) -> Result<Pinned> {
+        let range = Range {
+            generation: pin.cursor.generation,
+            after: pin.cursor.position,
+            through: Some(through),
+        };
+        let page = match self.user().page(pin.scope.stream, range).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let work = match self
+            .store
+            .call(move |vault| vault.incoming(pin, page))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let checked = match crypto(move || work.verify()).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        self.store
+            .call(move |vault| vault.receive(checked, Timestamp::now()))
+            .await
+    }
+
+    /// Upload only sealed objects whose batch signature and ciphertext are already durable.
+    async fn upload(&self, pin: Pinned) -> Result<bool> {
+        let id = pin.scope.archive;
+        let work = match self
+            .store
+            .call(move |vault| vault.outgoing(id, Route::Service))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let Some(work) = work else {
+            return Ok(false);
+        };
+        let device = self.signer.clone();
+        let batch = match crypto(move || work.seal(&device)).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let (request, sent) = match self
+            .store
+            .call(move |vault| vault.stage(batch, Route::Service))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let reply = match self.user().upload(&request).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        drop(request);
+        match self
+            .store
+            .call(move |vault| vault.accepted(sent, reply, now()))
+            .await
+        {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        Ok(true)
+    }
+}
+
+fn now() -> i64 {
+    Timestamp::now().as_millisecond()
+}

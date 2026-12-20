@@ -8,7 +8,11 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+quic = ["sillok-replica/quic"]
+
 [dependencies]
+sillok-replica.workspace = true
 sillok.workspace = true
 sillok-wire.workspace = true
 jiff.workspace = true

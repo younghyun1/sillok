@@ -59,7 +59,7 @@ impl Owner {
             }
             Event::Mute => return self.toggle(),
             Event::Fault(message) => self.issue(message),
-            Event::Wake | Event::Local(..) | Event::Quit => {}
+            Event::Wake | Event::Local(..) | Event::Sync(_) | Event::Quit => {}
         }
         Ok(())
     }

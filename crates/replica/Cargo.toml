@@ -1,0 +1,31 @@
+[package]
+name = "sillok-replica"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Event-driven synchronization for trusted Sillok clients"
+
+[lints]
+workspace = true
+
+[features]
+quic = ["sillok-link/quic"]
+
+[dependencies]
+sillok.workspace = true
+sillok-core.workspace = true
+sillok-wire.workspace = true
+sillok-link.workspace = true
+tokio = { workspace = true, features = ["fs", "process", "io-util"] }
+thiserror.workspace = true
+jiff.workspace = true
+uuid.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+data-encoding.workspace = true
+tracing.workspace = true
+url.workspace = true
+zeroize.workspace = true

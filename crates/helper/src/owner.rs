@@ -65,9 +65,20 @@ impl Owner {
     /// Return a pending lock acknowledgement to be completed after key disposal.
     pub fn run(&mut self, inbound: crossbeam_channel::Receiver<Event>) -> Option<Responder> {
         for event in inbound {
+            let local = matches!(event, Event::Local(..) | Event::Action(..));
+            let seen = self.generation;
+            if matches!(event, Event::Reconcile) {
+                self.out.sync.resume();
+            }
             let reset = matches!(event, Event::Wake | Event::Reconcile);
             match event {
                 Event::Quit => break,
+                Event::Sync(job) => {
+                    job.run(&mut self.vault);
+                    if matches!(self.vault.generation(),Ok(value) if value==seen) {
+                        continue;
+                    }
+                }
                 Event::Local(command, responder) => {
                     if matches!(*command, Request::Lock) {
                         return Some(responder);
@@ -85,6 +96,15 @@ impl Owner {
                 tracing::error!(code = error.code(), "Local reconciliation failed");
                 self.issue("Reminder registration is delayed. Check storage and permissions.");
                 self.arm(Some(Timestamp::now().as_millisecond() + 30000));
+            }
+            if local && self.generation != seen {
+                match self.vault.pending() {
+                    Ok(Some(urgent)) => self.out.sync.dirty(urgent),
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(code = error.code(), "Cannot inspect pending changes")
+                    }
+                }
             }
         }
         None
@@ -108,6 +128,15 @@ impl Owner {
                 "Unlock your desktop to view this profile.",
             )),
             Request::Wait { .. } => Ok(Reply::Changed(self.generation)),
+            Request::Network(command) => {
+                let replies = self.out.replies.clone();
+                self.out.sync.submit(*command, move |reply| {
+                    if replies.try_send((responder, reply)).is_err() {
+                        tracing::debug!("Network operation recipient closed");
+                    }
+                });
+                return;
+            }
             Request::Diagnostics => Ok(Reply::Diagnostics {
                 wake: self.armed.at,
                 muted: self.muted,

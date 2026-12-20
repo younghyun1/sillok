@@ -67,7 +67,17 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         at: None,
         serial: 0,
     });
+    let ca = match service_ca() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let (sync, updates) = sillok_replica::queue::channel();
+    let storage = inbox.clone();
+    let gateway =
+        sillok_replica::store::Store::new(move |job| storage.try_send(Event::Sync(job)).is_ok());
+    let worker = sillok_replica::worker::Worker::new(updates, gateway, ca);
     let outputs = Outputs {
+        sync,
         platform,
         timer,
         replies,
@@ -88,6 +98,7 @@ fn run(ready: &mut bool) -> Result<(), Error> {
     let (finished, done) = crossbeam_channel::bounded(1);
     let driver = move || {
         runtime.block_on(async {
+            let synchronization = tokio::spawn(worker.run());
             tokio::spawn(scheduler::watch(deadlines, inbox.clone()));
             tokio::spawn(shutdown(inbox.clone()));
             #[cfg(target_os = "linux")]
@@ -96,11 +107,18 @@ fn run(ready: &mut bool) -> Result<(), Error> {
             platform::apple::run(commands, inbox.clone(), path).await;
             #[cfg(windows)]
             platform::microsoft::run(commands, inbox.clone(), path).await;
+            synchronization.abort();
+            if let Err(error) = synchronization.await
+                && !error.is_cancelled()
+            {
+                tracing::warn!(error=%error,"Synchronization worker stopped");
+            }
             if inbox.try_send(Event::Quit).is_err() {
                 tracing::debug!("Storage owner already stopped");
             }
         });
-        runtime.shutdown_timeout(Duration::from_secs(1));
+        // Wait for bounded signing work to release all secret material before lock acknowledgement.
+        drop(runtime);
         if finished.send(()).is_err() {
             tracing::debug!("Storage owner closed");
         }
@@ -124,8 +142,11 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Err(error) => return Err(error),
     }
     drop(owner);
-    if done.recv_timeout(Duration::from_secs(4)).is_err() {
-        tracing::warn!("Timed out while withdrawing system notifications");
+    if done.recv_timeout(Duration::from_secs(12)).is_err() {
+        return Err(Error::operation(
+            "lock_pending",
+            "Helper stopped before lock acknowledgement.",
+        ));
     }
     if let Some(responder) = response {
         match responder.send(&Reply::Locked) {
@@ -169,4 +190,28 @@ pub async fn send(inbox: &Inbox, value: Event) {
             }
         }
     }
+}
+
+/// A local PEM bundle replaces public roots for private deployments. Never silently ignore a bad file.
+fn service_ca() -> Result<Option<Vec<u8>>, Error> {
+    use std::io::Read;
+    let Some(path) = std::env::var_os("SILLOK_SERVICE_CA") else {
+        return Ok(None);
+    };
+    let file = match std::fs::File::open(path) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut bytes = Vec::new();
+    match file.take(262145).read_to_end(&mut bytes) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    if bytes.is_empty() || bytes.len() > 262144 {
+        return Err(Error::invalid(
+            "tls_policy",
+            "Invalid private trust bundle.",
+        ));
+    }
+    Ok(Some(bytes))
 }

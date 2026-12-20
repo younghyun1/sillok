@@ -10,6 +10,47 @@ use sillok_core::{Error as Domain, policy::Role};
 use uuid::Uuid;
 
 impl Vault {
+    /// Reconcile only a successful, complete enumeration. Never infer withdrawals from a timeout.
+    pub fn reconcile(&mut self, streams: &[Uuid], now: Timestamp) -> Result<Vec<Uuid>, Error> {
+        match self.reconcile_offers(streams) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let mut missing = Vec::new();
+        let mut blocked = Vec::new();
+        {
+            let mut stmt=match self.conn.prepare_cached("SELECT archive_id,archive_stream_id,withdrawn_archive_id IS NOT NULL
+                FROM archive JOIN destination ON destination_archive_id=archive_id AND destination_kind='service'
+                LEFT JOIN withdrawn ON withdrawn_archive_id=archive_id LIMIT 257") {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            let rows = match stmt.query_map([], |r| <(Uuid, Uuid, bool)>::try_from(r)) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            for row in rows {
+                let (id, stream, withdrawn) = match row {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                if withdrawn {
+                    blocked.push(id);
+                } else if !streams.contains(&stream) {
+                    missing.push(id);
+                }
+            }
+        }
+        for id in missing {
+            match self.withdraw(id, now) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            blocked.push(id);
+        }
+        Ok(blocked)
+    }
+
     /// Only a successful authenticated enumeration can remove access. Offline errors never reach here.
     pub fn withdraw(&mut self, id: Uuid, now: Timestamp) -> Result<(), Error> {
         let tx = match self.conn.transaction() {
