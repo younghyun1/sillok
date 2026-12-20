@@ -10,6 +10,10 @@ const action = (page: Page, name: string) => page.getByRole("button", { name, ex
 
 async function create(page: Page): Promise<string> {
   await page.goto("/");
+  return finishCreation(page);
+}
+
+async function finishCreation(page: Page): Promise<string> {
   await page.getByLabel("New local password").fill(secret);
   await page.getByLabel("Confirm password").fill(secret);
   const kit = page.getByLabel("New recovery kit");
@@ -64,6 +68,45 @@ test("an offline change survives reload, recovery, export and read-only opening"
   await action(page, "Open read-only").click();
   await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
   await expect(action(page, "Add task")).toHaveCount(0);
+});
+
+test("a stopped worker stays closed until Retry and restores the durable revision", async ({ page }) => {
+  test.skip(demo);
+  await page.addInitScript(() => {
+    let starts = 0;
+    const Constructor = window.Worker;
+    window.Worker = class extends Constructor {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name !== "sillok") return;
+        document.documentElement.dataset["starts"] = String(++starts);
+        if (starts === 1) queueMicrotask(() => this.dispatchEvent(new ErrorEvent("error")));
+        window.addEventListener("sillok-fault", () => this.dispatchEvent(new MessageEvent("messageerror")), { once: true });
+      }
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Vault closed" })).toBeVisible();
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-starts", "1");
+  await action(page, "Retry").click();
+  await expect(root).toHaveAttribute("data-starts", "2");
+  const password = page.getByLabel("New local password");
+  await password.fill(secret);
+  await action(page, "Read an export").click();
+  await expect(page.getByLabel("Local password", { exact: true })).toHaveValue("");
+  await action(page, "Back").click();
+  await finishCreation(page);
+  await capture(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("sillok-fault")));
+  await expect(page.getByRole("heading", { name: "Vault closed" })).toBeVisible();
+  await expect(page.getByText(marker, { exact: true })).toHaveCount(0);
+  await expect(root).toHaveAttribute("data-starts", "2");
+  await action(page, "Retry").click();
+  await page.getByLabel("Local password", { exact: true }).fill(secret);
+  await action(page, "Unlock").click();
+  await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
+  await expect(root).toHaveAttribute("data-starts", "3");
 });
 
 test("completed tasks remain inspectable and keyboard undo restores the exact item", async ({page}) => {

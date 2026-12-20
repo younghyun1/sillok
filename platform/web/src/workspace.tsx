@@ -230,7 +230,6 @@ function createWorkspace(props: SessionProps) {
     document.addEventListener("visibilitychange", resume);
     client.update = reload;
     client.status = setSession;
-    client.sealed = props.lock;
     void client.request("resume", draftKey).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
     void client.request("resume", prefKey).then(d => {
       if (d) setPrefs({ ...defaults, ...JSON.parse(d.content) as Preferences });

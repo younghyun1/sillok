@@ -5,33 +5,40 @@ type Awaiting = { resolve: (value: unknown) => void; reject: (error: Error) => v
 
 export class Client {
   #worker = new Worker(new URL("./worker/main.ts", import.meta.url), { type: "module", name: "sillok" });
+  #listeners = new AbortController();
   #next = 0;
   #pending = new Map<number, Awaiting>();
   #active = true;
   update: () => void = () => {};
   status: (value: string) => void = () => {};
-  sealed: (reason: string) => void = () => {};
 
-  constructor() {
-    this.#worker.onmessage = (event: MessageEvent<Event>) => {
+  constructor(sealed: (reason: string) => void = () => {}) {
+    const fail = (code: string) => {
+      if (!this.#active) return;
+      this.stop();
+      sealed(code);
+    };
+    const signal = this.#listeners.signal;
+    this.#worker.addEventListener("message", (event: MessageEvent<Event>) => {
       const item = event.data;
       switch (item.event) {
         case "session": return this.status(item.status);
         case "update": return this.update();
-        case "sealed": return this.sealed(item.code);
+        case "sealed": return fail(item.code);
         case "reply": case "error": {
           const pending = this.#pending.get(item.id);
           this.#pending.delete(item.id);
           if (item.event === "reply") pending?.resolve(item.value);
           else {
             pending?.reject(new Error(item.code));
-            if (item.fatal) this.sealed(item.code);
+            if (item.fatal) fail(item.code);
           }
         }
       }
-    };
-    this.#worker.onerror = () => this.sealed("worker_stopped");
-    this.#worker.onmessageerror = () => this.sealed("worker_stopped");
+    }, { signal });
+    const disconnected = () => fail("worker_stopped");
+    this.#worker.addEventListener("error", disconnected, { signal });
+    this.#worker.addEventListener("messageerror", disconnected, { signal });
   }
 
   call<K extends keyof Calls>(kind: K, body: Calls[K][0]): Promise<Calls[K][1]> {
@@ -59,7 +66,9 @@ export class Client {
   }
 
   stop(): void {
+    if (!this.#active) return;
     this.#active = false;
+    this.#listeners.abort();
     this.#worker.terminate();
     for (const pending of this.#pending.values()) pending.reject(new Error("vault_unavailable"));
     this.#pending.clear();

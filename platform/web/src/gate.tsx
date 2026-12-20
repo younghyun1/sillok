@@ -7,7 +7,7 @@ import { explain, Icon, Mark } from "./ui.tsx";
 
 type Mode = "opening" | "unlock" | "create" | "recover" | "import" | "read";
 type Props = {
-  client: Client; error: string; lock: (reason?: string, broadcast?: boolean) => void;
+  client: Client; lock: (reason?: string, broadcast?: boolean) => void;
   opened: (state: State, readonly: boolean) => void;
 };
 
@@ -16,15 +16,17 @@ export function Gate(props: Props) {
   const [exists, setExists] = createSignal(false);
   const [durable, setDurable] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
-  const [message, setMessage] = createSignal(props.error ? explain(props.error) : "");
+  const [message, setMessage] = createSignal("");
   const [kit, setKit] = createSignal("");
   const [other, setOther] = createSignal(false);
   const enroll = () => mode() === "create" || mode() === "recover";
   const file = () => mode() === "import" || mode() === "read";
 
   async function choose(next: Mode): Promise<void> {
+    if (busy()) return;
     setMode(next);
     setMessage("");
+    setOther(false);
     setKit("");
     if (next === "create" || next === "recover") {
       setBusy(true);
@@ -48,7 +50,6 @@ export function Gate(props: Props) {
   }
 
   onSettled(() => {
-    props.client.sealed = props.lock;
     if (!globalThis.isSecureContext) {
       setMessage("Open Sillok on a dedicated HTTPS origin to use an encrypted vault.");
       return;
@@ -113,10 +114,10 @@ export function Gate(props: Props) {
           <Show when={!durable()}><p role="alert">Persistent storage or Web Locks are unavailable.</p></Show>
         </Match>
       </Switch>
-      <Show when={mode() !== "opening"}>
+      <Show when={mode() !== "opening" ? mode() : undefined} keyed>{current => <>
         <form class="stack" onSubmit={event => { event.preventDefault(); submit(event.currentTarget); }}>
           <Show when={file()}><label>Encrypted export<input name="backup" type="file" required /></label></Show>
-          <Show when={mode() === "recover"}>
+          <Show when={current === "recover"}>
             <label>Previous recovery kit<input name="previous" type="password" autocomplete="off" required /></label>
           </Show>
           <label>{enroll() ? "New local password" : "Local password"}
@@ -129,24 +130,27 @@ export function Gate(props: Props) {
             <output class="secret" aria-label="New recovery kit">{kit()}</output>
             <label>Final eight characters<input name="proof" type="password" autocomplete="off" required /></label>
           </Show>
-          <Show when={mode() === "create" || mode() === "import"}>
+          <Show when={current === "create" || current === "import"}>
             <small>Development build. Use test data while the encryption and recovery flows await independent review. Browsers can evict offline data.</small>
           </Show>
           <button class="primary wide" disabled={busy() || (enroll() && !kit())}>
-            {busy() ? "Working…" : ({ create: "Create vault", recover: "Recover vault", unlock: "Unlock", import: "Restore", read: "Open read-only", opening: "Opening" })[mode()]}
+            {busy() ? "Working…" : ({ create: "Create vault", recover: "Recover vault", unlock: "Unlock", import: "Restore", read: "Open read-only", opening: "Opening" })[current]}
             <Icon name={ArrowRight} />
           </button>
         </form>
         <div class="gate-links">
-          <Show when={mode() === "unlock"}><button onClick={() => void choose("recover")}>Use recovery kit</button></Show>
-          <Show when={mode() === "create"}><button onClick={() => void choose("import")}>Restore an export</button></Show>
-          <Show when={mode() !== "read"}><button onClick={() => void choose("read")}>Read an export</button></Show>
-          <Show when={durable() && mode() !== "unlock" && mode() !== "create"}>
-            <button onClick={() => void choose(exists() ? "unlock" : "create")}>Back</button>
+          <Show when={current === "unlock"}><button disabled={busy()} onClick={() => void choose("recover")}>Use recovery kit</button></Show>
+          <Show when={current === "create"}><button disabled={busy()} onClick={() => void choose("import")}>Restore an export</button></Show>
+          <Show when={current !== "read"}><button disabled={busy()} onClick={() => void choose("read")}>Read an export</button></Show>
+          <Show when={durable() && current !== "unlock" && current !== "create"}>
+            <button disabled={busy()} onClick={() => void choose(exists() ? "unlock" : "create")}>Back</button>
           </Show>
         </div>
-      </Show>
+      </>}</Show>
       <Show when={message()}><p role="alert">{message()}</p></Show>
+      <Show when={message() && !busy() && (mode() === "opening" || (enroll() && !kit()))}>
+        <button class="outline" onClick={() => props.lock()}>Retry</button>
+      </Show>
       <Show when={other()}>
         <button class="outline" onClick={() => props.lock("", true)}>Lock all tabs</button>
       </Show>
