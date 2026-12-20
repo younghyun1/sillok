@@ -2,7 +2,7 @@
 
 ## Unreleased, 2.0.0-alpha.1
 
-This development preview changes the local storage and synchronization defaults. Keep the original installation and a complete independent copy until the [upgrade](docs/architecture/be/sqlite-store.md#migrating-an-earlier-installation) and [restore](docs/architecture/be/recovery.md) have been verified. Native device tests, release signing, an opt-in pilot and independent security review remain open.
+This development preview changes the local storage and synchronization defaults. Keep the original installation and a complete independent copy until the [upgrade](docs/architecture/be/sqlite-store.md#migrating-an-earlier-installation) and [restore](docs/architecture/be/recovery.md) have been verified. The [verification record](docs/planning/v2-release.md) lists the remaining native device, signing, pilot and security review work.
 
 ### Breaking changes
 

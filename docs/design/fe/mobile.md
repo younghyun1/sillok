@@ -2,6 +2,10 @@
 
 Both clients call the same [native core](../../../crates/mobile/src/lib.rs) through UniFFI. A local profile owns an encrypted database and its device key. Web sign-in pairs a relay account independently of local unlock. Use [synthetic data](../../architecture/be/security.md) for current builds. Keep the recovery kit separate. The Android and iOS builds below use development profiles.
 
+## Renderer choice
+
+Keep SwiftUI and Jetpack Compose as the native shells over Rust. [Iced Mobile](https://github.com/iced-mobile) currently develops Android support in a fork. The [upstream mobile issue](https://github.com/iced-rs/iced/issues/302) remains open. A separate [iOS and Android example](https://github.com/Leinnan/iced_mobile) demonstrates feasibility. Revisit a shared renderer when a maintained implementation on both targets passes the same accessibility, text entry, background restoration, notification action and frame pacing checks. The existing UniFFI boundary keeps that experiment independent of storage and synchronization.
+
 ## Screen behavior
 
 - **Today** puts capture and the next actionable occurrence first. The timeline opens as a sheet on a phone and can sit beside the list on a tablet. Dates in the UI follow the system locale. Numeric civil dates crossing the bridge use the Gregorian calendar.

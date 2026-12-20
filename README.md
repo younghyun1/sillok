@@ -4,7 +4,7 @@
 
 Sillok combines a daily task list, recurring reminders and a work journal. Today opens beside a timeline of planned and actual activity. Keep Personal, Work and shared lists in separate archives, then use categories and saved views to read them together. The name comes from the Joseon *sillok*, chronicles that recorded what happened, when and why.
 
-**2.0 is a development preview.** Use synthetic data or an independent copy. The new [security and recovery paths](docs/architecture/be/security.md) still need independent review. This branch targets Linux, macOS, Windows, Android 17, iOS and the browser. Native verification and distribution are incomplete. For an existing 1.2.0 installation, [read the migration notes](#upgrading-from-120) before changing anything.
+**2.0 is a development preview.** Use synthetic data or an independent copy. The new [security and recovery paths](docs/architecture/be/security.md) still need independent review. This branch targets Linux, macOS, Windows, Android 17, iOS and the browser. See the [verified platforms and remaining release checks](docs/planning/v2-release.md). For an existing 1.2.0 installation, [read the migration notes](#upgrading-from-120) before changing anything.
 
 ## Try the desktop
 
