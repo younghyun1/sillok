@@ -1,6 +1,6 @@
 //! Isolation prevents the database and TLS server affecting client RSS.
 use crate::{Result, measure::Setup};
-use std::process::Stdio;
+use std::{io::Read, process::Stdio};
 use tokio::{io::AsyncWriteExt, process::Command};
 use zeroize::Zeroizing;
 
@@ -45,4 +45,30 @@ pub(crate) async fn child(setup: Setup) -> Result<serde_json::Value> {
         Err(error) => return Err(error.into()),
     };
     Ok(report)
+}
+
+/// Only the parent process can supply the short-lived registration code.
+pub(crate) async fn read() -> Result<Setup> {
+    let job = tokio::task::spawn_blocking(|| {
+        let mut bytes = Zeroizing::new(Vec::new());
+        match std::io::stdin().lock().take(16384).read_to_end(&mut bytes) {
+            Ok(_) => Ok(bytes),
+            Err(error) => Err(error),
+        }
+    })
+    .await;
+    let data = match job {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let data = match data {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let setup: Setup = match serde_json::from_slice(&data) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    drop(data);
+    Ok(setup)
 }

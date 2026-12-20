@@ -25,6 +25,7 @@ use zeroize::Zeroizing;
 pub struct Lab {
     pub relay: Relay,
     pub pem: String,
+    pub cert: Vec<u8>,
     pub pool: Pool,
     pub cluster: Arc<Cluster>,
     pub services: JoinSet<Result<()>>,
@@ -62,15 +63,43 @@ impl Lab {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let pair = match rcgen::generate_simple_self_signed(vec![
-            "127.0.0.1".into(),
-            "localhost".into(),
-        ]) {
+        // WebTransport certificate hashes require a short-lived, non-RSA certificate.
+        let today = jiff::tz::TimeZone::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date();
+        let mut params =
+            match rcgen::CertificateParams::new(vec!["127.0.0.1".into(), "localhost".into()]) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+        let yesterday = match today.yesterday() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let pem = pair.cert.pem();
-        let key = Zeroizing::new(pair.signing_key.serialize_pem());
+        let end = match today.checked_add(jiff::SignedDuration::from_hours(24 * 7)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let date = |value: jiff::civil::Date| {
+            rcgen::date_time_ymd(
+                i32::from(value.year()),
+                value.month() as u8,
+                value.day() as u8,
+            )
+        };
+        params.not_before = date(yesterday);
+        params.not_after = date(end);
+        let secret_key = match rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let cert = match params.self_signed(&secret_key) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let pem = cert.pem();
+        let key = Zeroizing::new(secret_key.serialize_pem());
+        drop(secret_key);
         let server = match tls::server(Mode::Strict, pem.as_bytes(), key.as_bytes()) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -139,6 +168,7 @@ impl Lab {
         Ok(Self {
             relay,
             pem,
+            cert: cert.der().to_vec(),
             pool,
             cluster,
             services,

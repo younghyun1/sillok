@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod auth;
+mod browser;
 mod exercise;
 mod fixtures;
 mod handoff;
@@ -47,6 +48,11 @@ enum Action {
     Demo { parent: PathBuf },
     /// Two encrypted devices, a shared reminder and membership revocation.
     Exercise,
+    /// Hand a Playwright child one disposable HTTP-only session and synthetic signed uploads over a pipe.
+    Browser {
+        #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u8).range(1..=100))]
+        samples: u8,
+    },
     /// Timed isolated SSE and HTTP/3 clients with separate process counters.
     Measure {
         #[arg(long,default_value_t=16,value_parser=clap::value_parser!(u8).range(1..=100))]
@@ -148,6 +154,7 @@ async fn execute(command: Action) -> Result<()> {
 
 async fn run(lab: &server::Lab, command: Action) -> Result<()> {
     match command {
+        Action::Browser { samples } => browser::run(lab, samples).await,
         Action::Exercise => exercise::run(lab).await,
         Action::Measure {
             samples,

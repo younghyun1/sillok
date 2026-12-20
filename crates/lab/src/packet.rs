@@ -39,43 +39,11 @@ impl Producer {
         live: &mut Live,
         count: usize,
     ) -> Result<(u64, u64)> {
-        if !(1..=128).contains(&count) {
-            return Err("invalid probe batch size".into());
-        }
         let scope = self.scope;
-        let mut events = Vec::with_capacity(count);
-        let mut changes = Vec::with_capacity(count);
-        for _ in 0..count {
-            let event = Event {
-                id: Uuid::now_v7(),
-                archive: scope.archive,
-                author: self.account,
-                recorded: Timestamp::now(),
-                change: Change::Save {
-                    base: None,
-                    item: Box::new(Item {
-                        id: Uuid::now_v7(),
-                        title: "synthetic row".into(),
-                        ..Default::default()
-                    }),
-                },
-            };
-            let object = match Envelope::seal(&event, &self.signer, &self.key, scope) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            events.push(event);
-            changes.push(object);
-        }
-        let batch = Batch {
-            generation: self.cursor.generation,
-            changes,
-        };
-        let checkpoint = match Checkpoint::create(&self.signer, scope, &batch.changes) {
+        let (events, request) = match self.prepare(count) {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
-        let request = Upload { batch, checkpoint };
         let send = Instant::now();
         let observe = async {
             let outcome = match tokio::time::timeout(Duration::from_secs(15), live.receive()).await
@@ -154,5 +122,47 @@ impl Producer {
         }
         self.cursor = next;
         Ok((hint, verified))
+    }
+
+    /// Seal before observing the network. Browser and native clients use the same wire payload.
+    pub fn prepare(&self, count: usize) -> Result<(Vec<Event>, Upload)> {
+        if !(1..=128).contains(&count) {
+            return Err("invalid probe batch size".into());
+        }
+        let scope = self.scope;
+        let mut events = Vec::with_capacity(count);
+        let mut changes = Vec::with_capacity(count);
+        for _ in 0..count {
+            let event = Event {
+                id: Uuid::now_v7(),
+                archive: scope.archive,
+                author: self.account,
+                recorded: Timestamp::now(),
+                change: Change::Save {
+                    base: None,
+                    item: Box::new(Item {
+                        id: Uuid::now_v7(),
+                        title: "synthetic row".into(),
+                        ..Default::default()
+                    }),
+                },
+            };
+            let object = match Envelope::seal(&event, &self.signer, &self.key, scope) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            events.push(event);
+            changes.push(object);
+        }
+        let batch = Batch {
+            generation: self.cursor.generation,
+            changes,
+        };
+        let checkpoint = match Checkpoint::create(&self.signer, scope, &batch.changes) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let request = Upload { batch, checkpoint };
+        Ok((events, request))
     }
 }

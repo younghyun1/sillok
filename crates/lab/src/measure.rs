@@ -12,12 +12,8 @@ use sillok_wire::{
     device::Device,
     membership::{Roster, Signed},
 };
-use std::{
-    io::Read,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Setup {
@@ -106,27 +102,10 @@ pub async fn run(
 
 /// Only the loopback harness may supply a client fixture.
 pub async fn client() -> Result<()> {
-    let job = tokio::task::spawn_blocking(|| {
-        let mut bytes = Zeroizing::new(Vec::new());
-        match std::io::stdin().lock().take(16384).read_to_end(&mut bytes) {
-            Ok(_) => Ok(bytes),
-            Err(error) => Err(error),
-        }
-    })
-    .await;
-    let data = match job {
+    let setup = match crate::isolated::read().await {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
-    let data = match data {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let setup: Setup = match serde_json::from_slice(&data) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    drop(data);
     if !(1..=100).contains(&setup.samples) || setup.idle > 420 {
         return Err("invalid measurement bounds".into());
     }
@@ -211,7 +190,11 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
     drop(relay);
     let (mut setup_us, mut read_us, mut hint_us, mut apply_us) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for _ in 0..setup.samples {
+    for index in 0..setup.samples {
+        // Leave room for warm-up and idle feeds under the service's per-device subscription budget.
+        if index > 0 && index % 20 == 0 {
+            tokio::time::sleep(Duration::from_secs(61)).await;
+        }
         let t = Instant::now();
         let relay = match Relay::new(origin.clone(), Mode::Strict, ca) {
             Ok(value) => value,
@@ -239,6 +222,16 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         apply_us.push(apply);
     }
     let relay = match Relay::new(origin, Mode::Strict, ca) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    // Deliberately exercise refresh before the long idle sample, outside the timed reconnect loop.
+    let proof = match sillok_wire::authorization::Renew::create(&producer.signer, &session.refresh)
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let session = match relay.renew(&proof).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
