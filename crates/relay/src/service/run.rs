@@ -93,11 +93,11 @@ async fn serve(db: Database) -> Result<()> {
         settings.push,
         settings.cache,
     );
-    let api = router::build(app.clone(), settings.assets);
     let listeners = match settings.listeners.bind().await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let api = router::build(app.clone(), settings.assets, &listeners);
     let handle = Control::new();
     #[cfg(feature = "quic")]
     let alternate = {

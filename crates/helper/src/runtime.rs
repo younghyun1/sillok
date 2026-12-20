@@ -47,6 +47,24 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let ca = match service_ca() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    use sillok_replica::worker::Route;
+    let route = match std::env::var_os("SILLOK_SERVICE_SOCKET") {
+        Some(path) => match Route::socket(PathBuf::from(path)) {
+            Ok(value) => value,
+            Err(_) => {
+                return Err(Error::invalid(
+                    "service_socket",
+                    "Expected an absolute Unix socket path.",
+                ));
+            }
+        },
+        None => Route::default(),
+    };
+    let local_relay = route.is_local();
     let vault = match credentials::open(&path, &start) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -87,24 +105,6 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         at: None,
         serial: 0,
     });
-    let ca = match service_ca() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    use sillok_replica::worker::Route;
-    let route = match std::env::var_os("SILLOK_SERVICE_SOCKET") {
-        Some(path) => match Route::socket(PathBuf::from(path)) {
-            Ok(value) => value,
-            Err(_) => {
-                return Err(Error::invalid(
-                    "service_socket",
-                    "Expected an absolute Unix socket path.",
-                ));
-            }
-        },
-        None => Route::default(),
-    };
-    let local_relay = route.is_local();
     let (sync, updates) = sillok_replica::queue::channel();
     let storage = inbox.clone();
     let gateway =

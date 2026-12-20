@@ -175,14 +175,14 @@ impl Lab {
         // A client can converge after a failed receipt. Keep unexpected server errors visible.
         let failed = Arc::new(AtomicBool::new(false));
         let errors = Arc::clone(&failed);
-        let routes = router::build(app.clone(), assets).layer(axum::middleware::map_response(
-            move |response: axum::response::Response| {
+        let routes = router::build(app.clone(), assets, &listeners).layer(
+            axum::middleware::map_response(move |response: axum::response::Response| {
                 if response.status() == axum::http::StatusCode::INTERNAL_SERVER_ERROR {
                     errors.store(true, Ordering::Relaxed);
                 }
                 std::future::ready(response)
-            },
-        ));
+            }),
+        );
         let handle = axum_server::Control::new();
         let mut services = JoinSet::new();
         let http = listeners.serve(routes, tls.clone(), handle.clone());

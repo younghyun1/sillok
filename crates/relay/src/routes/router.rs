@@ -19,7 +19,11 @@ use std::{path::PathBuf, sync::atomic::Ordering, time::Duration};
 use tower_http::{services::ServeDir, timeout::TimeoutLayer};
 
 /// Keep large migration records and membership snapshots off the ordinary route.
-pub fn build(app: App, assets: Option<PathBuf>) -> Router {
+pub fn build(
+    app: App,
+    assets: Option<PathBuf>,
+    listeners: &crate::service::listeners::Bound,
+) -> Router {
     let small = Router::new()
         .route("/auth/begin", post(auth::begin))
         .route("/auth/step", post(super::identity::step))
@@ -41,8 +45,15 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
             get(crate::push::routes::capabilities).post(crate::push::routes::register),
         )
         .layer(DefaultBodyLimit::max(64 * 1024));
+    // An HTTPS proxy can reach a socket-only server, but it cannot carry a UDP session.
     #[cfg(feature = "quic")]
-    let small = small.route("/events/ticket", post(super::quic::issue));
+    let small = if listeners.address().is_some() {
+        small.route("/events/ticket", post(super::quic::issue))
+    } else {
+        small
+    };
+    #[cfg(not(feature = "quic"))]
+    let _ = listeners;
     let api = small
         .route(
             "/streams/{id}/changes",
