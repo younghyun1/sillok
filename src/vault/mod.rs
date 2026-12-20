@@ -19,6 +19,7 @@ pub mod drafts;
 pub mod evidence;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
+pub mod foreground;
 pub mod group;
 pub mod history;
 pub mod horizon;

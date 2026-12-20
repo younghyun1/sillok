@@ -6,6 +6,7 @@ export type Identify = { password: string; recovery: string; previous: string; f
 export type StateOfStorage = { exists: boolean; durable: boolean };
 export type Callback = { code: string; state: string; invite: string | null };
 export type Saved = { key: Ref; modified: number; content: string };
+export type Prompt = { handle: string; title: string | null; fire: number };
 export type Target = { item: Card["key"]["item"]; base: string; id: string };
 
 // The names and payloads mirror the Rust request enum and browser-specific form helpers.
@@ -19,6 +20,7 @@ export interface Local {
   detail: [Ref, Detail];
   archive: [{ name: string; shared: boolean }, string];
   patch: [{ archive: string; targets: Target[]; action: Patch }, number];
+  click: [{ handle: string; click: "done" | "skip" | "snooze" | "dismiss" }, number];
   act: [{ id: string; occasion: Occasion; outcome: Outcome; supersedes: string | null }, number];
   save: [{ archive: string; mutations: { id: string; change: Change }[] }, number];
   travel: [{ request: Relocate; apply: boolean }, number];
@@ -29,6 +31,7 @@ export interface Local {
 }
 
 export interface Calls {
+  alerts: [undefined, { wake: number | null; alerts: Prompt[] }];
   inspect: [undefined, StateOfStorage];
   kit: [undefined, string];
   unlock: [Identify, State];

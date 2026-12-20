@@ -74,3 +74,54 @@ fn rolling_alarms_are_stable_and_consumed_once() -> Result<(), Error> {
     assert!(last.cancel.is_empty());
     Ok(())
 }
+#[test]
+fn visible_tab_keeps_one_handle_until_an_action_or_expiry() -> Result<(), Error> {
+    let tmp = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let now = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (mut vault, _, slot) = match setup(&tmp.path().join("store.db"), now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let early = match vault.foreground(now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let due = slot.slot.when;
+    assert!(early.alerts.is_empty());
+    assert_eq!(early.wake, Some(due.as_millisecond()));
+    let pending = match vault.foreground(due) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let [alert] = pending.alerts.as_slice() else {
+        return Err(sillok_core::Error::Reference.into());
+    };
+    assert_eq!(alert.title.as_deref(), Some("Water"));
+    let resumed = match vault.foreground(due) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(resumed.alerts.first().map(|a| a.handle), Some(alert.handle));
+    match vault.click(alert.handle, Click::Dismiss, due) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let dismissed = match vault.foreground(due) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(dismissed.alerts.is_empty());
+    assert!(
+        dismissed
+            .wake
+            .is_some_and(|next| next > due.as_millisecond())
+    );
+    assert!(vault.click(alert.handle, Click::Done, due).is_err());
+    Ok(())
+}

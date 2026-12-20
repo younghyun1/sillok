@@ -97,10 +97,17 @@ pub(crate) fn encode(value: &impl Serialize) -> Result<String> {
     Ok(body)
 }
 
-/// Route local-only operations. Legacy import, IPC actions and native alarm callbacks stay unavailable.
+/// Route local-only operations. Legacy import, IPC actions and platform delivery stay unavailable.
 pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
     let now = Timestamp::now();
     match kind {
+        "alerts" => {
+            let alerts = match vault.foreground(now) {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            encode(&alerts)
+        }
         "request" => {
             let request: Request = match decode(body) {
                 Ok(value) => value,
@@ -114,6 +121,7 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 | Request::Report { .. }
                 | Request::Detail(_)
                 | Request::History { .. }
+                | Request::Click { .. }
                 | Request::Act { .. }
                 | Request::Archive { .. }
                 | Request::Draft { .. }

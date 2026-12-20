@@ -64,6 +64,11 @@ export default function Settings() {
         onChange={e => app.appearance({ ...app.prefs(), compact: e.currentTarget.checked })} />Compact rows</label>
       <label class="check"><input type="checkbox" checked={app.prefs().reduce}
         onChange={e => app.appearance({ ...app.prefs(), reduce: e.currentTarget.checked })} />Reduce motion</label>
+      <Show when={!demo && !app.readonly}>
+        <label class="check"><input type="checkbox" checked={!app.prefs().quiet}
+          onChange={e => app.appearance({ ...app.prefs(), quiet: !e.currentTarget.checked })} />Reminders in this tab</label>
+        <p>Reminders appear while this tab is visible and unlocked. Use a native app for alerts when the browser is closed.</p>
+      </Show>
     </section>
     <Show when={!demo && !app.readonly} fallback={<p>Account and offline storage are unavailable in this mode.</p>}>
       <Show when={error()}><div class="notice warning" role="alert">{error()}</div></Show>

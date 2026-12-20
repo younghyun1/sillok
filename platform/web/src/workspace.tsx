@@ -23,8 +23,8 @@ export type SessionProps = {
 };
 type Toast = { text: string; undo?: () => Promise<unknown>; failed?: boolean };
 type Theme = "system" | "dark" | "light" | "contrast";
-type Preferences = { theme: Theme; compact: boolean; reduce: boolean };
-const defaults: Preferences = { theme: "system", compact: false, reduce: false };
+type Preferences = { theme: Theme; compact: boolean; reduce: boolean; quiet: boolean };
+const defaults: Preferences = { theme: "system", compact: false, reduce: false, quiet: false };
 const Context = createContext<ReturnType<typeof createWorkspace>>();
 export const useWorkspace = () => useContext(Context);
 
@@ -38,6 +38,7 @@ function createWorkspace(props: SessionProps) {
   const [session, setSession] = createSignal(demo ? "example" : props.readonly ? "read_only" : "local");
   const [form, setForm] = createSignal<Draft>();
   const [manager, setManager] = createSignal(false);
+  const [loaded, setLoaded] = createSignal(false);
   const [prefs, setPrefs] = createSignal<Preferences>(defaults);
   const [refresh, setRefresh] = createSignal(0);
   const [saved, setSaved] = createSignal<Draft>();
@@ -166,13 +167,14 @@ function createWorkspace(props: SessionProps) {
     void client.request("resume", draftKey).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
     void client.request("resume", prefKey).then(d => {
       if (d) setPrefs({ ...defaults, ...JSON.parse(d.content) as Preferences });
+      setLoaded(true);
     }).catch(fail);
     return () => { ++revision; ++request; clearTimeout(toastTimer); };
   });
 
   return { client, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
     query, filter, turn, trail, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected,
-    act, patch, mutate, manager, setManager, prefs, appearance, form, setForm, saved, saveDraft, open };
+    act, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
 
 export function Workspace(props: SessionProps) {

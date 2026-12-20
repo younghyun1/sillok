@@ -9,8 +9,9 @@ const send = (event: Event) => postMessage(event);
 const session = new Session();
 const writer = new Serial(32);
 const sync = new Sync(session, writer, send);
-const edits = new Set(["archive", "patch", "save", "act", "mute", "travel", "draft"]);
+const edits = new Set(["archive", "patch", "save", "act", "click", "mute", "travel", "draft"]);
 let active = false;
+let visible = true;
 
 async function local(call: Call): Promise<unknown> {
   switch (call.kind) {
@@ -22,8 +23,13 @@ async function local(call: Call): Promise<unknown> {
     case "unlock": {
       const state = await session.unlock(call.body);
       active = true;
-      sync.foreground(true);
+      sync.foreground(visible);
       return state;
+    }
+    case "alerts": {
+      if (!visible || demo || session.readonly) return { alerts: [], wake: null };
+      try { return JSON.parse(session.vault.dispatch("alerts", "")); }
+      finally { await session.checkpoint(); }
     }
     case "backup": return session.backup();
     case "erase":
@@ -46,7 +52,7 @@ async function local(call: Call): Promise<unknown> {
         if (write) await session.checkpoint();
       }
       if (write) {
-        if (call.kind === "transport" || call.kind === "forget") sync.foreground(true);
+        if (call.kind === "transport" || call.kind === "forget") sync.foreground(visible);
         else if (call.kind !== "request" || call.body.request !== "draft")
           sync.wake(false, call.kind === "request" && call.body.request === "patch" ? 200 : 0);
       }
@@ -63,7 +69,8 @@ async function local(call: Call): Promise<unknown> {
 async function route(call: Call): Promise<unknown> {
   switch (call.kind) {
     case "foreground":
-      if (active) sync.foreground(call.body);
+      visible = call.body;
+      if (active) sync.foreground(visible);
       return;
     case "begin": case "exchange": case "control":
       if (!active) throw new Error("vault_unavailable");

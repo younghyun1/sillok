@@ -4,6 +4,7 @@ import { Archive, CalendarDays, CalendarRange, ChartNoAxesCombined, CheckCheck, 
   ListFilter, Lock, Menu, Plus, Search, Settings2, Trash2, X, type IconNode } from "lucide";
 import { useWorkspace } from "./workspace.tsx";
 import { Icon, Mark } from "./ui.tsx";
+import { Reminders } from "./reminders.tsx";
 import { demo } from "./messages.ts";
 import { today } from "./calendar.ts";
 import type { Pane, Query } from "./model.ts";
@@ -154,6 +155,7 @@ export function Frame(props: { children: Element }) {
           placeholder="Search titles, notes and tags" maxlength={128} onInput={e => narrow(e.currentTarget.value)} />
         <button aria-label="Clear filter" class="square" onClick={() => { setSearching(false); narrow(""); }}><Icon name={X} /></button>
       </div></Show>
+      <Show when={!demo && !app.readonly && app.loaded() && !app.prefs().quiet}><Reminders /></Show>
       <Show when={app.saved() && !app.form() && !app.readonly}>
         <div class="notice">Unfinished draft
           <button onClick={() => app.setForm(app.saved())}>Resume</button>

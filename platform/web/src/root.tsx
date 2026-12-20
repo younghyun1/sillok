@@ -17,6 +17,7 @@ export function Root() {
   function lock(reason = "", broadcast = false): void {
     if (broadcast) channel?.postMessage("lock");
     clearTimeout(hidden);
+    hidden = undefined;
     client().stop();
     setActive(undefined);
     setError(reason);
@@ -26,10 +27,11 @@ export function Root() {
   }
 
   function visibility(): void {
-    clearTimeout(hidden);
     if (!active()) return;
-    if (document.hidden) hidden = setTimeout(() => lock("", true), 5 * 60_000);
-    void client().call("foreground", !document.hidden).catch(() => lock("worker_stopped"));
+    if (!document.hidden) { clearTimeout(hidden); hidden = undefined; }
+    else hidden ??= setTimeout(() => lock("", true), 5 * 60_000);
+    const worker = client();
+    void worker.call("foreground", !document.hidden).catch(() => { if (worker === client()) lock("worker_stopped"); });
   }
 
   onSettled(() => {
@@ -53,7 +55,7 @@ export function Root() {
 
   return <Show when={active()} keyed fallback={
     <Show when={client()} keyed>{worker =>
-      <Gate client={worker} error={error()} lock={lock} opened={(state, readonly) => setActive({ state, readonly })} />
+      <Gate client={worker} error={error()} lock={lock} opened={(state, readonly) => { setActive({ state, readonly }); if (document.hidden) visibility(); }} />
     }</Show>
   }>{session => <Workspace client={client()} initial={session.state} readonly={session.readonly} lock={lock} />}</Show>;
 }
