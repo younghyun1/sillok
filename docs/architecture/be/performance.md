@@ -52,10 +52,12 @@ The [desktop probe](../../../crates/desktop/src/app/probe.rs) emits its first ma
 | Original events | Warm launch p50 / p95, 100 | Executable cold p50 / p95, 30 | Navigation p95 / p99 | Helper / desktop private KiB after 300 s |
 | ---: | ---: | ---: | ---: | ---: |
 | 12,500 | 63.161 / 70.748 | 73.516 / 86.223 | 16.110 / 16.161 | 27,560 / 35,460 |
+| 100,000 | 61.755 / 78.991 | 68.938 / 74.659 | 16.219 / 16.285 | 27,692 / 35,792 |
+| 1,000,000 | 61.701 / 78.739 | 69.135 / 75.669 | 16.165 / 16.211 | 27,952 / 35,576 |
 
-For each executable-cold start the probe requests [eviction](https://man7.org/linux/man-pages/man2/posix_fadvise.2.html) of a private copy and checks [residency](https://man7.org/linux/man-pages/man1/fincore.1.html) before and after. At 12,500 events all 30 trials went from zero pages to 7,511. The helper stays unlocked. Fonts, shared libraries, disk controller caches and the database can stay warm. A machine boot and a user password unlock are different scenarios.
+For each executable-cold start the probe requests [eviction](https://man7.org/linux/man-pages/man2/posix_fadvise.2.html) of a private copy and checks [residency](https://man7.org/linux/man-pages/man1/fincore.1.html) before and after. All 30 trials at each scale went from zero pages to 7,511. The warm and executable-cold intervals overlap. Compare the distributions and sample counts before interpreting small differences. The helper stays unlocked. Fonts, shared libraries, disk controller caches and the database can stay warm. A machine boot and a user password unlock are different scenarios.
 
-The 12,500-event navigation trace reported 996 hits and five misses with 506 KiB peak view-cache use. The helper and desktop consumed no additional sampled process CPU ticks during the five idle minutes. Both had zero proportional swap in that run. [Linux memory counters](../../../crates/lab/src/resources.rs) separate private clean and dirty RSS, anonymous pages and proportional swap. A swapped process can look small without returning all of its memory. Voluntary switch totals can decrease when threads exit. Use Tokio resume counters for transport comparisons.
+The 12,500 and one-million-event traces each reported 996 hits and five misses with 506 KiB peak view-cache use. In both runs the helper consumed no additional sampled process CPU ticks during the five idle minutes. The desktop used no additional ticks in the first run and one tick in the latter. Both processes had zero proportional swap in each run. [Linux memory counters](../../../crates/lab/src/resources.rs) separate private clean and dirty RSS, anonymous pages and proportional swap. A swapped process can look small without returning all of its memory. Voluntary switch totals can decrease when threads exit. Use Tokio resume counters for transport comparisons.
 
 ## Relay and page caches
 
