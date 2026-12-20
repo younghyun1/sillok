@@ -34,11 +34,9 @@ mod retirement;
 mod routine;
 mod server;
 
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
-
-type Failure = Box<dyn std::error::Error + Send + Sync>;
-type Result<T> = std::result::Result<T, Failure>;
 
 #[derive(Parser)]
 #[command(about = "Disposable Sillok integration and performance lab")]
@@ -103,19 +101,47 @@ enum Action {
     Client,
 }
 
+impl Action {
+    /// Always identify the operation without printing arguments, credentials or profile paths.
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Process(_) => "process",
+            Self::Local(_) => "local",
+            Self::Demo { .. } => "demo",
+            Self::Http { .. } => "http",
+            Self::Exercise => "exercise",
+            Self::Browser { .. } => "browser",
+            Self::Measure { .. } => "measure",
+            Self::Preview { .. } => "preview",
+            Self::Blocked => "blocked",
+            Self::Handoff => "handoff",
+            Self::Client => "client",
+            #[cfg(target_os = "linux")]
+            Self::Alarms { .. } => "alarms",
+        }
+    }
+}
+
+/// Keep stdout restricted to fixture protocols, machine-readable results and the preview URL.
 fn main() -> ExitCode {
     if tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
+        .json()
+        .flatten_event(true)
+        .with_span_list(false)
+        .with_target(false)
         .with_max_level(tracing::Level::WARN)
         .try_init()
         .is_err()
     {
         return ExitCode::FAILURE;
     }
-    let command = match Arguments::parse().command {
-        Action::Process(options) => return finish(process::run(options)),
-        Action::Local(scale) => return finish(local::measure(scale)),
-        Action::Demo { parent } => return finish(local::demo(&parent)),
+    let command = Arguments::parse().command;
+    let operation = command.name();
+    let command = match command {
+        Action::Process(options) => return finish(operation, process::run(options)),
+        Action::Local(scale) => return finish(operation, local::measure(scale)),
+        Action::Demo { parent } => return finish(operation, local::demo(&parent)),
         other => other,
     };
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -130,15 +156,15 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    finish(runtime.block_on(execute(command)))
+    finish(operation, runtime.block_on(execute(command)))
 }
 
 /// Common error reporting for local measurements and async relay probes.
-fn finish(result: Result<()>) -> ExitCode {
+fn finish(operation: &str, result: Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            tracing::error!(error=%error,"Lab stopped");
+            tracing::error!(operation, error = %format_args!("{error:#}"), "Lab stopped");
             ExitCode::FAILURE
         }
     }
@@ -147,7 +173,9 @@ fn finish(result: Result<()>) -> ExitCode {
 /// Release all network resources before tearing down the disposable cluster, including on failure.
 async fn execute(command: Action) -> Result<()> {
     if let Action::Http { samples } = &command {
-        return http::compare(*samples).await;
+        return http::compare(*samples)
+            .await
+            .context("measuring warm HTTP responses");
     }
     let path = match &command {
         Action::Measure { network, .. } => Some(network),
@@ -182,7 +210,10 @@ async fn execute(command: Action) -> Result<()> {
     } else {
         sillok_link::tls::Mode::Strict
     };
-    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked), mode).await {
+    let lab = match server::Lab::start(assets, matches!(command, Action::Blocked), mode)
+        .await
+        .context("starting the disposable relay and PostgreSQL")
+    {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -190,11 +221,15 @@ async fn execute(command: Action) -> Result<()> {
         work=run(&lab,command)=>work,
         signal=tokio::signal::ctrl_c()=>match signal{Ok(())=>Ok(()),Err(error)=>Err(error.into())},
     };
-    match lab.shutdown().await {
-        Ok(_) => {}
-        Err(error) => return Err(error),
+    // Preserve the original fault when cleanup also fails.
+    match (result, lab.shutdown().await) {
+        (Err(error), Err(cleanup)) => {
+            tracing::warn!(error=%cleanup,"Lab cleanup also failed");
+            Err(error)
+        }
+        (result, Ok(())) => result,
+        (Ok(()), Err(error)) => Err(error.context("shutting down the disposable relay")),
     }
-    result
 }
 
 async fn run(lab: &server::Lab, command: Action) -> Result<()> {
@@ -214,7 +249,7 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
             network,
         } => alarms::run(lab, samples, quic, network).await,
         Action::Blocked => handshake::blocked(lab).await,
-        Action::Handoff => Err("unexpected service command".into()),
+        Action::Handoff => Err(anyhow::anyhow!("unexpected service command")),
         Action::Preview { .. } => {
             let token = match lab.bootstrap().await {
                 Ok(value) => value,
@@ -230,7 +265,7 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
         | Action::Client
         | Action::Process(_)
         | Action::Demo { .. }
-        | Action::Local(_) => Err("invalid lab command".into()),
+        | Action::Local(_) => Err(anyhow::anyhow!("invalid lab command")),
     }
 }
 pub mod isolated;

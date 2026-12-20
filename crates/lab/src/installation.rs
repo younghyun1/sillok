@@ -142,7 +142,7 @@ impl Installation {
                     Err(error) => return Err(error.into()),
                 };
                 if done {
-                    return Ok::<(), crate::Failure>(());
+                    return Ok::<(), anyhow::Error>(());
                 }
             }
         };
@@ -156,7 +156,9 @@ impl Installation {
                 let problem = c
                     .error
                     .or_else(|| c.archives.into_iter().find_map(|a| a.error));
-                Err(format!("timeout during {step}, service error {problem:?}").into())
+                Err(anyhow::anyhow!(
+                    "timeout during {step}, service error {problem:?}"
+                ))
             }
         }
     }
@@ -186,10 +188,10 @@ impl Installation {
         };
         match reply {
             Reply::Network(response) => Ok(response),
-            Reply::Failure { code, message, .. } => {
-                Err(format!("network operation {code} failed, {message}").into())
-            }
-            _ => Err("unexpected network response".into()),
+            Reply::Failure { code, message, .. } => Err(anyhow::anyhow!(
+                "network operation {code} failed, {message}"
+            )),
+            _ => Err(anyhow::anyhow!("unexpected network response")),
         }
     }
 }

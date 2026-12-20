@@ -41,7 +41,7 @@ pub(super) async fn exercise(
         if !inv.devices.iter().any(|row| row.device == device.id)
             || inv.devices.iter().any(|row| row.device == b.address.device)
         {
-            return Err("account device visibility".into());
+            return Err(anyhow::anyhow!("account device visibility"));
         }
         let fingerprint = match device.identity().fingerprint() {
             Ok(value) => value,
@@ -69,7 +69,7 @@ pub(super) async fn exercise(
             Err(error) => return Err(error),
         }
         if unrelated.revoke(device.id).await.is_ok() {
-            return Err("cross-account revocation".into());
+            return Err(anyhow::anyhow!("cross-account revocation"));
         }
         ids.push((device, session));
     }
@@ -86,7 +86,7 @@ pub(super) async fn exercise(
         }
         if lab.relay.user(&session).heads().await.is_ok() || lab.relay.renew(&renewal).await.is_ok()
         {
-            return Err("disabled device kept a working session".into());
+            return Err(anyhow::anyhow!("disabled device kept a working session"));
         }
         retired.push(device.id);
     }
@@ -95,20 +95,20 @@ pub(super) async fn exercise(
         Err(error) => return Err(error.into()),
     };
     if !outsider.holds.is_empty() {
-        return Err("foreign hold metadata".into());
+        return Err(anyhow::anyhow!("foreign hold metadata"));
     }
     let response = match a.control(Control::Inventory).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     let Response::Inventory { inventory } = response else {
-        return Err("missing directory".into());
+        return Err(anyhow::anyhow!("missing directory"));
     };
     if inventory.devices.len() != 1
         || inventory.holds.len() != 2
         || inventory.holds.iter().any(|h| !retired.contains(&h.device))
     {
-        return Err("incomplete revocation list".into());
+        return Err(anyhow::anyhow!("incomplete revocation list"));
     }
     let wait = a
         .until("key retirement", move |v| {
@@ -161,7 +161,7 @@ pub(super) async fn exercise(
         Err(error) => return Err(error.into()),
     };
     if owner.upload(&upload).await.is_ok() {
-        return Err("upload accepted under retired keys".into());
+        return Err(anyhow::anyhow!("upload accepted under retired keys"));
     }
     if a.control(Control::Retire {
         archive,
@@ -171,7 +171,7 @@ pub(super) async fn exercise(
     .await
     .is_ok()
     {
-        return Err("owner removed its own recovery key".into());
+        return Err(anyhow::anyhow!("owner removed its own recovery key"));
     }
     match a
         .control(Control::Retire {
@@ -193,7 +193,7 @@ pub(super) async fn exercise(
         Err(error) => return Err(error.into()),
     };
     if !inv.holds.is_empty() {
-        return Err("hold survived membership rotation".into());
+        return Err(anyhow::anyhow!("hold survived membership rotation"));
     }
     Ok(())
 }

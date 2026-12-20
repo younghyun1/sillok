@@ -74,7 +74,7 @@ pub fn measure(scale: Scale) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     if report.events != Some(i64::from(scale.events)) {
-        return Err("unexpected legacy size".into());
+        return Err(anyhow::anyhow!("unexpected legacy size"));
     }
     let kit = match Kit::generate() {
         Ok(value) => value,
@@ -114,7 +114,7 @@ pub fn measure(scale: Scale) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     if initial.pending < i64::from(scale.events) || initial.items.is_empty() {
-        return Err("missing test backlog or schedule".into());
+        return Err(anyhow::anyhow!("missing test backlog or schedule"));
     }
     let queued = initial.pending;
     let archives = match v.archives() {
@@ -122,7 +122,7 @@ pub fn measure(scale: Scale) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     if archives.len() != 50 {
-        return Err("missing archive".into());
+        return Err(anyhow::anyhow!("missing archive"));
     }
     drop(archives);
     drop(initial);

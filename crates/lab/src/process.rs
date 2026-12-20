@@ -130,7 +130,7 @@ impl Programs<'_> {
         let mut helper = Running(child);
         let (Some(mut input), Some(mut output)) = (helper.0.stdin.take(), helper.0.stdout.take())
         else {
-            return Err("missing helper pipes".into());
+            return Err(anyhow::anyhow!("missing helper pipes"));
         };
         let start = Start {
             password: PASSPHRASE.into(),
@@ -151,7 +151,7 @@ impl Programs<'_> {
             Err(error) => return Err(error.into()),
         };
         if !matches!(status, Reply::Ok) {
-            return Err("unexpected helper startup".into());
+            return Err(anyhow::anyhow!("unexpected helper startup"));
         }
         Ok((helper, started.elapsed().as_micros()))
     }
@@ -162,14 +162,14 @@ impl Programs<'_> {
             Err(error) => return Err(error.into()),
         };
         if !matches!(status, Reply::Locked) {
-            return Err("helper did not lock".into());
+            return Err(anyhow::anyhow!("helper did not lock"));
         }
         let exit = match helper.0.wait() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         if !exit.success() {
-            return Err("helper shutdown failed".into());
+            return Err(anyhow::anyhow!("helper shutdown failed"));
         }
         Ok(())
     }

@@ -27,7 +27,7 @@ pub async fn create(owner: &Installation) -> Result<(Ref, Occasion)> {
         Err(error) => return Err(error.into()),
     };
     let Reply::Archive(archive) = reply else {
-        return Err("missing new archive ID".into());
+        return Err(anyhow::anyhow!("missing new archive ID"));
     };
     let (request, key, occasion) = match schedule(archive) {
         Ok(value) => value,

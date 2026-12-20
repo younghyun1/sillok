@@ -76,7 +76,9 @@ pub async fn run() -> Result<()> {
             Err(error) => return Err(error.into()),
         };
     if failed.is_ok() {
-        return Err("strict QUIC accepted a classical-only handshake".into());
+        return Err(anyhow::anyhow!(
+            "strict QUIC accepted a classical-only handshake"
+        ));
     }
     drop(denied);
     let strict = match tls::client(Mode::Strict, Some(pem.as_bytes())) {
@@ -97,18 +99,18 @@ pub async fn run() -> Result<()> {
         Err(error) => return Err(error),
     };
     let Some(info) = source.handshake_data() else {
-        return Err("missing QUIC group".into());
+        return Err(anyhow::anyhow!("missing QUIC group"));
     };
     let group = match info.downcast::<HandshakeData>() {
         Ok(data) => data.negotiated_key_exchange_group,
-        Err(_) => return Err("unexpected handshake implementation".into()),
+        Err(_) => return Err(anyhow::anyhow!("unexpected handshake implementation")),
     };
     if !tls::provider(Mode::Strict)
         .kx_groups
         .iter()
         .any(|kx| kx.name() == group)
     {
-        return Err("incompatible QUIC group".into());
+        return Err(anyhow::anyhow!("incompatible QUIC group"));
     }
     match round(&source, &sink, 0).await {
         Ok(_) => {}
@@ -140,7 +142,9 @@ pub async fn run() -> Result<()> {
             Err(error) => return Err(error),
         }
         if sink.stable_id() != identity || sink.remote_address() != after || before == after {
-            return Err("connection did not migrate to the new UDP endpoint".into());
+            return Err(anyhow::anyhow!(
+                "connection did not migrate to the new UDP endpoint"
+            ));
         }
         samples.push(start.elapsed().as_micros() as u64);
         tokio::time::sleep(Duration::from_millis(75)).await;
@@ -163,7 +167,7 @@ async fn open(
     };
     let accept = async {
         let Some(incoming) = server.accept().await else {
-            return Err("lab endpoint closed".into());
+            return Err(anyhow::anyhow!("lab endpoint closed"));
         };
         let link = match incoming.await {
             Ok(value) => value,
@@ -203,7 +207,7 @@ async fn round(source: &Connection, sink: &Connection, seq: u8) -> Result<()> {
             Err(error) => return Err(error.into()),
         };
         if echo != [seq] {
-            return Err("unexpected migration response".into());
+            return Err(anyhow::anyhow!("unexpected migration response"));
         }
         Result::<()>::Ok(())
     };

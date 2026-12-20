@@ -10,7 +10,7 @@ pub fn inspect(path: &Path) -> Result<()> {
         Err(error) => return Err(error),
     };
     if !control {
-        return Err("could not verify plaintext control".into());
+        return Err(anyhow::anyhow!("could not verify plaintext control"));
     }
     for suffix in ["", ".keys", "-shm", "-wal", ".trusted"] {
         let file = with_suffix(path, suffix);
@@ -26,7 +26,9 @@ pub fn inspect(path: &Path) -> Result<()> {
             Err(error) => return Err(error),
         };
         if leak {
-            return Err("synthetic title found in encrypted profile".into());
+            return Err(anyhow::anyhow!(
+                "synthetic title found in encrypted profile"
+            ));
         }
     }
     Ok(())

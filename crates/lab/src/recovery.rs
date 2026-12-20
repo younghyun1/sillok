@@ -39,7 +39,7 @@ async fn login(pool: &Pool, device: &Installation) -> Result<Principal> {
     };
     let access = *blake3::hash(device.access.access.as_bytes()).as_bytes();
     if scope::principal(&mut conn, access).await.is_ok() {
-        return Err("restored login remained valid".into());
+        return Err(anyhow::anyhow!("restored login remained valid"));
     }
     let address = device.address;
     let session = match sessions::create(
@@ -78,11 +78,13 @@ async fn resume(
         Err(error) => return Err(error.into()),
     };
     let [head] = rows.as_slice() else {
-        return Err("missing restored stream".into());
+        return Err(anyhow::anyhow!("missing restored stream"));
     };
     let head = *head;
     if head.after != after || head.acknowledged != after || head.cursor.position != 4 {
-        return Err("incorrect recovered position or privacy boundary".into());
+        return Err(anyhow::anyhow!(
+            "incorrect recovered position or privacy boundary"
+        ));
     }
     let copy = path.clone();
     match device.client.store.call(move |v| v.backup(&copy)).await {
@@ -103,7 +105,7 @@ async fn resume(
         Err(error) => return Err(error.into()),
     };
     let Some(pin) = pinned else {
-        return Err("no cursor in vault backup".into());
+        return Err(anyhow::anyhow!("no cursor in vault backup"));
     };
     let mut invalid = match streams::proof(pool, actor, stream).await {
         Ok(value) => value,
@@ -111,7 +113,7 @@ async fn resume(
     };
     invalid.record.end.digest[0] ^= 1;
     if vault.review(pin, head, invalid).is_ok() {
-        return Err("tampered proof accepted".into());
+        return Err(anyhow::anyhow!("tampered proof accepted"));
     }
     let signed = match streams::proof(pool, actor, stream).await {
         Ok(value) => value,
@@ -124,7 +126,7 @@ async fn resume(
     let mut cursor = after;
     while let Some(range) = review.range() {
         if range.after != cursor {
-            return Err("noncontiguous restoration".into());
+            return Err(anyhow::anyhow!("noncontiguous restoration"));
         }
         let page = match pages::page(pool, actor, stream, range).await {
             Ok(value) => value,
@@ -145,7 +147,7 @@ async fn resume(
         || current.cursor.generation == pin.cursor.generation
         || cursor != 4
     {
-        return Err("generation failed to advance".into());
+        return Err(anyhow::anyhow!("generation failed to advance"));
     }
     match vault.doctor() {
         Ok(_) => {}
@@ -178,7 +180,7 @@ async fn restore(
 ) -> Result<()> {
     let runtime = cluster.connect("sillok_runtime");
     if Offline::open(&runtime).await.is_ok() {
-        return Err("runtime can open privileged recovery".into());
+        return Err(anyhow::anyhow!("runtime can open privileged recovery"));
     }
     let admin = cluster.connect("sillok_bootstrap");
     let mut offline = match Offline::open(&admin).await {
@@ -190,14 +192,14 @@ async fn restore(
         Err(error) => return Err(error.into()),
     };
     if count != 1 || runtime.pool().await.is_ok() {
-        return Err("missing recovery fence".into());
+        return Err(anyhow::anyhow!("missing recovery fence"));
     }
     let issue = match offline.challenge(stream).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if issue.restored != 3 {
-        return Err("base backup at unexpected position".into());
+        return Err(anyhow::anyhow!("base backup at unexpected position"));
     }
     let file = cluster.path().join("sealed.repair");
     let path = file.clone();
@@ -208,7 +210,7 @@ async fn restore(
         .await
         .is_ok()
     {
-        return Err("participant authorized recovery".into());
+        return Err(anyhow::anyhow!("participant authorized recovery"));
     }
     let path = file.clone();
     let end = match owner
@@ -221,7 +223,7 @@ async fn restore(
         Err(error) => return Err(error.into()),
     };
     if end.position != 4 {
-        return Err("repair missing offline action".into());
+        return Err(anyhow::anyhow!("repair missing offline action"));
     }
     let path = file.clone();
     let copied = match tokio::task::spawn_blocking(move || corrupt(&path)).await {
@@ -233,28 +235,28 @@ async fn restore(
         Err(error) => return Err(error),
     };
     if offline.apply(invalid).await.is_ok() {
-        return Err("oversized repair accepted".into());
+        return Err(anyhow::anyhow!("oversized repair accepted"));
     }
     let again = match offline.challenge(stream).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if again != issue {
-        return Err("partial repair committed".into());
+        return Err(anyhow::anyhow!("partial repair committed"));
     }
     let restored = match offline.apply(file.clone()).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if restored != 4 || offline.apply(file).await.is_ok() {
-        return Err("repair replay accepted".into());
+        return Err(anyhow::anyhow!("repair replay accepted"));
     }
     let pending = match offline.pending().await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if !pending.is_empty() {
-        return Err("pending recovery after completion".into());
+        return Err(anyhow::anyhow!("pending recovery after completion"));
     }
     drop(offline);
     let pool = match cluster.connect("sillok_runtime").pool().await {

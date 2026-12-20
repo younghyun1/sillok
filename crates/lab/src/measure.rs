@@ -109,14 +109,14 @@ pub async fn client() -> Result<()> {
         Err(error) => return Err(error),
     };
     if !(1..=100).contains(&setup.samples) || setup.idle > 420 {
-        return Err("invalid measurement bounds".into());
+        return Err(anyhow::anyhow!("invalid measurement bounds"));
     }
     let origin = match Origin::parse(&setup.origin) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if !origin.as_str().starts_with("https://127.0.0.1:") {
-        return Err("loopback required".into());
+        return Err(anyhow::anyhow!("loopback required"));
     }
     let report = match observe(setup, origin).await {
         Ok(value) => value,
@@ -174,7 +174,7 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
         Err(error) => return Err(error.into()),
     };
     let [head] = heads.as_slice() else {
-        return Err("unexpected stream inventory".into());
+        return Err(anyhow::anyhow!("unexpected stream inventory"));
     };
     let key = match Key::random() {
         Ok(value) => value,
@@ -212,13 +212,13 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
             Err(error) => return Err(error.into()),
         };
         if !matches!(heads.as_slice(),[head] if head.cursor==producer.cursor) {
-            return Err("stale reconnect".into());
+            return Err(anyhow::anyhow!("stale reconnect"));
         }
         read_us.push(t.elapsed().as_micros() as u64);
         let (hint, apply) = match producer.round(&user, &mut live).await {
             Ok(value) => value,
             Err(error) => {
-                return Err(format!("{name} sample {} transfer: {error}", index + 1).into());
+                return Err(error.context(format!("{name} sample {} transfer", index + 1)));
             }
         };
         hint_us.push(hint);
@@ -254,7 +254,7 @@ async fn observe(setup: Setup, origin: Origin) -> Result<Report> {
             .await
             .is_ok()
     {
-        return Err("live connection changed while idle".into());
+        return Err(anyhow::anyhow!("live connection changed while idle"));
     }
     let after = Sample::capture();
     let quic_after = match crate::handshake::metadata(&live) {

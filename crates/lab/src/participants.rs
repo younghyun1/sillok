@@ -55,7 +55,7 @@ pub async fn prepare(lab: &Lab, quic: bool) -> Result<Uuid> {
         Err(error) => return Err(error.into()),
     };
     let Reply::Archive(archive) = reply else {
-        return Err("missing archive".into());
+        return Err(anyhow::anyhow!("missing archive"));
     };
     match a.control(Control::Publish { archive }).await {
         Ok(_) => {}
@@ -79,7 +79,7 @@ pub async fn prepare(lab: &Lab, quic: bool) -> Result<Uuid> {
         Err(error) => return Err(error),
     };
     let Response::Published { scope, pin } = reply else {
-        return Err("missing invitation".into());
+        return Err(anyhow::anyhow!("missing invitation"));
     };
     match b
         .until("invitation", move |v| match v.connections() {
@@ -207,10 +207,10 @@ impl Participant {
             Err(error) => return Err(error),
         };
         let Reply::Connections(c) = reply else {
-            return Err("missing service state".into());
+            return Err(anyhow::anyhow!("missing service state"));
         };
         if !c.online || c.active_quic != quic || !c.strict {
-            return Err("unexpected live transport".into());
+            return Err(anyhow::anyhow!("unexpected live transport"));
         }
         Ok(())
     }
@@ -222,7 +222,7 @@ impl Participant {
             Err(error) => return Err(error),
         };
         if !matches!(reply, Reply::Locked) {
-            return Err("participant failed to lock".into());
+            return Err(anyhow::anyhow!("participant failed to lock"));
         }
         let mut process = self.process;
         let outcome = match tokio::task::spawn_blocking(move || process.0.wait()).await {
@@ -234,7 +234,7 @@ impl Participant {
             Err(error) => return Err(error.into()),
         };
         if !exit.success() {
-            return Err("participant failed to exit".into());
+            return Err(anyhow::anyhow!("participant failed to exit"));
         }
         Ok(())
     }

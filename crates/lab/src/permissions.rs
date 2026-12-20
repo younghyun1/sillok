@@ -14,7 +14,7 @@ pub(crate) async fn exercise(a: &Installation, b: &Installation, archive: Uuid) 
         transfer,
     };
     if a.control(access(2, Role::Owner, true)).await.is_ok() {
-        return Err("partial-history owner accepted".into());
+        return Err(anyhow::anyhow!("partial-history owner accepted"));
     }
     for (epoch, role) in [(2, Role::Viewer), (3, Role::Editor)] {
         match a.control(access(epoch, role, false)).await {
@@ -31,15 +31,15 @@ pub(crate) async fn exercise(a: &Installation, b: &Installation, archive: Uuid) 
         }
         let observed = match b.client.store.call(move |v| v.pin(archive)).await {
             Ok(Some(p)) => p,
-            Ok(None) => return Err("role changed by removing member".into()),
+            Ok(None) => return Err(anyhow::anyhow!("role changed by removing member")),
             Err(error) => return Err(error.into()),
         };
         if observed.role != role {
-            return Err("signed role did not propagate".into());
+            return Err(anyhow::anyhow!("signed role did not propagate"));
         }
     }
     if a.control(access(2, Role::Viewer, false)).await.is_ok() {
-        return Err("stale membership decision accepted".into());
+        return Err(anyhow::anyhow!("stale membership decision accepted"));
     }
     Ok(())
 }

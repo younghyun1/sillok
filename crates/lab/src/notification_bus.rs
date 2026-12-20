@@ -101,7 +101,7 @@ impl Bus {
             Err(error) => return Err(error.into()),
         };
         let Some(stdout) = daemon.stdout.take() else {
-            return Err("no bus address pipe".into());
+            return Err(anyhow::anyhow!("no bus address pipe"));
         };
         let first = match tokio::time::timeout(
             Duration::from_secs(5),
@@ -117,10 +117,10 @@ impl Bus {
             Err(error) => return Err(error.into()),
         };
         let Some(address) = line else {
-            return Err("private bus did not start".into());
+            return Err(anyhow::anyhow!("private bus did not start"));
         };
         if !address.starts_with("unix:") || address.contains(';') {
-            return Err("expected one local bus endpoint".into());
+            return Err(anyhow::anyhow!("expected one local bus endpoint"));
         }
         let (tx, events) = mpsc::channel(16);
         let conn = match Builder::address(address.as_str())
@@ -147,9 +147,11 @@ impl Bus {
             Err(error) => return Err(error.into()),
         };
         match event {
-            Some(Event::Invalid) => Err("private text or notification actions differed".into()),
+            Some(Event::Invalid) => Err(anyhow::anyhow!(
+                "private text or notification actions differed"
+            )),
             Some(value) => Ok(value),
-            None => Err("notification bus was closed".into()),
+            None => Err(anyhow::anyhow!("notification bus was closed")),
         }
     }
 
@@ -161,7 +163,7 @@ impl Bus {
         };
         match event {
             Event::Sent(id, at) => Ok((id, at)),
-            _ => Err("expected an alarm submission".into()),
+            _ => Err(anyhow::anyhow!("expected an alarm submission")),
         }
     }
 
@@ -173,7 +175,9 @@ impl Bus {
         };
         match event {
             Event::Removed(id, at) if id == expected => Ok(at),
-            _ => Err("unexpected alarm cancellation or duplicate submission".into()),
+            _ => Err(anyhow::anyhow!(
+                "unexpected alarm cancellation or duplicate submission"
+            )),
         }
     }
 

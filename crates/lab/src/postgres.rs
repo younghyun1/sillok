@@ -130,7 +130,7 @@ impl Cluster {
             Err(error) => return Err(error.into()),
         };
         if count < 4 {
-            return Err("relay migrations were not embedded".into());
+            return Err(anyhow::anyhow!("relay migrations were not embedded"));
         }
         let grant = self.clone();
         let result = match tokio::task::spawn_blocking(move || {
@@ -177,7 +177,7 @@ impl Cluster {
             Err(error) => return Err(error.into()),
         };
         let Some(mut input) = process.stdin.take() else {
-            return Err("psql stdin unavailable".into());
+            return Err(anyhow::anyhow!("psql stdin unavailable"));
         };
         let written = input.write_all(script.as_bytes());
         drop(input);
@@ -190,7 +190,7 @@ impl Cluster {
             Err(error) => return Err(error.into()),
         }
         if !status.success() {
-            return Err("PostgreSQL provisioning failed".into());
+            return Err(anyhow::anyhow!("PostgreSQL provisioning failed"));
         }
         Ok(())
     }
@@ -227,7 +227,10 @@ fn success(mut cmd: Command) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     if !status.success() {
-        return Err(format!("{} failed", cmd.get_program().to_string_lossy()).into());
+        return Err(anyhow::anyhow!(
+            "{} failed",
+            cmd.get_program().to_string_lossy()
+        ));
     }
     Ok(())
 }

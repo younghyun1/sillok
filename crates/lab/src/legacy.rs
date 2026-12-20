@@ -23,7 +23,7 @@ pub fn populate(path: &Path, events: u32, now: Timestamp) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let Some(mut store) = open else {
-        return Err("missing synthetic store".into());
+        return Err(anyhow::anyhow!("missing synthetic store"));
     };
     for start in (0..events).step_by(256) {
         let mut changes = Vec::with_capacity(256);

@@ -41,12 +41,12 @@ impl Lab {
         };
         let root = match root {
             Ok(value) => value,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.context("initializing local PostgreSQL")),
         };
         let cluster = Arc::new(root);
         let pool = match cluster.clone().database().await {
             Ok(value) => value,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.context("applying the service schema")),
         };
         let socket = match TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) {
             Ok(value) => value,

@@ -59,7 +59,7 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
             Err(error) => return Err(error),
         };
         if owner != guest {
-            return Err("notification histories differ".into());
+            return Err(anyhow::anyhow!("notification histories differ"));
         }
     }
     match a.stop().await {
@@ -134,7 +134,7 @@ async fn sample(
     // Deadlines have millisecond storage precision.
     let delay = submitted.as_microsecond() - until.as_millisecond() * 1000;
     if delay < 0 {
-        return Err("premature delivery".into());
+        return Err(anyhow::anyhow!("premature delivery"));
     }
     let started = match a.bus.done(id).await {
         Ok(value) => value,
@@ -149,7 +149,7 @@ async fn sample(
         Err(error) => return Err(error),
     };
     let Some(latency) = cancelled.checked_duration_since(started) else {
-        return Err("remote snooze cancelled the peer".into());
+        return Err(anyhow::anyhow!("remote snooze cancelled the peer"));
     };
     match a.bus.done(id).await {
         Ok(_) => {}
@@ -172,16 +172,16 @@ async fn history(participant: &Participant, key: Ref) -> Result<Uuid> {
         Err(error) => return Err(error),
     };
     let Reply::History(events) = result else {
-        return Err("missing history".into());
+        return Err(anyhow::anyhow!("missing history"));
     };
     let mut done = events
         .iter()
         .filter(|(_, e)| e.label == "Done" && !e.conflict);
     let Some((_, entry)) = done.next() else {
-        return Err("missing completion".into());
+        return Err(anyhow::anyhow!("missing completion"));
     };
     if events.len() != 5 || done.next().is_some() {
-        return Err("duplicate notification outcome".into());
+        return Err(anyhow::anyhow!("duplicate notification outcome"));
     }
     Ok(entry.id)
 }

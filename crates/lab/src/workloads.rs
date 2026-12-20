@@ -48,7 +48,7 @@ pub fn views(
             };
             out.push(start.elapsed().as_micros() as u64);
             if page.items.is_empty() {
-                return Err("missing search result".into());
+                return Err(anyhow::anyhow!("missing search result"));
             }
         }
         query.text.clear();
@@ -63,7 +63,7 @@ pub fn views(
                 Err(error) => return Err(error.into()),
             };
             if part.incomplete {
-                return Err("partial report".into());
+                return Err(anyhow::anyhow!("partial report"));
             }
             count += part.days.iter().map(|d| d.counts.missed).sum::<u64>();
             query.after = part.next;
@@ -73,7 +73,7 @@ pub fn views(
         }
         year.push(start.elapsed().as_micros() as u64);
         if count < 250000 || query.after.is_some() {
-            return Err("incomplete year".into());
+            return Err(anyhow::anyhow!("incomplete year"));
         }
         query = Query::today(DATE, ZONE.into());
     }

@@ -26,11 +26,11 @@ pub fn metadata(live: &Live) -> Result<Option<Metadata>> {
     };
     let (stats, handshake) = quic.metadata();
     let Some(data) = handshake else {
-        return Err("no authenticated QUIC metadata".into());
+        return Err(anyhow::anyhow!("no authenticated QUIC metadata"));
     };
     let data = match data.downcast::<quinn::crypto::rustls::HandshakeData>() {
         Ok(value) => value,
-        Err(_) => return Err("unexpected QUIC crypto provider".into()),
+        Err(_) => return Err(anyhow::anyhow!("unexpected QUIC crypto provider")),
     };
     let group = data.negotiated_key_exchange_group;
     if data.protocol.as_deref() != Some(&b"h3"[..])
@@ -39,7 +39,7 @@ pub fn metadata(live: &Live) -> Result<Option<Metadata>> {
             .iter()
             .any(|kx| kx.name() == group)
     {
-        return Err("unexpected WebTransport TLS policy".into());
+        return Err(anyhow::anyhow!("unexpected WebTransport TLS policy"));
     }
     Ok(Some(Metadata {
         group: format!("{group:?}"),
@@ -82,7 +82,9 @@ pub async fn blocked(lab: &Lab) -> Result<()> {
     };
     let elapsed = start.elapsed().as_micros();
     if stream.transport() != Transport::Sse || !heads.is_empty() || elapsed > 6_000_000 {
-        return Err("UDP outage failed to recover on HTTP/2 within six seconds".into());
+        return Err(anyhow::anyhow!(
+            "UDP outage failed to recover on HTTP/2 within six seconds"
+        ));
     }
     drop(stream);
     match user.logout().await {

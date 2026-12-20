@@ -17,7 +17,7 @@ const COMMANDS: &[&[&str]] = &[
 
 pub fn verify(programs: &Programs<'_>, binary: &Path) -> Result<()> {
     if !binary.is_absolute() || !binary.is_file() {
-        return Err("supply an absolute 1.2.0 executable path".into());
+        return Err(anyhow::anyhow!("supply an absolute 1.2.0 executable path"));
     }
     let output = match programs
         .command(binary, &programs.previous)
@@ -29,7 +29,7 @@ pub fn verify(programs: &Programs<'_>, binary: &Path) -> Result<()> {
     };
     if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != "sillok 1.2.0"
     {
-        return Err("comparison requires Sillok 1.2.0".into());
+        return Err(anyhow::anyhow!("comparison requires Sillok 1.2.0"));
     }
     Ok(())
 }
@@ -55,7 +55,7 @@ fn once(
     let mut running = Running(child);
     if password {
         let Some(mut pipe) = running.0.stdin.take() else {
-            return Err("missing CLI stdin".into());
+            return Err(anyhow::anyhow!("missing CLI stdin"));
         };
         match writeln!(pipe, "{PASSPHRASE}") {
             Ok(_) => {}
@@ -68,7 +68,10 @@ fn once(
     };
     let elapsed = start.elapsed();
     if !exit.success() {
-        return Err(format!("{} {args:?} exited with {exit}", exe.display()).into());
+        return Err(anyhow::anyhow!(
+            "{} {args:?} exited with {exit}",
+            exe.display()
+        ));
     }
     Ok(elapsed.as_micros() as u64)
 }

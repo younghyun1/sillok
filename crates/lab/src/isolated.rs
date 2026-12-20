@@ -21,7 +21,7 @@ pub(crate) async fn child(setup: Setup) -> Result<serde_json::Value> {
         Err(error) => return Err(error.into()),
     };
     let Some(mut pipe) = process.stdin.take() else {
-        return Err("missing child pipe".into());
+        return Err(anyhow::anyhow!("missing child pipe"));
     };
     let raw = match serde_json::to_vec(&setup) {
         Ok(value) => value,
@@ -38,7 +38,7 @@ pub(crate) async fn child(setup: Setup) -> Result<serde_json::Value> {
         Err(error) => return Err(error.into()),
     };
     if !output.status.success() {
-        return Err("isolated client failed".into());
+        return Err(anyhow::anyhow!("isolated client failed"));
     }
     let report = match serde_json::from_slice(&output.stdout) {
         Ok(value) => value,

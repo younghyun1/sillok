@@ -65,7 +65,7 @@ fn share(v: &mut Vault, id: Uuid, now: Timestamp) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let Some(prior) = active else {
-        return Err("missing genesis".into());
+        return Err(anyhow::anyhow!("missing genesis"));
     };
     let signer = match v.worker_device() {
         Ok(value) => value,

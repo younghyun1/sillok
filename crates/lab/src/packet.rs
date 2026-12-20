@@ -69,7 +69,7 @@ impl Producer {
             Err(error) => return Err(error),
         };
         if !matches!(notice,Notice::Changed(h) if h.stream==scope.stream&&h.head==result.cursor) {
-            return Err("unexpected live notification".into());
+            return Err(anyhow::anyhow!("unexpected live notification"));
         }
         let range = Range {
             generation: self.cursor.generation,
@@ -89,10 +89,10 @@ impl Producer {
             Err(error) => return Err(error.into()),
         };
         if page.entries.len() != count || next != result.cursor {
-            return Err("incomplete page".into());
+            return Err(anyhow::anyhow!("incomplete page"));
         }
         let [proof] = page.proofs.as_slice() else {
-            return Err("incomplete delivery".into());
+            return Err(anyhow::anyhow!("incomplete delivery"));
         };
         let identity = self.signer.identity();
         match proof.verify(&identity, scope) {
@@ -109,7 +109,7 @@ impl Producer {
                     Err(error) => return Err(error.into()),
                 };
             if opened != event {
-                return Err("round-trip mismatch".into());
+                return Err(anyhow::anyhow!("round-trip mismatch"));
             }
         }
         let verified = send.elapsed().as_micros() as u64;
@@ -118,7 +118,7 @@ impl Producer {
             Err(error) => return Err(error.into()),
         };
         if state.applied != 1 || state.position != next.position {
-            return Err("missing application receipt".into());
+            return Err(anyhow::anyhow!("missing application receipt"));
         }
         self.cursor = next;
         Ok((hint, verified))
@@ -127,7 +127,7 @@ impl Producer {
     /// Seal before observing the network. Browser and native clients use the same wire payload.
     pub fn prepare(&self, count: usize) -> Result<(Vec<Event>, Upload)> {
         if !(1..=128).contains(&count) {
-            return Err("invalid probe batch size".into());
+            return Err(anyhow::anyhow!("invalid probe batch size"));
         }
         let scope = self.scope;
         let mut events = Vec::with_capacity(count);

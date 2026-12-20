@@ -29,7 +29,9 @@ impl Profile {
     /// Return true to the original launcher after the isolated copy has completely finished.
     pub async fn enter(&self) -> Result<bool> {
         if !cfg!(target_os = "linux") {
-            return Err("Linux network namespaces are required for netem".into());
+            return Err(anyhow::anyhow!(
+                "Linux network namespaces are required for netem"
+            ));
         }
         let namespace = match tokio::fs::read_link("/proc/self/ns/net").await {
             Ok(value) => value,
@@ -59,7 +61,7 @@ impl Profile {
                 Err(error) => return Err(error.into()),
             };
             if !exit.success() {
-                return Err("isolated path probe failed".into());
+                return Err(anyhow::anyhow!("isolated path probe failed"));
             }
             return Ok(true);
         };
@@ -68,7 +70,9 @@ impl Profile {
             Err(error) => return Err(error.into()),
         };
         if namespace == launcher || launcher.as_os_str() != std::ffi::OsStr::new(parent) {
-            return Err("refusing traffic control outside an isolated namespace".into());
+            return Err(anyhow::anyhow!(
+                "refusing traffic control outside an isolated namespace"
+            ));
         }
         let links = match Command::new("ip")
             .args(["-j", "link", "show"])
@@ -83,7 +87,7 @@ impl Profile {
             Err(error) => return Err(error.into()),
         };
         let [loopback] = rows.as_slice() else {
-            return Err("expected only a new loopback interface".into());
+            return Err(anyhow::anyhow!("expected only a new loopback interface"));
         };
         if !links.status.success()
             || loopback["ifname"] != "lo"
@@ -91,7 +95,7 @@ impl Profile {
                 .as_array()
                 .is_some_and(|flags| flags.iter().all(|f| f != "UP"))
         {
-            return Err("refusing to change an active network".into());
+            return Err(anyhow::anyhow!("refusing to change an active network"));
         }
         let status = match Command::new("ip")
             .args(["link", "set", "lo", "mtu", "1500", "up"])
@@ -102,7 +106,7 @@ impl Profile {
             Err(error) => return Err(error.into()),
         };
         if !status.success() {
-            return Err("cannot bring up isolated loopback".into());
+            return Err(anyhow::anyhow!("cannot bring up isolated loopback"));
         }
         let mut args = Command::new("tc");
         args.args([
@@ -123,7 +127,7 @@ impl Profile {
             Err(error) => return Err(error.into()),
         };
         if !status.success() {
-            return Err("netem unavailable".into());
+            return Err(anyhow::anyhow!("netem unavailable"));
         }
         Ok(false)
     }

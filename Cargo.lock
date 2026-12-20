@@ -6975,6 +6975,7 @@ dependencies = [
 name = "sillok-lab"
 version = "2.0.0-alpha.1"
 dependencies = [
+ "anyhow",
  "axum",
  "axum-server",
  "blake3",

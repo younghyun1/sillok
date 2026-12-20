@@ -24,7 +24,7 @@ pub struct Factor {
 /// Fail before any request if a non-loopback URL is supplied.
 async fn step(relay: &Relay, client: &reqwest::Client, input: Value) -> Result<Value> {
     if !relay.origin.as_str().starts_with("https://127.0.0.1:") {
-        return Err("expected disposable loopback service".into());
+        return Err(anyhow::anyhow!("expected disposable loopback service"));
     }
     let response = match client
         .post(relay.origin.api("auth/step"))
@@ -47,7 +47,7 @@ async fn step(relay: &Relay, client: &reqwest::Client, input: Value) -> Result<V
 /// Only the expected custom scheme, port-free callback, exact state and a one-use code are valid.
 fn redirect(output: &Value, state: &str) -> Result<String> {
     let Some(raw) = output["redirect"].as_str() else {
-        return Err("missing authorization redirect".into());
+        return Err(anyhow::anyhow!("missing authorization redirect"));
     };
     let url = match url::Url::parse(raw) {
         Ok(value) => value,
@@ -56,11 +56,11 @@ fn redirect(output: &Value, state: &str) -> Result<String> {
     if !raw.starts_with("sillok://account/callback?")
         || !url.query_pairs().any(|(k, v)| k == "state" && v == state)
     {
-        return Err("unbound authorization redirect".into());
+        return Err(anyhow::anyhow!("unbound authorization redirect"));
     }
     match url.query_pairs().find(|(k, v)| k == "code" && valid(v)) {
         Some((_, value)) => Ok(value.into_owned()),
-        None => Err("missing authorization code".into()),
+        None => Err(anyhow::anyhow!("missing authorization code")),
     }
 }
 
@@ -111,11 +111,11 @@ pub async fn enroll(
         Err(error) => return Err(error),
     };
     let Some(uri) = pair["uri"].as_str() else {
-        return Err("missing OTP provisioning".into());
+        return Err(anyhow::anyhow!("missing OTP provisioning"));
     };
     let totp = match Totp::from_url(uri) {
         Ok(totp) => totp,
-        Err(_) => return Err("invalid OTP provisioning".into()),
+        Err(_) => return Err(anyhow::anyhow!("invalid OTP provisioning")),
     };
     // The previous step must still be in range when the relay receives the proof.
     let remaining = 30 - jiff::Timestamp::now().as_second().rem_euclid(30);
@@ -137,10 +137,10 @@ pub async fn enroll(
         Err(error) => return Err(error),
     };
     let Some(codes) = recovery["codes"].as_array() else {
-        return Err("no recovery codes".into());
+        return Err(anyhow::anyhow!("no recovery codes"));
     };
     if codes.len() != 10 {
-        return Err("wrong recovery code count".into());
+        return Err(anyhow::anyhow!("wrong recovery code count"));
     }
     let answer = match step(
         relay,
@@ -209,7 +209,7 @@ impl Factor {
             Err(error) => return Err(error),
         };
         if step(relay, &client, form()).await.is_ok() {
-            return Err("accepted a reused OTP".into());
+            return Err(anyhow::anyhow!("accepted a reused OTP"));
         }
         let request = match pending.finish(code, &start.state, device, actor, None) {
             Ok(value) => value,

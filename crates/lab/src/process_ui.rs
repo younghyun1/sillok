@@ -17,8 +17,8 @@ use std::{
 /// Receive feedback while the main thread waits with a finite timeout.
 fn read(receiver: &Receiver<(Instant, String)>, deadline: u64) -> Result<(Instant, String)> {
     match receiver.recv_timeout(Duration::from_secs(deadline)) {
-        Ok(line)=>Ok(line),
-        Err(error)=>Err(format!("missing window observation ({error}), build the desktop with --features probe and supply a display").into()),
+        Ok(line) => Ok(line),
+        Err(error) => Err(anyhow::Error::new(error).context("missing window observation, build the desktop with --features probe and supply a display")),
     }
 }
 
@@ -36,7 +36,7 @@ fn window(programs: &Programs<'_>, helper: u32, turns: u16, idle: u32) -> Result
     };
     let mut process = Running(child);
     let Some(pipe) = process.0.stdout.take() else {
-        return Err("missing window output".into());
+        return Err(anyhow::anyhow!("missing window output"));
     };
     let pid = process.0.id();
     let reader = thread::Builder::new()
@@ -58,7 +58,7 @@ fn window(programs: &Programs<'_>, helper: u32, turns: u16, idle: u32) -> Result
         Err(error) => return Err(error),
     };
     if first != "SILLOK_FRAME" {
-        return Err("first populated frame missing".into());
+        return Err(anyhow::anyhow!("first populated frame missing"));
     }
     let first_us = mark.duration_since(start).as_micros() as u64;
     let opened = Sample::child(pid);
@@ -67,14 +67,14 @@ fn window(programs: &Programs<'_>, helper: u32, turns: u16, idle: u32) -> Result
         Err(error) => return Err(error),
     };
     let Some(raw) = result.strip_prefix("SILLOK_IDLE ") else {
-        return Err("unexpected timing output".into());
+        return Err(anyhow::anyhow!("unexpected timing output"));
     };
     let (times, cache): (Vec<u64>, String) = match serde_json::from_str(raw) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if times.len() != usize::from(turns) {
-        return Err("incomplete navigation trace".into());
+        return Err(anyhow::anyhow!("incomplete navigation trace"));
     }
     let (before, after) = if idle > 0 {
         let capture = || json!({"desktop":Sample::child(pid),"helper":Sample::child(helper)});
@@ -91,7 +91,7 @@ fn window(programs: &Programs<'_>, helper: u32, turns: u16, idle: u32) -> Result
         Err(error) => return Err(error.into()),
     };
     if reader.join().is_err() || !status.success() {
-        return Err("window terminated abnormally".into());
+        return Err(anyhow::anyhow!("window terminated abnormally"));
     }
     let report = json!({"opened":opened,"turns":Distribution::report(times),"cache":cache,"idle_seconds":idle,"before":before,"after":after});
     Ok((first_us, report))

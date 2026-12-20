@@ -51,7 +51,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error),
     };
     let Response::Published { scope, .. } = published else {
-        return Err("archive missing".into());
+        return Err(anyhow::anyhow!("archive missing"));
     };
     match a.caught_up(archive, 1, 3).await {
         Ok(_) => {}
@@ -62,14 +62,14 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let [head] = inventory.as_slice() else {
-        return Err("unexpected inventory".into());
+        return Err(anyhow::anyhow!("unexpected inventory"));
     };
     let visible = match guest.heads().await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if !visible.is_empty() {
-        return Err("cross-tenant stream discovery".into());
+        return Err(anyhow::anyhow!("cross-tenant stream discovery"));
     }
     let range = Range {
         generation: head.cursor.generation,
@@ -77,7 +77,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         through: None,
     };
     if guest.page(scope.stream, range).await.is_ok() {
-        return Err("cross-tenant read".into());
+        return Err(anyhow::anyhow!("cross-tenant read"));
     }
     let invitation = match a
         .control(Control::Invite {
@@ -93,7 +93,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error),
     };
     let Response::Published { scope, pin } = invitation else {
-        return Err("invitation missing".into());
+        return Err(anyhow::anyhow!("invitation missing"));
     };
     match b
         .until("invitation discovery", move |vault| {
@@ -129,14 +129,14 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error),
     }
     if guest.page(scope.stream, range).await.is_ok() {
-        return Err("history cutoff bypassed".into());
+        return Err(anyhow::anyhow!("history cutoff bypassed"));
     }
     let detail = match b.client.store.call(move |v| v.detail(key)).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if detail.item.title != "Water the seedlings" {
-        return Err("snapshot mismatch".into());
+        return Err(anyhow::anyhow!("snapshot mismatch"));
     }
     let alert = match a
         .client
@@ -148,7 +148,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let Some(alert) = alert else {
-        return Err("no due alert".into());
+        return Err(anyhow::anyhow!("no due alert"));
     };
     let submitted = match a
         .client
@@ -160,7 +160,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     if !submitted {
-        return Err("simulated alert was not accepted".into());
+        return Err(anyhow::anyhow!("simulated alert was not accepted"));
     }
     match b.control(Control::Standby { paused: true }).await {
         Ok(_) => {}
@@ -189,7 +189,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     if offline != Some(true) {
-        return Err("offline action was not marked urgent".into());
+        return Err(anyhow::anyhow!("offline action was not marked urgent"));
     }
     let reconnect = std::time::Instant::now();
     match b.control(Control::Standby { paused: false }).await {
@@ -219,7 +219,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         .count()
         != 1
     {
-        return Err("action not applied exactly once".into());
+        return Err(anyhow::anyhow!("action not applied exactly once"));
     }
     match a.caught_up(archive, 2, 4).await {
         Ok(_) => {}
@@ -273,7 +273,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
     if guest.admission(scope.stream, 2).await.is_ok()
         || b.client.store.call(move |v| v.detail(key)).await.is_ok()
     {
-        return Err("withdrawn membership still active".into());
+        return Err(anyhow::anyhow!("withdrawn membership still active"));
     }
     match a.caught_up(archive, 5, 4).await {
         Ok(_) => {}

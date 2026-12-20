@@ -38,11 +38,13 @@ pub async fn login(
     }
     match relay.begin(&start).await {
         Ok(_) => {}
-        Err(error) => return Err(error.into()),
+        Err(error) => {
+            return Err(anyhow::Error::new(error).context("starting device authorization"));
+        }
     }
     let (code, factor) = match crate::login::enroll(relay, pem, &start.state, subject).await {
         Ok(value) => value,
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.context("enrolling a synthetic account with TOTP")),
     };
     let request = match pending.finish(code, &start.state, device, actor, Some(invite)) {
         Ok(value) => value,
@@ -50,10 +52,12 @@ pub async fn login(
     };
     let session = match relay.exchange(&request).await {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
+        Err(error) => {
+            return Err(anyhow::Error::new(error).context("exchanging the signed device proof"));
+        }
     };
     if relay.exchange(&request).await.is_ok() {
-        return Err("reused authorization code".into());
+        return Err(anyhow::anyhow!("reused authorization code"));
     }
     Ok((session, factor))
 }
@@ -73,7 +77,7 @@ fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
     use rustls::{ClientConfig, ClientConnection, pki_types::ServerName};
     use std::{net::TcpStream, sync::Arc, time::Duration};
     let Some(addr) = origin.strip_prefix("https://127.0.0.1:") else {
-        return Err("non-loopback lab origin".into());
+        return Err(anyhow::anyhow!("non-loopback lab origin"));
     };
     let port = match addr.parse::<u16>() {
         Ok(value) => value,
@@ -101,7 +105,7 @@ fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
             Err(error) => return Err(error.into()),
         }
         let Some(group) = client.negotiated_key_exchange_group() else {
-            return Err("missing key exchange group".into());
+            return Err(anyhow::anyhow!("missing key exchange group"));
         };
         Ok(format!("{:?}", group.name()))
     };
@@ -118,7 +122,9 @@ fn negotiate(origin: &str, pem: &[u8]) -> Result<String> {
         Err(error) => return Err(error),
     };
     if open(compatible).is_ok() {
-        return Err("strict TLS accepted a classical-only handshake".into());
+        return Err(anyhow::anyhow!(
+            "strict TLS accepted a classical-only handshake"
+        ));
     }
     Ok(group)
 }
@@ -190,6 +196,8 @@ pub async fn reject_weak(lab: &Lab, invite: &str) -> Result<()> {
     };
     match lab.relay.exchange(&request).await {
         Err(sillok_link::Error::Authentication) => Ok(()),
-        _ => Err("missing account proof was not rejected as an authentication failure".into()),
+        _ => Err(anyhow::anyhow!(
+            "missing account proof was not rejected as an authentication failure"
+        )),
     }
 }

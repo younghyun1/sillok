@@ -100,17 +100,17 @@ async fn sample(
         };
         let head = start.elapsed().as_micros() as u64;
         if answer.version() != expected || !answer.status().is_success() {
-            return Err("HTTP version or status mismatch".into());
+            return Err(anyhow::anyhow!("HTTP version or status mismatch"));
         }
         let Some(connection) = answer.headers().get("x-lab-peer") else {
-            return Err("no peer".into());
+            return Err(anyhow::anyhow!("no peer"));
         };
         match &peer {
             None => peer = Some(connection.clone()),
             Some(old) if old != connection => {
-                return Err(
-                    format!("unexpected {protocol} reconnection on request {index}").into(),
-                );
+                return Err(anyhow::anyhow!(
+                    "unexpected {protocol} reconnection on request {index}"
+                ));
             }
             Some(_) => {}
         }
@@ -128,16 +128,16 @@ async fn sample(
                 initial = Some(start.elapsed().as_micros() as u64);
             }
             if body.len() + frame.len() > 64 {
-                return Err("unexpected response".into());
+                return Err(anyhow::anyhow!("unexpected response"));
             }
             body.extend_from_slice(&frame);
         }
         let elapsed = start.elapsed().as_micros() as u64;
         if body != b"event: changed\ndata: {}\n\n" {
-            return Err("invalid response".into());
+            return Err(anyhow::anyhow!("invalid response"));
         }
         let Some(initial) = initial else {
-            return Err("missing payload".into());
+            return Err(anyhow::anyhow!("missing payload"));
         };
         if index >= 3 {
             headers.push(head);
@@ -194,11 +194,13 @@ async fn pair(
     let result = async {
         let h1 = match sample(addr, pem, false, no_delay, count).await {
             Ok(value) => value,
-            Err(error) => return Err(error),
+            Err(error) => {
+                return Err(error.context(format!("HTTP/1.1 with TCP_NODELAY={no_delay}")));
+            }
         };
         let h2 = match sample(addr, pem, true, no_delay, count).await {
             Ok(value) => value,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.context(format!("HTTP/2 with TCP_NODELAY={no_delay}"))),
         };
         Ok(vec![h1, h2])
     }

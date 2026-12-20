@@ -24,9 +24,9 @@ struct Trial<'a> {
 /// Use a separate cluster for each channel so browser connection reuse never crosses trials.
 pub async fn run(lab: &Lab, samples: u8) -> Result<()> {
     if std::io::stdin().is_terminal() || std::io::stdout().is_terminal() {
-        return Err(
-            "run this fixture using the browser transport test with anonymous pipes".into(),
-        );
+        return Err(anyhow::anyhow!(
+            "run this fixture using the browser transport test with anonymous pipes"
+        ));
     }
     let token = match lab.bootstrap().await {
         Ok(value) => value,
@@ -61,7 +61,7 @@ pub async fn run(lab: &Lab, samples: u8) -> Result<()> {
         Err(error) => return Err(error.into()),
     };
     let [head] = heads.as_slice() else {
-        return Err("missing synthetic browser stream".into());
+        return Err(anyhow::anyhow!("missing synthetic browser stream"));
     };
     let key = match Key::random() {
         Ok(value) => value,
@@ -109,14 +109,14 @@ pub async fn run(lab: &Lab, samples: u8) -> Result<()> {
     let mut input = tokio::io::stdin();
     let finished = tokio::time::timeout(std::time::Duration::from_secs(880), input.read_u8()).await;
     if !matches!(finished, Ok(Ok(b'1'))) {
-        return Err("browser trial stopped".into());
+        return Err(anyhow::anyhow!("browser trial stopped"));
     }
     let heads = match user.heads().await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     if !matches!(heads.as_slice(),[item] if item.cursor.position==i64::from(samples)) {
-        return Err("browser missed a durable write".into());
+        return Err(anyhow::anyhow!("browser missed a durable write"));
     }
     match user.logout().await {
         Ok(_) => {}
