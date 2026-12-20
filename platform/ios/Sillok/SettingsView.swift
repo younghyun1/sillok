@@ -35,6 +35,7 @@ struct SettingsView: View {
     @Bindable var model: Model
     let library: LibraryState
     @State private var layers: [String] = []
+    @State private var diagnostics: [String] = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -67,6 +68,19 @@ struct SettingsView: View {
                 }
                 Section("Encryption and sync policy") {
                     ForEach(layers, id: \.self) { Text($0).font(.footnote) }
+                }
+                Section("On-device diagnostics") {
+                    Button(diagnostics.isEmpty ? "Show events" : "Refresh") {
+                        model.run { diagnostics = try await model.core.diagnostics(clear: false) }
+                    }
+                    if !diagnostics.isEmpty {
+                        Button("Clear history") {
+                            model.run { diagnostics = try await model.core.diagnostics(clear: true) }
+                        }
+                    }
+                    ForEach(diagnostics.indices, id: \.self) { index in
+                        Text(diagnostics[index]).font(.footnote)
+                    }
                 }
                 Text("Sillok 2.0 preview · Synthetic data only").font(.caption)
             }

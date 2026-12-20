@@ -192,6 +192,8 @@ impl App {
                 return self.connections();
             }
             Panel::Settings => {
+                self.log.clear();
+                self.log_revision = self.log_revision.wrapping_add(1);
                 return Task::batch([
                     self.call(Job::Diagnostics, Request::Diagnostics),
                     self.call(Job::Security, Request::Security),

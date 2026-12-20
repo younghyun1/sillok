@@ -26,14 +26,14 @@ impl Menu {
         if let Ok(mut child) = child {
             let waiter = move || {
                 if let Err(error) = child.wait() {
-                    tracing::debug!(error=%error,"Desktop exit unavailable");
+                    tracing::debug!(kind=?error.kind(),"Desktop exit unavailable");
                 }
             };
             if let Err(error) = std::thread::Builder::new()
                 .name("desktop-exit".into())
                 .spawn(waiter)
             {
-                tracing::debug!(error=%error,"Desktop exit tracking unavailable");
+                tracing::debug!(kind=?error.kind(),"Desktop exit tracking unavailable");
             }
         }
     }

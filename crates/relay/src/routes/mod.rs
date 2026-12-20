@@ -3,6 +3,7 @@ pub mod archives;
 pub mod auth;
 pub mod identity;
 pub mod live;
+mod observe;
 #[cfg(feature = "quic")]
 pub mod quic;
 pub mod router;

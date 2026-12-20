@@ -43,7 +43,10 @@ impl App {
                     match platform::apply(target) {
                         Ok(state) => state,
                         Err(error) => {
-                            tracing::warn!(error=%error,"Login item unavailable");
+                            #[cfg(windows)]
+                            tracing::warn!(code = error.code().0, "Login item unavailable");
+                            #[cfg(unix)]
+                            tracing::warn!(kind=?error.kind(),"Login item unavailable");
                             Startup::Unavailable
                         }
                     }
@@ -51,7 +54,14 @@ impl App {
                 match job.await {
                     Ok(status) => status,
                     Err(error) => {
-                        tracing::warn!(error=%error,"Login operation interrupted");
+                        tracing::warn!(
+                            kind = if error.is_cancelled() {
+                                "cancelled"
+                            } else {
+                                "panicked"
+                            },
+                            "Login operation interrupted"
+                        );
                         Startup::Unavailable
                     }
                 }

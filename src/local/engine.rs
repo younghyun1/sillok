@@ -235,6 +235,8 @@ impl Vault {
                 };
                 Ok(Reply::Members(value))
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            Request::Log => Err(super::api::unexpected()),
             Request::Network(_)
             | Request::Diagnostics
             | Request::ClearDiagnostics

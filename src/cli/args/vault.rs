@@ -55,6 +55,12 @@ pub enum Operation {
     Doctor,
     /// Read storage, password, archive and relay policies without contacting any service.
     Security,
+    /// Read recent redacted events and writer counters from the unlocked helper.
+    Diagnostics {
+        /// Clear helper event history and reminder issues, retaining lifetime counters.
+        #[arg(long)]
+        clear: bool,
+    },
     /// Replace the password after authenticating the existing one.
     Passwd,
     /// Use a saved kit to set a new password and independent replacement kit.

@@ -75,7 +75,7 @@ pub async fn serve(app: App, address: SocketAddr, tls: Arc<rustls::ServerConfig>
             }
             joined=sessions.join_next(),if !sessions.is_empty()=>{
                 if let Some(Err(error))=joined{
-                    tracing::error!(error=%error,"QUIC session stopped");
+                    tracing::error!(kind=if error.is_cancelled() {"cancelled"} else {"panicked"},"QUIC session stopped");
                 }
             }
         }

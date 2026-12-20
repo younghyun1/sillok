@@ -13,7 +13,6 @@ static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 /// Report startup to the invoking client without exposing credentials or private task text.
 fn main() -> std::process::ExitCode {
-    #[cfg(target_os = "linux")]
-    sillok::local::memory::small_pages();
+    let _logs = sillok::logging::desktop(sillok::logging::Role::Helper);
     runtime::main()
 }

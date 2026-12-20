@@ -3,21 +3,17 @@
 use sillok_relay::service::run;
 use std::process::ExitCode;
 
-/// Structured diagnostics go to stderr. Only explicit bootstrap writes a one-time secret to stdout.
+/// The serving process owns stdout. Administrative commands reserve it for protocol output.
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> ExitCode {
-    if tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .json()
-        .with_target(false)
-        .try_init()
-        .is_err()
-    {
-        return ExitCode::FAILURE;
-    }
     let mut args = std::env::args().skip(1);
     let mode = args.next();
     let arg = args.next();
+    let role = match mode.as_deref() {
+        Some("serve") => sillok_logging::Role::Relay,
+        _ => sillok_logging::Role::Maintenance,
+    };
+    let _logs = sillok_logging::initialize(role);
     let result = match (mode.as_deref(), arg.as_deref(), args.next()) {
         (Some(name @ ("serve" | "bootstrap" | "migrate")), None, None) => run::command(name).await,
         (Some(name @ ("restore-fence" | "restore-list")), None, None)
@@ -34,7 +30,12 @@ async fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            tracing::error!(error=%error,retryable=error.is_retryable(),"Relay command failed");
+            tracing::error!(
+                kind = error.kind(),
+                code = error.response().1,
+                retryable = error.is_retryable(),
+                "Relay command failed"
+            );
             ExitCode::FAILURE
         }
     }

@@ -72,7 +72,16 @@ pub fn settings(app: &App) -> View<'_> {
     for issue in &app.issues {
         body = body.push(small(issue.as_str()).color(app.ink().warning));
     }
-    if !app.issues.is_empty() {
+    let label = if app.log.is_empty() {
+        "Show helper diagnostics"
+    } else {
+        "Refresh helper diagnostics"
+    };
+    body = body.push(labelled(label, Ui::Setting(S::Log), Kind::Outline));
+    for entry in &app.log {
+        body = body.push(small(entry.as_str()));
+    }
+    if !app.issues.is_empty() || !app.log.is_empty() {
         body = body.push(labelled(
             "Clear diagnostics",
             Ui::Setting(S::ClearDiagnostics),

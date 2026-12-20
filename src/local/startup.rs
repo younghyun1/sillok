@@ -86,11 +86,11 @@ pub fn launch(store: &Path, secret: &Start) -> Result<(), Error> {
         .name("helper-exit".into())
         .spawn(move || {
             if let Err(error) = child.wait() {
-                tracing::warn!(error=%error,"Cannot observe helper exit");
+                tracing::warn!(kind=?error.kind(),"Cannot observe helper exit");
             }
         });
     if let Err(error) = reaper {
-        tracing::warn!(error=%error,"Cannot track helper exit");
+        tracing::warn!(kind=?error.kind(),"Cannot track helper exit");
     }
     let status = match status.checked() {
         Ok(value) => value,

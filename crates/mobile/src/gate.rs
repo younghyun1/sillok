@@ -17,6 +17,8 @@ use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
+static LOGS: std::sync::OnceLock<sillok::logging::Guard> = std::sync::OnceLock::new();
+
 #[derive(uniffi::Object)]
 pub struct Mobile {
     pub(crate) path: PathBuf,
@@ -28,6 +30,7 @@ impl Mobile {
     /// Choose the app-private, backup-excluded directory supplied by the platform.
     #[uniffi::constructor]
     pub fn new(directory: String) -> Arc<Self> {
+        LOGS.get_or_init(|| sillok::logging::initialize(sillok::logging::Role::Mobile));
         Arc::new(Self {
             path: PathBuf::from(directory).join("sillok.db"),
             host: Mutex::new(None),
@@ -151,6 +154,7 @@ impl Mobile {
             Err(_) => return Err(Fault::Access),
         };
         *host = Some(Host::start(vault, None, false));
+        tracing::info!("Vault opened");
         Ok(wrapping.map(|key| key.expose().to_vec()))
     }
 
@@ -172,6 +176,7 @@ impl Mobile {
             Err(_) => return Err(Fault::Access),
         };
         *host = Some(Host::start(vault, None, background));
+        tracing::info!("Trusted session restored");
         Ok(())
     }
 
@@ -180,7 +185,9 @@ impl Mobile {
         let mut host = self.host.lock().await;
         if let Some(active) = host.take() {
             let cancelled = active.client().store.call(|vault| vault.cancel_all()).await;
-            match active.close().await {
+            let closed = active.close().await;
+            sillok::logging::clear();
+            match closed {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }
@@ -194,6 +201,23 @@ impl Mobile {
             Err(error) => return Err(error.into()),
         }
         Ok(())
+    }
+
+    /// Keep private diagnostics local. Only an active session may inspect or clear the ring.
+    pub async fn diagnostics(&self, clear: bool) -> Result<Vec<String>> {
+        let host = self.host.lock().await;
+        if host.is_none() {
+            return Err(Fault::Locked);
+        }
+        if clear {
+            sillok::logging::clear();
+        }
+        let report = sillok::logging::snapshot();
+        drop(host);
+        match report {
+            Some(report) => Ok(report.lines()),
+            None => Err(Fault::Failed),
+        }
     }
 
     /// A cancelled future drops its watch subscription. No callbacks are retained by Rust.

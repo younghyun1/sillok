@@ -4167,15 +4167,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "matchers"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
-dependencies = [
- "regex-automata",
-]
-
-[[package]]
 name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6827,12 +6818,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sillok-core",
+ "sillok-logging",
  "sillok-wire",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "unicode-normalization",
  "uuid",
  "widestring",
@@ -6960,11 +6951,9 @@ dependencies = [
  "sillok",
  "sillok-replica",
  "sillok-wire",
- "thiserror 2.0.21",
  "tikv-jemallocator",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "uuid",
  "windows 0.101.0",
  "zbus 6.8.0",
@@ -6992,6 +6981,7 @@ dependencies = [
  "sillok",
  "sillok-core",
  "sillok-link",
+ "sillok-logging",
  "sillok-relay",
  "sillok-replica",
  "sillok-wire",
@@ -6999,7 +6989,6 @@ dependencies = [
  "tokio",
  "totp-rs",
  "tracing",
- "tracing-subscriber",
  "url",
  "uuid",
  "zbus 6.8.0",
@@ -7028,6 +7017,20 @@ dependencies = [
  "webpki-roots",
  "wtransport",
  "zeroize",
+]
+
+[[package]]
+name = "sillok-logging"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "arrayvec",
+ "crossbeam-channel",
+ "jiff 1.1.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -7096,6 +7099,7 @@ dependencies = [
  "serde_json",
  "sillok-core",
  "sillok-link",
+ "sillok-logging",
  "sillok-wire",
  "thiserror 2.0.21",
  "tokio",
@@ -7104,7 +7108,6 @@ dependencies = [
  "totp-rs",
  "tower-http 0.7.1",
  "tracing",
- "tracing-subscriber",
  "unicode-normalization",
  "url",
  "uuid",
@@ -8129,19 +8132,6 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
-dependencies = [
- "valuable",
-]
-
-[[package]]
-name = "tracing-serde"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ce3ac3b993e76bff41d19cde2460435c03546dccdbf77255452bacf9e768bba"
-dependencies = [
- "serde",
- "tracing-core",
-]
 
 [[package]]
 name = "tracing-subscriber"
@@ -8149,17 +8139,10 @@ version = "0.3.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e98ad6ef3fc67ef03a0d0907ced80cb96de58862a9bcca4cb7b97405178c213"
 dependencies = [
- "matchers",
- "once_cell",
- "regex-automata",
- "serde",
- "serde_json",
  "sharded-slab",
  "smallvec",
  "thread_local",
- "tracing",
  "tracing-core",
- "tracing-serde",
 ]
 
 [[package]]
@@ -8507,12 +8490,6 @@ dependencies = [
  "sha1_smol",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "valuable"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vcpkg"

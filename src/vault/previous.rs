@@ -128,7 +128,7 @@ impl Source<'_> {
         if result.is_err()
             && let Err(error) = child.kill()
         {
-            tracing::debug!(error=%error,"Git reader already stopped");
+            tracing::debug!(kind=?error.kind(),"Git reader already stopped");
         }
         let status = match child.wait() {
             Ok(value) => value,

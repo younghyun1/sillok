@@ -157,6 +157,10 @@ impl Programs<'_> {
     }
 
     fn stop(&self, mut helper: Running) -> Result<()> {
+        match process_cli::diagnostics(self) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
         let status = match channel::call(&self.profile, &Request::Lock) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),

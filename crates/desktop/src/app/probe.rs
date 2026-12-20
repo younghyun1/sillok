@@ -73,7 +73,7 @@ impl App {
                 return iced::exit();
             }
             if let Err(error) = writeln!(io::stdout().lock(), "SILLOK_FRAME") {
-                tracing::error!(error=%error,"Timing observer disconnected");
+                tracing::error!(kind=?error.kind(),"Timing observer disconnected");
                 return iced::exit();
             }
         }
@@ -95,12 +95,12 @@ impl App {
         let raw = match serde_json::to_string(&(complete.samples, self.cache.summary())) {
             Ok(raw) => raw,
             Err(error) => {
-                tracing::error!(error=%error,"Cannot encode timing observations");
+                tracing::error!(kind=?error.classify(),"Cannot encode timing observations");
                 return iced::exit();
             }
         };
         if let Err(error) = writeln!(io::stdout().lock(), "SILLOK_IDLE {raw}") {
-            tracing::error!(error=%error,"Timing observer disconnected");
+            tracing::error!(kind=?error.kind(),"Timing observer disconnected");
             return iced::exit();
         }
         let wait = complete.idle;

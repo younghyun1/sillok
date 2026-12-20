@@ -80,7 +80,7 @@ pub fn migrate_v2(path: &Path) -> Result<Option<MigrationReport>, SillokError> {
         Ok(value) => value,
         Err(error) => {
             if let Err(cleanup) = remove_db(&temp) {
-                tracing::warn!(path = %temp.display(), error = %cleanup, "Failed to remove partial migration");
+                tracing::warn!(code = cleanup.code(), "Failed to remove partial migration");
             }
             return Err(error);
         }
@@ -101,16 +101,11 @@ pub fn migrate_v2(path: &Path) -> Result<Option<MigrationReport>, SillokError> {
     if let Err(error) = std::fs::rename(&temp, path) {
         return Err(error.into());
     }
-    tracing::info!(
-        store = %path.display(),
-        backup = %backup.display(),
-        events = conversion.events.len(),
-        "Migrated 0.10 store"
-    );
+    tracing::info!(events = conversion.events.len(), "Migrated 0.10 store");
     // Waiters holding the old inode re-check the version after locking, so
     // unlinking before release cannot cause a second migration.
     if let Err(error) = remove_if_exists(lock.path()) {
-        tracing::warn!(path = %lock.path().display(), error = %error, "Failed to remove migration lock");
+        tracing::warn!(code = error.code(), "Failed to remove migration lock");
     }
     drop(lock);
     Ok(Some(MigrationReport {

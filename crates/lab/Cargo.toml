@@ -30,7 +30,7 @@ serde_json.workspace = true
 uuid = { workspace = true, features = ["v7"] }
 jiff.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
+sillok-logging.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "process", "io-util", "io-std", "signal"] }
 zeroize.workspace = true
 url.workspace = true

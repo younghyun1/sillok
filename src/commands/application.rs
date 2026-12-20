@@ -20,6 +20,11 @@ pub(super) fn request(
     stdin: bool,
     direct: bool,
 ) -> Result<Outcome, Error> {
+    if direct && matches!(operation, Operation::Diagnostics { .. }) {
+        return Err(Error::Usage(
+            "Diagnostics require a running, unlocked helper.".into(),
+        ));
+    }
     let mut owner = if direct {
         let vault = match open(&ctx.store_path, stdin) {
             Ok(value) => value,
@@ -32,6 +37,8 @@ pub(super) fn request(
     let request = match operation {
         Operation::State => Request::State,
         Operation::Security => Request::Security,
+        Operation::Diagnostics { clear: true } => Request::ClearDiagnostics,
+        Operation::Diagnostics { clear: false } => Request::Log,
         Operation::Doctor => Request::Doctor,
         Operation::Today => {
             let date = match ctx.date(None) {

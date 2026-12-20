@@ -24,8 +24,6 @@ uuid.workspace = true
 tokio = { workspace = true, features = ["signal", "process", "io-util"] }
 crossbeam-channel.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
-thiserror.workspace = true
 zeroize.workspace = true
 keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
 

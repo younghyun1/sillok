@@ -28,6 +28,8 @@ pub enum Request {
     Stamp,
     Security,
     Diagnostics,
+    #[cfg(not(target_arch = "wasm32"))]
+    Log,
     ClearDiagnostics,
     Connections,
     Members(Uuid),
@@ -138,6 +140,8 @@ pub enum Reply {
     Connections(Box<super::network::Connections>),
     Network(super::network::Response),
     Members(Vec<super::network::Peer>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Log(Box<sillok_logging::Report>),
     Diagnostics {
         wake: Option<i64>,
         muted: bool,

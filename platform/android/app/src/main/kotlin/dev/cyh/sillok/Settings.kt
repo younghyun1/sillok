@@ -64,6 +64,7 @@ fun AlertAccess(screen: Screen) {
 @Composable
 fun Settings(screen: Screen, library: LibraryState, openBrowser: (String) -> Unit) {
     var layers by remember { mutableStateOf(emptyList<String>()) }
+    var diagnostics by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(screen.account) {
         try {
             layers = screen.core.security()
@@ -109,6 +110,20 @@ fun Settings(screen: Screen, library: LibraryState, openBrowser: (String) -> Uni
             Panel {
                 Heading("Encryption and sync policy")
                 layers.forEach { Caption(it) }
+            }
+            Panel {
+                Heading("On-device diagnostics")
+                Row {
+                    TextButton(onClick = { screen.execute { diagnostics = screen.core.diagnostics(false) } }) {
+                        Text(if (diagnostics.isEmpty()) "Show events" else "Refresh")
+                    }
+                    if (diagnostics.isNotEmpty()) {
+                        TextButton(onClick = { screen.execute { diagnostics = screen.core.diagnostics(true) } }) {
+                            Text("Clear history")
+                        }
+                    }
+                }
+                diagnostics.forEach { Caption(it) }
             }
             Caption("Sillok 2.0 preview · Synthetic data only")
         }

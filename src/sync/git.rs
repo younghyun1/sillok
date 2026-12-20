@@ -183,7 +183,7 @@ impl Worktree {
 impl Drop for Worktree {
     fn drop(&mut self) {
         if let Err(error) = std::fs::remove_dir_all(&self.root) {
-            tracing::warn!(path = %self.root.display(), error = %error, "Failed to remove sync worktree");
+            tracing::warn!(kind = ?error.kind(), "Failed to remove sync worktree");
         }
     }
 }

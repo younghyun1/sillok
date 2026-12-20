@@ -81,6 +81,23 @@ impl Error {
         }
     }
 
+    /// Safe operational detail for the local administrator, separate from the public error code.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Config => "configuration",
+            Self::Pool => "pool",
+            Self::Connection(_) => "database_connection",
+            Self::Database(_) => "query",
+            Self::Migration => "migration",
+            Self::Wire(_) => "protocol",
+            Self::Json(_) => "json",
+            Self::Clock(_) => "clock",
+            Self::Transport(_) => "transport",
+            Self::Io(_) => "io",
+            other => other.response().1,
+        }
+    }
+
     /// Only transient failures permit a bounded retry.
     pub fn is_retryable(&self) -> bool {
         matches!(
@@ -88,6 +105,14 @@ impl Error {
             StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE
         )
     }
+}
+
+/// This extension never travels on the wire. The request observer consumes it once.
+#[derive(Clone, Copy)]
+pub(crate) struct Diagnostic {
+    pub code: &'static str,
+    pub kind: &'static str,
+    pub retryable: bool,
 }
 
 #[derive(Serialize)]
@@ -99,9 +124,6 @@ struct Failure {
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let (status, code) = self.response();
-        if status.is_server_error() {
-            tracing::warn!(code,error=%self,"Service request failed");
-        }
         let mut response = (
             status,
             Json(Failure {
@@ -110,6 +132,13 @@ impl IntoResponse for Error {
             }),
         )
             .into_response();
+        if status.is_server_error() {
+            response.extensions_mut().insert(Diagnostic {
+                code,
+                kind: self.kind(),
+                retryable: self.is_retryable(),
+            });
+        }
         if self.is_retryable() {
             response
                 .headers_mut()

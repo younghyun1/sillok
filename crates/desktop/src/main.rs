@@ -13,7 +13,6 @@ mod login;
 mod view;
 
 fn main() -> std::process::ExitCode {
-    #[cfg(target_os = "linux")]
-    sillok::local::memory::small_pages();
+    let _logs = sillok::logging::desktop(sillok::logging::Role::Desktop);
     app::bootstrap::run()
 }

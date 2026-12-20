@@ -121,3 +121,48 @@ pub fn alone(programs: &Programs<'_>, repeat: u16) -> Result<Vec<Value>> {
     }
     Ok(reports)
 }
+
+/// Check diagnostics after measurement. Neither the credential nor an extra log line may enter stdout.
+pub fn diagnostics(programs: &Programs<'_>) -> Result<()> {
+    let output = match programs
+        .command(&programs.sibling("sillok"), &programs.profile)
+        .env("SILLOK_LOG", "trace")
+        .args(["--json", "vault", "diagnostics"])
+        .output()
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !output.status.success() || String::from_utf8_lossy(&output.stdout).contains(PASSPHRASE) {
+        return Err(anyhow::anyhow!(
+            "helper diagnostics failed the output boundary check"
+        ));
+    }
+    let envelope = match serde_json::from_slice::<Value>(&output.stdout) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let report = &envelope["data"]["payload"];
+    if envelope["data"]["reply"] != "log"
+        || report["capacity"] != 64
+        || !report["recent"].is_array()
+    {
+        return Err(anyhow::anyhow!("unexpected helper diagnostic protocol"));
+    }
+    let clear = match programs
+        .command(&programs.sibling("sillok"), &programs.profile)
+        .args(["--json", "vault", "diagnostics", "--clear"])
+        .output()
+    {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let cleared = match serde_json::from_slice::<Value>(&clear.stdout) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if !clear.status.success() || cleared["data"]["valid"] != true {
+        return Err(anyhow::anyhow!("helper diagnostics did not clear"));
+    }
+    Ok(())
+}

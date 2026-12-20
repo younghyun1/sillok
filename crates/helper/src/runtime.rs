@@ -16,7 +16,6 @@ use tokio::sync::{mpsc, watch};
 
 /// Before readiness, stdout is exclusively the inherited pipe back to the invoking application.
 pub fn main() -> ExitCode {
-    sillok::logging::ensure();
     let mut ready = false;
     match run(&mut ready) {
         Ok(()) => ExitCode::SUCCESS,
@@ -111,7 +110,7 @@ fn run(ready: &mut bool) -> Result<(), Error> {
             if let Err(error) = synchronization.await
                 && !error.is_cancelled()
             {
-                tracing::warn!(error=%error,"Synchronization worker stopped");
+                tracing::warn!(kind = "panicked", "Synchronization worker stopped");
             }
             if inbox.try_send(Event::Quit).is_err() {
                 tracing::debug!("Storage owner already stopped");
@@ -135,6 +134,7 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Err(error) => return Err(error),
     }
     *ready = true;
+    tracing::info!("Helper ready");
     let response = owner.run(incoming);
     owner.stop();
     match registration.close() {
@@ -148,6 +148,7 @@ fn run(ready: &mut bool) -> Result<(), Error> {
             "Helper stopped before lock acknowledgement.",
         ));
     }
+    tracing::info!("Vault sealed");
     if let Some(responder) = response {
         match responder.send(&Reply::Locked) {
             Ok(_) => {}

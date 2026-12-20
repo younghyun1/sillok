@@ -42,8 +42,8 @@ impl Executor for Worker {
 pub fn mark(bytes: &[u8]) -> Option<image::RgbaImage> {
     match image::load_from_memory_with_format(bytes, image::ImageFormat::Png) {
         Ok(image) => Some(image.into_rgba8()),
-        Err(error) => {
-            tracing::warn!(error=%error,"Cannot load application icon");
+        Err(_) => {
+            tracing::warn!(kind = "embedded_png", "Cannot load application icon");
             None
         }
     }
@@ -51,7 +51,6 @@ pub fn mark(bytes: &[u8]) -> Option<image::RgbaImage> {
 
 /// Handle an OS notification without starting an event loop.
 pub fn run() -> ExitCode {
-    sillok::logging::ensure();
     let mut args = std::env::args_os().skip(1);
     let path = match args.next() {
         Some(value) if value == "--store" => match args.next() {
@@ -116,7 +115,12 @@ pub fn run() -> ExitCode {
     match app.run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            tracing::error!(error=%error,"Could not run desktop");
+            let kind = match error {
+                iced::Error::ExecutorCreationFailed(_) => "executor",
+                iced::Error::GraphicsCreationFailed(_) => "graphics",
+                iced::Error::WindowCreationFailed(_) => "window",
+            };
+            tracing::error!(kind, "Could not run desktop");
             ExitCode::FAILURE
         }
     }

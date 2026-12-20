@@ -32,6 +32,7 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
     };
     let name = dir.path().to_string_lossy();
     let phone = Mobile::new(name.to_string());
+    assert!(matches!(phone.diagnostics(false).await, Err(Fault::Locked)));
     let kit = match phone.new_kit() {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -55,6 +56,15 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let diagnostics = match phone.diagnostics(false).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(
+        diagnostics
+            .first()
+            .is_some_and(|text| text.contains("Since startup"))
+    );
     let unchanged =
         tokio::time::timeout(Duration::from_millis(10), phone.changed(library.generation)).await;
     assert!(unchanged.is_err());

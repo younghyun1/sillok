@@ -32,13 +32,13 @@ pub fn run(store: Option<PathBuf>, tz: Option<String>) -> Outcome {
             let mut stdout = std::io::stdout().lock();
             if let Err(error) = writeln!(stdout, "{output}") {
                 logging::ensure();
-                tracing::warn!(error = %error, "sillok hook output failed");
+                tracing::warn!(kind = ?error.kind(), "Hook output failed");
             }
         }
         Ok(None) => {}
-        Err(message) => {
+        Err(_) => {
             logging::ensure();
-            tracing::warn!(error = %message, "sillok hook skipped");
+            tracing::warn!("Hook skipped");
         }
     }
     Outcome::streamed("hook", Value::Null)

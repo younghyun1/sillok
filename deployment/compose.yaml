@@ -26,6 +26,7 @@ services:
     environment:
       SILLOK_DATABASE_URL_FILE: /run/secrets/runtime
       SILLOK_DATABASE_TLS: ${SILLOK_DATABASE_TLS:-strict}
+      SILLOK_LOG: ${SILLOK_LOG:-sillok=info,warn}
       SILLOK_LISTEN: 0.0.0.0:8443
       SILLOK_ORIGIN: ${SILLOK_ORIGIN:?Set the canonical HTTPS origin}
       SILLOK_ACCOUNT_KEY_FILE: /run/secrets/account

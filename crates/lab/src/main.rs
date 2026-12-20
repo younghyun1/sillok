@@ -124,18 +124,7 @@ impl Action {
 
 /// Keep stdout restricted to fixture protocols, machine-readable results and the preview URL.
 fn main() -> ExitCode {
-    if tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .json()
-        .flatten_event(true)
-        .with_span_list(false)
-        .with_target(false)
-        .with_max_level(tracing::Level::WARN)
-        .try_init()
-        .is_err()
-    {
-        return ExitCode::FAILURE;
-    }
+    let _logs = sillok_logging::initialize(sillok_logging::Role::Lab);
     let command = Arguments::parse().command;
     let operation = command.name();
     let command = match command {

@@ -169,6 +169,12 @@ impl App {
                 }
                 Task::none()
             }
+            (Job::Log(id), Reply::Log(report)) => {
+                if self.panel == Panel::Settings && id == self.log_revision {
+                    self.log = report.lines();
+                }
+                Task::none()
+            }
             (Job::Diagnostics, Reply::Diagnostics { issues, muted, .. }) => {
                 self.issues = issues;
                 self.muted = muted;

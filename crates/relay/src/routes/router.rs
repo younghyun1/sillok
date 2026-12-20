@@ -122,7 +122,7 @@ async fn harden(request: Request, next: Next) -> Response {
     let sign_in = request.uri().path().starts_with("/signin/");
     let private =
         sign_in || request.uri().path().starts_with("/v2/") || request.uri().query().is_some();
-    let mut response = next.run(request).await;
+    let mut response = super::observe::serve(request, next).await;
     let headers = response.headers_mut();
     if private {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

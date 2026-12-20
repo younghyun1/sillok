@@ -126,7 +126,7 @@ impl Providers {
         tokio::spawn(async move {
             while let Some((actor, id)) = receiver.recv().await {
                 if let Err(error) = self.batch(&pool, actor, id).await {
-                    tracing::warn!(error=%error,"Background signal unavailable");
+                    tracing::warn!(code = error.response().1, "Background signal unavailable");
                 }
             }
         });
@@ -151,7 +151,7 @@ impl Providers {
             match self.request(&registration).await {
                 Ok(request) => requests.push(request),
                 Err(error) => {
-                    tracing::warn!(error=%error,provider=?registration.service,"Cannot prepare wake signal")
+                    tracing::warn!(code=error.response().1,provider=?registration.service,"Cannot prepare wake signal")
                 }
             }
         }

@@ -152,7 +152,15 @@ impl Owner {
                 });
                 return;
             }
+            Request::Log => match sillok::logging::snapshot() {
+                Some(value) => Ok(Reply::Log(Box::new(value))),
+                None => Err(Error::operation(
+                    "logging_unavailable",
+                    "Diagnostics unavailable.",
+                )),
+            },
             Request::ClearDiagnostics => {
+                sillok::logging::clear();
                 self.issues.clear();
                 Ok(Reply::Ok)
             }

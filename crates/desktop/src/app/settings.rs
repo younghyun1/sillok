@@ -33,7 +33,13 @@ impl App {
                 prefs.archive = self.query.archive;
                 prefs.pinned = self.query.view;
             }
+            Setting::Log => {
+                self.log_revision = self.log_revision.wrapping_add(1);
+                return self.call(Job::Log(self.log_revision), Request::Log);
+            }
             Setting::ClearDiagnostics => {
+                self.log_revision = self.log_revision.wrapping_add(1);
+                self.log.clear();
                 return self.write(
                     Request::ClearDiagnostics,
                     Write::simple("Diagnostics cleared"),

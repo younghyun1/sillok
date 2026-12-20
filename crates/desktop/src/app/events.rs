@@ -86,6 +86,7 @@ pub enum Setting {
     Rtl,
     Pin,
     Test,
+    Log,
     ClearDiagnostics,
     Mute,
     Forget,

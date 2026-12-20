@@ -4,4 +4,4 @@ SILLOK_TLS=strict
 SILLOK_DATABASE_TLS=strict
 SILLOK_ASSETS=/usr/local/share/sillok/web
 # SILLOK_DATABASE_CA=/etc/sillok/database-root.pem
-# SILLOK_ISSUER_CA=/etc/sillok/issuer-root.pem
+SILLOK_LOG=sillok=info,warn
