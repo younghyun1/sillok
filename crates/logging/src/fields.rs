@@ -66,6 +66,12 @@ impl Fields {
                 | "dropped"
                 | "failed"
                 | "listen"
+                | "snapshot_id"
+                | "snapshot_changed"
+                | "snapshot_blocks"
+                | "snapshot_reused"
+                | "snapshot_bytes"
+                | "snapshot_time"
         ) || (self.lab && name == "error")
     }
 

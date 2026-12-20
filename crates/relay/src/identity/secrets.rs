@@ -3,6 +3,7 @@
 use crate::error::{Error, Result};
 use data_encoding::BASE64URL_NOPAD;
 use nutype::nutype;
+use sillok_wire::account::Lookup;
 use sillok_wire::box_key::{Ciphertext, Key};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -21,7 +22,7 @@ fn valid_name(name: &str) -> bool {
 
 /// Separate keys for keyed lookups and authenticated credential storage.
 pub struct Keys {
-    index: Zeroizing<[u8; 32]>,
+    index: Lookup,
     credentials: Key,
 }
 
@@ -38,10 +39,7 @@ impl Keys {
         {
             return Err(Error::Config);
         }
-        let index = Zeroizing::new(blake3::derive_key(
-            "sillok accounts lookup v1",
-            key.as_ref(),
-        ));
+        let index = Lookup::new(&key);
         let seal = Zeroizing::new(blake3::derive_key(
             "sillok accounts encrypted factors v1",
             key.as_ref(),
@@ -55,12 +53,12 @@ impl Keys {
 
     /// Distinct domains bind identifier types and the owning authenticator.
     pub fn digest(&self, domain: &'static str, owner: Uuid, data: &[u8]) -> [u8; 32] {
-        let mut hash = blake3::Hasher::new_keyed(&self.index);
-        hash.update(domain.as_bytes())
-            .update(&[0])
-            .update(owner.as_bytes())
-            .update(data);
-        *hash.finalize().as_bytes()
+        self.index.digest(domain, owner, data)
+    }
+
+    /// Verify the same account key binding as the recovery utility.
+    pub fn binding(&self) -> [u8; 32] {
+        self.index.binding()
     }
 
     /// Bound invitations use the same case folding as account enrollment.

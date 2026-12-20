@@ -99,6 +99,7 @@ fn structured_and_private_before_formatting() -> Result<(), Error> {
         tracing::warn!(retryable=true, count=4u64, status=429, elapsed_us=1.5, route="/v2/streams/{id}", code="rate_limit",
             password=?secret, error=?secret, path=?secret, token=?secret, title=?secret, "Delayed");
         tracing::warn!(target:"sql_driver", code=?secret, "DO-NOT-RENDER");
+        tracing::info!(target:"sillok_backup::publish", snapshot_id="abc",snapshot_changed=true,remote=?secret,"Published");
     });
     match ot.driver.stop(LIMIT) {
         Ok(_) => {}
@@ -106,8 +107,10 @@ fn structured_and_private_before_formatting() -> Result<(), Error> {
     }
     let report = ot.health.report();
     assert!(!called.load(Ordering::Relaxed));
-    assert_eq!(report.written, 2);
-    assert_eq!(report.recent.len(), 2);
+    assert_eq!(report.written, 3);
+    assert_eq!(report.recent.len(), 3);
+    assert_eq!(report.recent[2]["snapshot_id"], "abc");
+    assert_eq!(report.recent[2]["snapshot_changed"], true);
     let event = &report.recent[0];
     assert_eq!(event["message"], "Delayed");
     assert_eq!(event["level"], "WARN");

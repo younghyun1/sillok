@@ -77,3 +77,15 @@ impl Error {
         }
     }
 }
+
+/// Preserve client diagnostics while the service backup uses the same Git driver.
+impl From<sillok_git::error::Error> for Error {
+    fn from(error: sillok_git::error::Error) -> Self {
+        use sillok_git::error::Error as Git;
+        match error {
+            Git::Locked => Self::Locked,
+            Git::Integrity => Self::Integrity,
+            Git::Git(code) => Self::Git(code),
+        }
+    }
+}

@@ -43,6 +43,8 @@ pub fn validate(remote: &str) -> Result<()> {
 /// The cache may contain ciphertext only. Refuse symbolic links and permissive existing directories.
 pub struct Repo {
     pub dir: PathBuf,
+    ssh: Option<(PathBuf, PathBuf)>,
+    deadline: Duration,
 }
 
 impl Repo {
@@ -53,7 +55,22 @@ impl Repo {
             Ok(Err(error)) => return Err(error),
             Err(_) => return Err(Error::Locked),
         };
-        Ok(Self { dir })
+        Ok(Self {
+            dir,
+            ssh: None,
+            deadline: Duration::from_secs(60),
+        })
+    }
+
+    /// A backup publisher can use a single deploy key even under a login with an SSH agent.
+    /// Pass file names as data. Neither path becomes part of a shell program.
+    pub fn deploy_key(&mut self, key: PathBuf, hosts: PathBuf) {
+        self.ssh = Some((key, hosts));
+    }
+
+    /// Larger independent snapshots may need more than a single mirror page's transfer budget.
+    pub fn deadline(&mut self, duration: Duration) {
+        self.deadline = duration.min(Duration::from_secs(600));
     }
 
     /// Environment-supplied repository selectors must not redirect object or reference writes.
@@ -63,6 +80,22 @@ impl Repo {
             if name.to_str().is_some_and(|v| v.starts_with("GIT_")) {
                 cmd.env_remove(name);
             }
+        }
+        if let Some((key, hosts)) = &self.ssh {
+            cmd.env("SILLOK_GIT_KEY", key)
+                .env("SILLOK_GIT_HOSTS", hosts)
+                .env("GIT_SSH_VARIANT", "ssh")
+                .env("GIT_SSH_COMMAND", concat!(
+                    "ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes ",
+                    "-o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no ",
+                    "-o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=\"$SILLOK_GIT_HOSTS\" ",
+                    "-i \"$SILLOK_GIT_KEY\""
+                ));
+        } else {
+            cmd.env(
+                "GIT_SSH_COMMAND",
+                "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes",
+            );
         }
         cmd.current_dir(&self.dir)
             .stdin(Stdio::piped())
@@ -76,10 +109,6 @@ impl Repo {
                 if cfg!(windows) { "NUL" } else { "/dev/null" },
             )
             .env("GIT_ALLOW_PROTOCOL", "https:ssh:file")
-            .env(
-                "GIT_SSH_COMMAND",
-                "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes",
-            )
             .env("GIT_AUTHOR_NAME", "Sillok")
             .env("GIT_AUTHOR_EMAIL", "sillok@localhost")
             .env("GIT_COMMITTER_NAME", "Sillok")
@@ -89,7 +118,11 @@ impl Repo {
             .args([
                 "--no-replace-objects",
                 "-c",
-                "core.hooksPath=disabled-hooks",
+                if cfg!(windows) {
+                    "core.hooksPath=NUL"
+                } else {
+                    "core.hooksPath=/dev/null"
+                },
                 "-c",
                 "commit.gpgSign=false",
                 "-c",
@@ -117,7 +150,7 @@ impl Repo {
 
     /// Drain only the expected bounded stdout. Leave stderr redacted, even on remote errors.
     pub async fn run(&self, args: &[&str], input: &[u8], limit: usize) -> Result<Vec<u8>> {
-        match timeout(Duration::from_secs(60), self.execute(args, input, limit)).await {
+        match timeout(self.deadline, self.execute(args, input, limit)).await {
             Ok(result) => result,
             Err(_) => Err(Error::Git("git_timeout")),
         }

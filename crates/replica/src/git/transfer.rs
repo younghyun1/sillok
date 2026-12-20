@@ -1,12 +1,12 @@
 //! Serialize private Git sync per profile, independently from the live HTTP worker.
 
-use super::process::{self, Repo};
 use crate::{
     error::{Error, Result},
     store::{self, Store},
 };
 use jiff::Timestamp;
 use sillok::vault::replica::{mirror::Mirror, outbox::Route};
+use sillok_git::process::{self, Repo};
 use uuid::Uuid;
 
 pub(crate) async fn run(store: &Store, id: Uuid) -> Result<()> {
@@ -16,11 +16,11 @@ pub(crate) async fn run(store: &Store, id: Uuid) -> Result<()> {
     };
     match process::validate(&mirror.remote) {
         Ok(_) => {}
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.into()),
     }
     let repo = match Repo::create(&mirror.cache).await {
         Ok(value) => value,
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.into()),
     };
     let mut device = match store.call(|vault| vault.worker_device()).await {
         Ok(value) => value,
@@ -37,18 +37,18 @@ pub(crate) async fn run(store: &Store, id: Uuid) -> Result<()> {
             .await
         {
             Ok(value) => value,
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         };
         if let Some(tip) = tip {
             while mirror.context.parent.as_deref() != Some(&tip) {
                 let entries = match repo.missing(mirror.context.parent.as_deref(), &tip).await {
                     Ok(value) => value,
-                    Err(error) => return Err(error),
+                    Err(error) => return Err(error.into()),
                 };
                 for commit in entries {
                     let raw = match repo.page(&commit).await {
                         Ok(value) => value,
-                        Err(error) => return Err(error),
+                        Err(error) => return Err(error.into()),
                     };
                     let updated = match apply(store, mirror, commit, raw).await {
                         Ok(value) => value,
@@ -120,7 +120,7 @@ pub(crate) async fn run(store: &Store, id: Uuid) -> Result<()> {
                 .await
             {
                 Ok(value) => value,
-                Err(error) => return Err(error),
+                Err(error) => return Err(error.into()),
             };
             match pushed {
                 Some(commit) => {

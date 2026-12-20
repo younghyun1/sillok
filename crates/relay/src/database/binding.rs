@@ -10,12 +10,11 @@ use crate::{
 };
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
-use uuid::Uuid;
 
 /// The runtime only has INSERT and SELECT. An accidental secret rotation cannot silently
 /// make every username look new or strand existing factors after the next restart.
 pub async fn confirm(pool: &Pool, keys: &Keys) -> Result<()> {
-    let expected = keys.digest("account key check", Uuid::nil(), b"sillok");
+    let expected = keys.binding();
     let mut cx = match acquire(pool).await {
         Ok(value) => value,
         Err(error) => return Err(error),

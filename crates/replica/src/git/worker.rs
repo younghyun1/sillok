@@ -1,6 +1,6 @@
 //! A distinct bounded Git lane, cancelled with its owning service or on lock.
 
-use super::{process, transfer};
+use super::transfer;
 use crate::{
     error::{Error, Result},
     queue::Message,
@@ -13,6 +13,7 @@ use sillok::{
     },
     vault::replica::outbox::Route,
 };
+use sillok_git::process;
 use tokio::{sync::mpsc, task::JoinHandle};
 use uuid::Uuid;
 
@@ -87,7 +88,7 @@ async fn command(store: &Store, command: Control) -> Result<Response> {
             if let Some(url) = remote.as_deref() {
                 match process::validate(url) {
                     Ok(_) => {}
-                    Err(error) => return Err(error),
+                    Err(error) => return Err(error.into()),
                 }
             }
             match store

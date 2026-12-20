@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 pub mod account;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod backup;
 pub mod box_key;
 pub mod checkpoint;
 pub mod device;

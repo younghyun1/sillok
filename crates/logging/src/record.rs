@@ -33,6 +33,7 @@ fn first_party(target: &str) -> bool {
             | "sillok_logging"
             | "sillok_update"
             | "sillok_pack"
+            | "sillok_backup"
     )
 }
 
