@@ -139,7 +139,7 @@ pub struct Follow {
 }
 
 /// A compact set of control messages. No plaintext data or session token appears in a URL.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     rename_all = "snake_case",
     tag = "type",

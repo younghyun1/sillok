@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings", "crates/pack", "crates/browser", "crates/web-canvas", "crates/update"]
+members = ["crates/core", "crates/wire", "crates/helper", "crates/desktop", "crates/link", "crates/relay", "crates/replica", "crates/lab", "crates/forms", "crates/mobile", "crates/bindings", "crates/pack", "crates/browser", "crates/web-canvas", "crates/update", "crates/fuzz"]
 exclude = ["crates/sqlcipher-source"]
 default-members = ["."]
 resolver = "3"
@@ -96,6 +96,9 @@ panic = "unwind"
 
 [lints]
 workspace = true
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)", "cfg(rust_analyzer)"] }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

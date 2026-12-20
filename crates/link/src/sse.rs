@@ -68,13 +68,14 @@ impl Events {
 
 /// Preserve an incomplete line and its pending data across cancellations and HTTP chunk boundaries.
 #[derive(Default)]
-struct Parser {
+pub struct Parser {
     line: Vec<u8>,
     data: Option<Notice>,
 }
 
 impl Parser {
-    fn push(&mut self, chunk: &mut Bytes) -> Result<Option<Notice>> {
+    /// Consume through one complete notice. The caller retains any remaining bytes.
+    pub fn push(&mut self, chunk: &mut Bytes) -> Result<Option<Notice>> {
         while !chunk.is_empty() {
             let size = match chunk.iter().position(|b| *b == b'\n') {
                 Some(n) => n + 1,
