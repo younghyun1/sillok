@@ -16,30 +16,44 @@ Use JDK 21, Gradle 9.9.4, the Android SDK 37.2 platform and NDK 30.0.16248370. S
 
 ```bash
 cargo run --locked -p sillok-pack -- android
-gradle -p platform/android :app:assembleStandaloneDebug :app:assembleFcmDebug :app:assembleStandaloneDebugAndroidTest :app:lintStandaloneDebug :app:lintFcmDebug
+gradle -p platform/android :app:assembleStandaloneDebug :app:assembleFcmDebug :app:assembleStandaloneDebugAndroidTest :app:assembleFcmDebugAndroidTest :app:lintStandaloneDebug :app:lintFcmDebug
 ```
 
 The [application](../../../platform/android/app/build.gradle.kts) requires API 37 and targets API 37. Packaged ABIs are arm64-v8a and x86_64. Standalone omits Firebase. The FCM variant reads the public Gradle properties `FIREBASE_PROJECT`, `FIREBASE_APP`, `FIREBASE_SENDER` and `FIREBASE_API_KEY`. Keep service credentials on the relay.
 
-Use an **isolated emulator** with the chosen serial in `ANDROID_SERIAL`. Installing with `-r` replaces the matching preview application and preserves its stored data. Instrumentation stops a running instance. The [four instrumented tests](../../../platform/android/app/src/androidTest/kotlin/dev/cyh/sillok/NativeTests.kt) use temporary profiles and unique Keystore aliases. They check key storage and malformed envelopes, encrypted backup and recovery, conflict review and reminder handles across mute and reactivation. They never submit a notification.
+Use an **isolated emulator** with the chosen serial in `ANDROID_SERIAL`. Installing with `-r` replaces the matching preview application and preserves its stored data. Instrumentation stops a running instance. The [five instrumented tests](../../../platform/android/app/src/androidTest/kotlin/dev/cyh/sillok/NativeTests.kt) use temporary profiles and unique Keystore aliases. They check key storage and malformed envelopes, encrypted backup and recovery, conflict review reminder handles across mute and reactivation, and the actual installed manifest for each delivery profile. They never submit a notification.
 
 ```bash
 apk=platform/android/app/build/outputs/apk
 adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk
 adb -s "$ANDROID_SERIAL" shell getconf PAGE_SIZE
-adb -s "$ANDROID_SERIAL" install -r "$apk/standalone/debug/app-standalone-debug.apk"
-adb -s "$ANDROID_SERIAL" install -r -t "$apk/androidTest/standalone/debug/app-standalone-debug-androidTest.apk"
-adb -s "$ANDROID_SERIAL" shell am instrument -w -e class dev.cyh.sillok.NativeTests dev.cyh.sillok.test/androidx.test.runner.AndroidJUnitRunner
+for flavor in standalone fcm; do
+  adb -s "$ANDROID_SERIAL" install -r "$apk/$flavor/debug/app-$flavor-debug.apk" || break
+  adb -s "$ANDROID_SERIAL" install -r -t "$apk/androidTest/$flavor/debug/app-$flavor-debug-androidTest.apk" || break
+  adb -s "$ANDROID_SERIAL" shell am instrument -w -e class dev.cyh.sillok.NativeTests dev.cyh.sillok.test/androidx.test.runner.AndroidJUnitRunner
+done
 adb -s "$ANDROID_SERIAL" shell am start -W -n dev.cyh.sillok/.MainActivity
 ```
 
-Expect `OK (4 tests)` in the instrumentation output. An API 37 x86_64 emulator with 16,384-byte pages passed this run. The application sets the secure-window flag. Inspect content using the accessible labels on the test device.
+Expect `OK (5 tests)` for each flavor. An API 37 x86_64 emulator with 16,384-byte pages passed this run. The application sets the secure-window flag. Inspect content using the accessible labels on the test device.
 
 ## Swift and iOS
 
 On Linux or macOS with a Swift toolchain, run `cargo run --locked -p sillok-pack -- test-swift`. This command regenerates the host bindings, stages [a local Swift package](../../../platform/ios/Bridge/Package.swift) and runs [the same XCTest cases](../../../platform/ios/Tests/NativeTests.swift) against the Rust library, including recovery, stale edits, notification reservations, sheet identity and date conversion. The test package contains the portable Swift sources. It does not link SwiftUI, Keychain, AlarmKit or notification delegates.
 
 For a device or simulator build, use Apple Silicon, Xcode with the iOS 26 SDK or newer and XcodeGen 2.49.1 or newer. Run `cargo run --locked -p sillok-pack -- ios` to stage the device and simulator archives, generate Swift bindings and artwork and generate `platform/ios/Sillok.xcodeproj`. Select the Sillok scheme and a dedicated destination. Run the test action before opening a synthetic profile. The [project](../../../platform/ios/project.yml) targets iOS 17 and weak-links AlarmKit. Device testing requires the correct team, application identifier and notification entitlements.
+
+## Mobile wake signals
+
+Push is optional. A relay with no provider settings advertises no mobile push capabilities. Users opt in on each device. A [background APNs message](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app) carries only `content-available`. [FCM HTTP v1](https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages) carries only `wake=2` as application data. Neither contains a task, archive ID or due time. The provider can observe the installation and traffic timing. The app fetches authenticated changes by cursor and reconciles local alerts. Providers can delay or drop a signal. Foreground reconciliation remains available without push.
+
+Configure the relay using private, service-readable files. Never package these credentials in the clients.
+
+- **Both providers** require `SILLOK_PUSH_KEY_FILE` containing a fresh, independent 32-byte secret encoded as unpadded base64url. Keep this key alongside the recovery material for encrypted endpoints. `SILLOK_PUSH_TLS` defaults to `strict`. Test the intended provider and OAuth endpoints for hybrid TLS support before deployment. `compatible` explicitly permits classical TLS for outbound signals only.
+- **Apple** requires `SILLOK_APNS_KEY_FILE` pointing to the signing key, `SILLOK_APNS_TEAM`, `SILLOK_APNS_KEY_ID`, `SILLOK_APNS_TOPIC` matching the bundle ID and `SILLOK_APNS_ENVIRONMENT` set to `sandbox` or `production` to match the signed entitlement. The relay coalesces attempts for 21 minutes per registration and requests immediate expiry.
+- **Firebase** requires `SILLOK_FCM_ACCOUNT_FILE` pointing to the messaging service account JSON for the same project as the four public Gradle values. The [FCM manifest](../../../platform/android/app/src/fcm/AndroidManifest.xml) opts into [installation ID registration](https://firebase.google.com/docs/cloud-messaging/android/get-started#enable-registration-via-firebase-installation-id). The SDK starts only after consent. A changed installation while locked leaves a local retry marker. The relay coalesces attempts for 30 seconds per registration and sets a five-minute lifetime.
+
+The relay tests construct real HTTP requests with synthetic credentials and inspect the serialized payloads without sending them. Emulator tests verify the packaged registration flags. Real delivery still requires a configured project, signed applications and a hardware check.
 
 ## Delivery checks before distribution
 

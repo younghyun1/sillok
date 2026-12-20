@@ -42,9 +42,30 @@ object Push {
 
     private val registration = Mutex()
 
+    /** A registration can change while the vault is locked. Keep only a retry marker until unlock. */
+    @Synchronized
+    fun changed(app: Sillok) {
+        if (!enabled(app)) return
+        prefs(app).edit { putLong("pending", android.os.SystemClock.elapsedRealtimeNanos()) }
+        resume(app)
+    }
+
+    fun resume(app: Sillok) {
+        if (enabled(app) && prefs(app).contains("pending")) {
+            Reconcile.enqueue(app, sync = true, refreshToken = true)
+        }
+    }
+
     // Calling register() from onRegistered's worker would trigger another callback.
     suspend fun registerIfEnabled(app: Sillok) = registration.withLock {
-        if (enabled(app)) app.core.push(false, FirebaseInstallations.getInstance().id.await())
+        if (!enabled(app)) return@withLock
+        val store = prefs(app)
+        val pending = store.getLong("pending", 0)
+        app.core.push(false, FirebaseInstallations.getInstance().id.await())
+        // Clear only a confirmed upload. A newer callback may have arrived during the request.
+        synchronized(this) {
+            if (store.getLong("pending", 0) == pending) store.edit { remove("pending") }
+        }
     }
 
     suspend fun change(app: Sillok, enabled: Boolean) = registration.withLock {
@@ -64,7 +85,10 @@ object Push {
         } else {
             app.core.push(false, null)
             service.isAutoInitEnabled = false
-            prefs(app).edit { putBoolean("enabled", false) }
+            prefs(app).edit {
+                putBoolean("enabled", false)
+                remove("pending")
+            }
             service.unregister().await()
         }
     }
@@ -74,10 +98,10 @@ object Push {
 @SuppressLint("MissingFirebaseInstanceTokenRefresh")
 class WakeService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        if (Push.enabled(sillok)) Reconcile.enqueue(this, sync = true)
+        if (Push.enabled(sillok) && message.data["wake"] == "2") Reconcile.enqueue(this, sync = true)
     }
 
     override fun onRegistered(installationId: String) {
-        if (Push.enabled(sillok)) Reconcile.enqueue(this, sync = true, refreshToken = true)
+        Push.changed(sillok)
     }
 }

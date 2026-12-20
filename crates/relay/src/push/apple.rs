@@ -88,3 +88,63 @@ impl Apple {
             .json(&json!({"aps":{"content-available":1}})))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Build the real HTTP request with a cached synthetic bearer. No network or credentials needed.
+    #[tokio::test]
+    async fn apple_sends_only_an_expiring_background_wake() -> Result<()> {
+        let http = match sillok_link::tls::http(sillok_link::tls::Mode::Strict, None) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let mut sender = Apple {
+            key: match EncodingKey::from_secret(b"unused") {
+                Ok(value) => Arc::new(value),
+                Err(_) => return Err(Error::Invalid),
+            },
+            team: String::new(),
+            kid: String::new(),
+            topic: "dev.cyh.sillok".to_owned(),
+            host: "https://api.sandbox.push.apple.com",
+            bearer: Some(Bearer::new(zeroize::Zeroizing::new("test".to_owned()), 90)),
+        };
+        let request = match sender.request(&http, "ffeeddccbbaa9988").await {
+            Ok(builder) => match builder.build() {
+                Ok(value) => value,
+                Err(_) => return Err(Error::Invalid),
+            },
+            Err(error) => return Err(error),
+        };
+        assert_eq!(
+            request.url().as_str(),
+            "https://api.sandbox.push.apple.com/3/device/ffeeddccbbaa9988"
+        );
+        assert_eq!(request.version(), Version::HTTP_2);
+        for (name, value) in [
+            ("apns-push-type", "background"),
+            ("apns-priority", "5"),
+            ("apns-topic", "dev.cyh.sillok"),
+            ("apns-expiration", "0"),
+            ("apns-collapse-id", "sillok-refresh"),
+        ] {
+            assert!(
+                request
+                    .headers()
+                    .get(name)
+                    .is_some_and(|actual| actual == value)
+            );
+        }
+        let Some(data) = request.body().and_then(reqwest::Body::as_bytes) else {
+            return Err(Error::Invalid);
+        };
+        let body: serde_json::Value = match serde_json::from_slice(data) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        assert_eq!(body, json!({"aps":{"content-available":1}}));
+        Ok(())
+    }
+}

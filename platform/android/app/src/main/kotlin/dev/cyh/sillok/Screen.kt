@@ -155,6 +155,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
         reconcile(force = true)
         core.standby(!app.foreground)
         account = core.account()
+        if (account?.signedIn == true) Push.resume(app)
         pendingCallback?.let { url ->
             pendingCallback = null
             core.callback(url)

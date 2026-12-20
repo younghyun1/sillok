@@ -1,5 +1,6 @@
 package dev.cyh.sillok
 
+import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.cyh.sillok.nativecore.*
@@ -47,6 +48,27 @@ class NativeTests {
             } finally {
                 if (::directory.isInitialized) assertTrue(directory.deleteRecursively())
             }
+        }
+    }
+
+    /** Read the installed package, including library manifest merges, without registering a device. */
+    @Test
+    fun deliveryFlavorMatchesRegistrationProtocol() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val flags = PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS or PackageManager.GET_SERVICES
+        val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        val metadata = requireNotNull(pkg.applicationInfo).metaData
+        val wake = pkg.services.orEmpty().singleOrNull { it.name == ctx.packageName + ".WakeService" }
+        assertFalse(pkg.providers.orEmpty().any { it.name == "com.google.firebase.provider.FirebaseInitProvider" })
+        if (BuildConfig.FLAVOR == "fcm") {
+            assertFalse(requireNotNull(wake).exported)
+            assertTrue(requireNotNull(metadata).getBoolean("firebase_messaging_installation_id_enabled"))
+            assertFalse(metadata.getBoolean("firebase_messaging_auto_init_enabled", true))
+            assertFalse(metadata.getBoolean("firebase_analytics_collection_enabled", true))
+        } else {
+            assertNull(wake)
+            assertFalse(metadata?.containsKey("firebase_messaging_installation_id_enabled") == true)
+            assertFalse(Push.available)
         }
     }
 
