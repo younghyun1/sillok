@@ -61,6 +61,7 @@ pub mod baseline;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod compatibility;
 pub mod directory;
+pub mod download;
 pub mod membership;
 pub mod mirror;
 pub mod pairing;

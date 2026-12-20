@@ -13,7 +13,8 @@ use sillok::vault::{
 use sillok_wire::{
     OBJECT_LIMIT, PAGE_LIMIT,
     directory::{Admission, Head},
-    transfer::Delivery,
+    download::Download,
+    transfer::Range,
 };
 
 pub(crate) enum Page {
@@ -120,14 +121,15 @@ impl Flow {
                 return self.restore(vault, head.scope.stream, review);
             }
             Page::Compare(id, review) => {
-                let page: Delivery = match decode(body) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
+                let range = match review.range() {
+                    Some(range) => range,
+                    None => return Err(Error::Trust),
                 };
-                if page.entries.len() > 1 && body.len() > PAGE_LIMIT {
-                    return Err(Error::Limit);
-                }
-                let review = match vault.compare(*review, page) {
+                let page = match Download::decode(body.as_bytes(), range) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                let review = match vault.compare_page(*review, page) {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),
                 };
@@ -161,18 +163,16 @@ impl Flow {
                 self.round.more = true;
             }
             Page::Receive(pin, through, boundary) => {
-                let page: Delivery = match decode(body) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
+                let range = Range {
+                    generation: pin.cursor.generation,
+                    after: pin.cursor.position,
+                    through: Some(through),
                 };
-                if page.head != through {
-                    return Err(Error::Trust);
-                }
-                match page.next(pin.cursor, body.len()) {
-                    Ok(_) => {}
+                let page = match Download::decode(body.as_bytes(), range) {
+                    Ok(value) => value,
                     Err(error) => return Err(error.into()),
-                }
-                let incoming = match vault.incoming(pin, page) {
+                };
+                let incoming = match vault.incoming_page(pin, page) {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),
                 };

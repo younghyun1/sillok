@@ -127,13 +127,13 @@ impl Active {
             Err(error) => return Err(error),
         };
         while let Some(range) = review.range() {
-            let page = match self.user().page(stream, range).await {
+            let page = match self.user().download(stream, range).await {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
             let next = match self
                 .store
-                .call(move |vault| vault.compare(review, page))
+                .call(move |vault| vault.compare_page(review, page))
                 .await
             {
                 Ok(value) => value,
@@ -153,13 +153,13 @@ impl Active {
             after: pin.cursor.position,
             through: Some(through),
         };
-        let page = match self.user().page(pin.scope.stream, range).await {
+        let page = match self.user().download(pin.scope.stream, range).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let work = match self
             .store
-            .call(move |vault| vault.incoming(pin, page))
+            .call(move |vault| vault.incoming_page(pin, page))
             .await
         {
             Ok(value) => value,

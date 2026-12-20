@@ -12,6 +12,7 @@ use sillok_wire::{
     account::Session,
     authorization::{Exchange, Renew, Start},
     directory::{Admission, Head, ReceiptState},
+    download::Download,
     membership::{SNAPSHOT_LIMIT, Signed},
     protocol::Cursor,
     transfer::{Accepted, Delivery, Range, Upload},
@@ -159,29 +160,40 @@ impl User<'_> {
 
     /// Resume from a captured head. The local database authenticates authors and commits the cursor.
     pub async fn page(&self, id: Uuid, range: Range) -> Result<Delivery> {
-        let request = self.get(&format!("streams/{id}/changes")).query(&range);
-        let page: Delivery = match send(request, OBJECT_LIMIT).await {
+        let downloaded = match self.download(id, range).await {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let size = match serde_json::to_vec(&page) {
+        Ok(downloaded.into_parts().0)
+    }
+
+    /// Send an immutable checked response to the replica. Avoid re-encoding an entire sealed page.
+    pub async fn download(&self, id: Uuid, range: Range) -> Result<Download> {
+        let request = self
+            .get(&format!("streams/{id}/changes"))
+            .query(&range)
+            .timeout(std::time::Duration::from_secs(35));
+        let response = match open(request).await {
             Ok(value) => value,
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
-        match page.next(
-            Cursor {
-                generation: range.generation,
-                position: range.after,
-            },
-            size.len(),
-        ) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
+        let raw = match io::body(response, OBJECT_LIMIT).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let decoded = if raw.len() <= 32 * 1024 {
+            Download::decode(&raw, range)
+        } else {
+            match tokio::task::spawn_blocking(move || Download::decode(&raw, range)).await {
+                Ok(value) => value,
+                Err(_) => return Err(Error::Integrity),
+            }
+        };
+        match decoded {
+            Ok(value) => Ok(value),
+            Err(sillok_wire::Error::Scope) => Err(Error::Integrity),
+            Err(error) => Err(error.into()),
         }
-        if range.through.is_some_and(|head| head != page.head) {
-            return Err(Error::Integrity);
-        }
-        Ok(page)
     }
 
     /// Retrieve an owner-authorized generation change over authenticated HTTPS.

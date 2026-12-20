@@ -7,11 +7,14 @@ use zeroize::Zeroizing;
 
 /// Read only successful responses with a hard cap even for chunked transfers.
 pub async fn read<T: DeserializeOwned>(response: Response, limit: usize) -> Result<T> {
-    match check(response.status()) {
-        Ok(_) => {}
+    let bytes = match body(response, limit).await {
+        Ok(value) => value,
         Err(error) => return Err(error),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => Ok(value),
+        Err(error) => Err(error.into()),
     }
-    collect(response, limit).await
 }
 
 /// Surface explicit trust, authorization and reconciliation failures before consuming a stream.
@@ -27,15 +30,18 @@ pub fn check(status: StatusCode) -> Result<()> {
     Ok(())
 }
 
-/// Consume a single bounded message.
-async fn collect<T: DeserializeOwned>(mut response: Response, limit: usize) -> Result<T> {
-    if response
-        .content_length()
-        .is_some_and(|len| len > limit as u64)
-    {
-        return Err(Error::Limit);
+/// Keep the actual received length available for per-page limits, including chunked responses.
+pub(crate) async fn body(mut response: Response, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
+    match check(response.status()) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
     }
-    let mut bytes = Zeroizing::new(Vec::new());
+    let capacity = match response.content_length() {
+        Some(len) if len > limit as u64 => return Err(Error::Limit),
+        Some(len) => len as usize,
+        None => 0,
+    };
+    let mut bytes = Zeroizing::new(Vec::with_capacity(capacity));
     loop {
         let part = match response.chunk().await {
             Ok(Some(value)) => value,
@@ -47,9 +53,5 @@ async fn collect<T: DeserializeOwned>(mut response: Response, limit: usize) -> R
         }
         bytes.extend_from_slice(&part);
     }
-    let value = match serde_json::from_slice(&bytes) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    Ok(value)
+    Ok(bytes)
 }

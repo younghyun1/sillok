@@ -5,6 +5,7 @@ use rusqlite::params;
 use sillok_core::Error as Domain;
 use sillok_wire::{
     directory::Head,
+    download::Download,
     protocol::Cursor,
     recovery::{Mark, Restoration},
     transfer::{Delivery, Range},
@@ -83,19 +84,29 @@ impl Vault {
         })
     }
 
+    /// A locally supplied page must meet the same continuity and size limits as a network page.
+    pub fn compare(&self, state: Review, page: Delivery) -> Result<Review, Error> {
+        let range = match state.range() {
+            Some(range) => range,
+            None => return Err(Domain::Denied.into()),
+        };
+        let download = match Download::local(page, range) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        self.compare_page(state, download)
+    }
+
     /// One indexed query per page. Compare exact sealed bytes, including independently acknowledged uploads.
-    pub fn compare(&self, mut state: Review, page: Delivery) -> Result<Review, Error> {
+    pub fn compare_page(&self, mut state: Review, download: Download) -> Result<Review, Error> {
+        let (page, next) = download.into_parts();
         let cursor = Cursor {
             generation: state.generation,
             position: state.mark.position,
         };
-        if page.head != state.end.position || page.entries.is_empty() {
+        if page.after != cursor || page.head != state.end.position || page.entries.is_empty() {
             return Err(Domain::Denied.into());
         }
-        let next = match page.next(cursor, 0) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
         let mut digests = Vec::with_capacity(page.entries.len());
         for row in &page.entries {
             let mut hash = blake3::Hasher::new();

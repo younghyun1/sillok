@@ -8,8 +8,9 @@ use sillok_core::{
     task::{Change, Item},
 };
 use sillok_wire::{
+    download::Download,
     protocol::Receipt,
-    transfer::{Accepted, Delivered, Delivery},
+    transfer::{Accepted, Delivered, Delivery, Range},
 };
 use uuid::Uuid;
 
@@ -149,6 +150,7 @@ pub fn apply(v: &mut Vault, id: Uuid, bytes: &[u8]) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    let head = corrupt.head;
     let Some(first) = corrupt.entries.first_mut() else {
         return Err("empty page".into());
     };
@@ -161,12 +163,16 @@ pub fn apply(v: &mut Vault, id: Uuid, bytes: &[u8]) -> Result<()> {
         Err(error) => return Err(error),
     };
     assert_eq!(check, prior);
-    let page: Delivery = match serde_json::from_slice(bytes) {
+    let range = Range {
+        generation: prior.cursor.generation,
+        after: prior.cursor.position,
+        through: None,
+    };
+    let page = match Download::decode(bytes, range) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let head = page.head;
-    let work = match v.incoming(prior, page) {
+    let work = match v.incoming_page(prior, page) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

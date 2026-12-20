@@ -8,6 +8,7 @@ use replica::{
 };
 use sillok::local::network::Kind;
 use sillok_core::{client::Ref, policy::History};
+use sillok_wire::{PAGE_LIMIT, download::Download, transfer::Range};
 use uuid::Uuid;
 
 /// Deleted or superseded content must not leak across a current-items snapshot.
@@ -45,10 +46,30 @@ fn current_grants_only_visible_state_and_rejects_withdrawn_edits() -> Result<()>
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let previous = match upload(&mut a, archive) {
+    let before = match pin(&a, archive) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let mut previous = match upload(&mut a, archive) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    // The two-event page still has a valid proof when padded. Enforce the received byte count.
+    let range = Range {
+        generation: before.cursor.generation,
+        after: before.cursor.position,
+        through: Some(before.cursor.position + 2),
+    };
+    let initial = previous.len();
+    previous.resize(PAGE_LIMIT, b' ');
+    let valid = match Download::decode(&previous, range) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert_eq!(valid.into_parts().0.entries.len(), 2);
+    previous.push(b' ');
+    assert!(Download::decode(&previous, range).is_err());
+    previous.truncate(initial);
     match invite(&mut a, &mut b, archive, History::Current, Kind::Shared) {
         Ok(_) => {}
         Err(error) => return Err(error),

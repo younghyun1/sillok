@@ -8,7 +8,12 @@ use crate::{
 use rusqlite::{params_from_iter, types::Value};
 use sillok_core::{Error as Domain, policy::Role, task::Event};
 use sillok_wire::{
-    PAGE_COUNT, box_key::Key, device::Identity, protocol::Cursor, transfer::Delivery,
+    PAGE_COUNT,
+    box_key::Key,
+    device::Identity,
+    download::Download,
+    protocol::Cursor,
+    transfer::{Delivery, Range},
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -27,6 +32,7 @@ pub struct Incoming {
     pin: Pinned,
     page: Delivery,
     signers: Vec<Signer>,
+    next: Cursor,
 }
 
 /// The writer accepts only verified, non-forgeable projections.
@@ -38,8 +44,23 @@ pub struct Verified {
 }
 
 impl Vault {
-    /// One bounded indexed join avoids one lookup per event or historical epoch.
+    /// Locally supplied pages require the same coverage checks as network downloads.
     pub fn incoming(&self, pin: Pinned, page: Delivery) -> Result<Incoming, Error> {
+        let range = Range {
+            generation: pin.cursor.generation,
+            after: pin.cursor.position,
+            through: None,
+        };
+        let download = match Download::local(page, range) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        self.incoming_page(pin, download)
+    }
+
+    /// One bounded indexed join avoids one lookup per event or historical epoch.
+    pub fn incoming_page(&self, pin: Pinned, download: Download) -> Result<Incoming, Error> {
+        let (page, next) = download.into_parts();
         let current = match keys::pinned(&self.conn, pin.scope.archive, self.account) {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -125,22 +146,19 @@ impl Vault {
         if signers.len() != page.proofs.len() {
             return Err(Domain::Denied.into());
         }
-        Ok(Incoming { pin, page, signers })
+        Ok(Incoming {
+            pin,
+            page,
+            signers,
+            next,
+        })
     }
 }
 
 impl Incoming {
     /// Validate both checkpoint algorithms exactly once per proof, then each individual envelope.
     pub fn verify(self) -> Result<Verified, Error> {
-        let size = match serde_json::to_vec(&self.page) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let next = match self.page.next(self.pin.cursor, size.len()) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        drop(size);
+        let next = self.next;
         for (proof, signer) in self.page.proofs.iter().zip(&self.signers) {
             match proof.verify(&signer.public, proof.scope) {
                 Ok(_) => {}
