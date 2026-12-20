@@ -47,7 +47,7 @@ final class Model {
         switch error {
         case Fault.Invalid(let detail): issue = detail
         case Fault.Access: issue = "Could not open the vault. Check your password or recovery key."
-        case Fault.Conflict: issue = "This item changed. Reopen it before saving."
+        case Fault.Conflict: issue = "This item changed. Compare changes in the editor before saving."
         case Fault.Offline: issue = "Offline. Changes stay on this device until sync resumes."
         case Fault.SignIn: issue = "Sign in to sync."
         case Fault.Denied: issue = "You do not have permission for this change."

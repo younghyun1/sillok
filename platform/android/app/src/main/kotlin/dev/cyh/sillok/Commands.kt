@@ -19,6 +19,7 @@ fun Screen.save() {
     saving = true
     execute {
         try {
+            pendingDraft?.join()
             core.save(draft)
             editor = null
             notice = Notice("Saved")

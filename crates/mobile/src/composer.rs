@@ -11,8 +11,11 @@ use sillok_forms::{
 use std::collections::HashMap;
 use uuid::Uuid;
 
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct Composer {
+    pub slot: String,
+    /// For comparison only. Saves always obtain a fresh original from the vault.
+    pub observed: Option<String>,
     pub explanation: Vec<String>,
     pub identity: ItemRef,
     pub revision: Option<String>,
@@ -68,22 +71,35 @@ fn text(id: Uuid) -> String {
     id.to_string()
 }
 
-impl From<Editor> for Composer {
-    fn from(form: Editor) -> Self {
-        let (explanation, revision, preference) = match form.prior {
-            Some(detail) => (
-                detail.explanation,
-                detail.revision.map(text),
-                detail.alert_version.map(text),
-            ),
-            None => (Vec::new(), None, None),
+impl TryFrom<Editor> for Composer {
+    type Error = Fault;
+
+    fn try_from(form: Editor) -> Result<Self> {
+        let (explanation, revision, preference, observed) = match form.prior {
+            Some(mut detail) => {
+                let explanation = std::mem::take(&mut detail.explanation);
+                detail.repository = None;
+                let data = match serde_json::to_string(&detail) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                (
+                    explanation,
+                    detail.revision.map(text),
+                    detail.alert_version.map(text),
+                    Some(data),
+                )
+            }
+            None => (Vec::new(), None, None, None),
         };
         let s = form.schedule;
         let mut fields = HashMap::with_capacity(FIELDS.len());
         for (field, name) in FIELDS {
             fields.insert(name.into(), s.get(field).into());
         }
-        Self {
+        Ok(Self {
+            slot: text(Uuid::now_v7()),
+            observed,
             explanation,
             identity: ItemRef {
                 archive: text(form.key.archive),
@@ -116,8 +132,8 @@ impl From<Editor> for Composer {
             defer: s.defer,
             follow: s.follow,
             last: s.last,
-            clear_pauses: false,
-        }
+            clear_pauses: s.clear_pauses,
+        })
     }
 }
 
@@ -130,6 +146,7 @@ impl Composer {
             Err(error) => return Err(error),
         };
         if form.key.archive != key.archive
+            || form.base.is_some() && key.item != form.key.item
             || form.base.map(text).as_deref()
                 != (!self.identity.version.is_empty()).then_some(self.identity.version.as_str())
             || old.and_then(|v| v.revision).map(text) != self.revision

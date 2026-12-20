@@ -9,6 +9,7 @@ pub mod code;
 pub mod composer;
 pub mod criteria;
 pub mod definition;
+pub mod drafts;
 pub mod edits;
 pub mod error;
 pub mod gate;

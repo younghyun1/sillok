@@ -6,6 +6,10 @@ struct EditorView: View {
     @State var draft: Composer
     @State private var discard = false
     @State private var saving = false
+    @State private var pending: Task<Void, Never>?
+    @State private var approval = false
+    private var shared: Bool { library.archives.first(where: { $0.archive == draft.identity.archive })?.kind == "shared" }
+    private var stop: Bool { draft.revision != nil && draft.kind != "Chore" }
     @Environment(\.dismiss) private var dismiss
     private var changed: Bool { model.editor != draft }
 
@@ -33,6 +37,8 @@ struct EditorView: View {
                     }
                     if draft.kind != "Chore" { OptionalDay(label: "Due", value: $draft.due) }
                 }
+                if shared { Text("Shared archive · Everyone here can see saved changes.").font(.footnote) }
+                if !draft.identity.version.isEmpty { ReviewEdit(model: model, draft: $draft) }
                 if !draft.explanation.isEmpty {
                     DisclosureGroup("Explain this reminder") {
                         ForEach(draft.explanation, id: \.self) { line in Text(line).font(.callout) }
@@ -68,18 +74,53 @@ struct EditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        saving = true
-                        model.run {
-                            defer { saving = false }
-                            try await model.save(draft)
-                        }
+                        if stop || shared && draft.identity.version.isEmpty { approval = true }
+                        else { finish(.save) }
                     }.disabled(saving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .confirmationDialog("Discard changes?", isPresented: $discard, titleVisibility: .visible) {
-                Button("Discard", role: .destructive) { dismiss() }
+            .disabled(saving)
+            .onChange(of: draft) { _, value in
+                pending?.cancel()
+                pending = model.run {
+                    try await Task.sleep(for: .milliseconds(500))
+                    try Task.checkCancellation()
+                    if !saving { try await model.core.keepDraft(draft: value) }
+                }
+            }
+            .confirmationDialog(stop ? "Stop the routine and cancel future reminders?" : "Share this item with everyone in the archive?",
+                                isPresented: $approval, titleVisibility: .visible) {
+                Button("Save") { finish(.save) }
+            }
+            .confirmationDialog("Keep a draft?", isPresented: $discard, titleVisibility: .visible) {
+                Button("Keep draft") { finish(.keep) }
+                Button("Discard", role: .destructive) { finish(.discard) }
+                Button("Keep editing", role: .cancel) { }
+            } message: {
+                Text("Resume from Add on this device. Drafts are private and do not schedule reminders.")
             }
             .sillokErrors(model)
+        }
+    }
+
+    private enum Decision { case save, keep, discard }
+    private func finish(_ decision: Decision) {
+        guard !saving else { return }
+        saving = true
+        model.run {
+            defer { saving = false }
+            await pending?.value
+            try Task.checkCancellation()
+            switch decision {
+            case .save:
+                try await model.save(draft)
+            case .keep:
+                try await model.core.keepDraft(draft: draft)
+                dismiss()
+            case .discard:
+                try await model.core.discardDraft(archive: draft.identity.archive, slot: draft.slot)
+                dismiss()
+            }
         }
     }
 }

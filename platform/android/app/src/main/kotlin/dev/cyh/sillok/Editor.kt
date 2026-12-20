@@ -9,11 +9,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.cyh.sillok.nativecore.*
+import dev.cyh.sillok.nativecore.Composer
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -23,14 +25,16 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
-    var changed by remember { mutableStateOf(false) }
+    var changed by rememberSaveable { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
+    var approval by remember { mutableStateOf<String?>(null) }
     val book = library.archives.find { it.archive == draft.identity.archive }
     fun apply(value: Composer) {
         changed = true
-        screen.editor = value
+        screen.retain(value)
     }
     fun close() {
+        if (screen.saving) return
         if (changed) discard = true else screen.editor = null
     }
     BackHandler { close() }
@@ -38,12 +42,20 @@ fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = ::close) { Text("Cancel") }
             Text(book?.name.orEmpty(), modifier = Modifier.weight(1f), maxLines = 1)
-            Button(enabled = !screen.saving && draft.title.isNotBlank(), onClick = { screen.save() }) {
+            Button(enabled = !screen.saving && draft.title.isNotBlank(), onClick = {
+                when {
+                    draft.revision != null && draft.kind != "Chore" -> approval = "Stop this routine and cancel its future reminders?"
+                    book?.kind == "shared" && draft.identity.version.isEmpty() -> approval = "Share this new item with everyone in this archive?"
+                    else -> screen.save()
+                }
+            }) {
                 Text(if (screen.saving) "Saving…" else "Save")
             }
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (book?.kind == "shared") Caption("Shared archive · Everyone here can see saved changes")
+            ReviewEdit(screen, draft, ::apply)
             if (draft.explanation.isNotEmpty()) {
                 var expanded by remember(draft.identity) { mutableStateOf(false) }
                 TextButton(onClick = { expanded = !expanded }) {
@@ -91,8 +103,14 @@ fun EditorScreen(screen: Screen, library: Library, draft: Composer) {
             }
         }
     }
-    if (discard) Confirm("Discard changes?", "This edit has not been saved.", "Discard",
-        { discard = false }) { screen.editor = null }
+    approval?.let { message -> Confirm("Save changes?", message, "Save", { approval = null }) { screen.save() } }
+    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Keep a draft?") },
+        text = { Text("Resume from Add on this device. Drafts are private and do not schedule reminders.") },
+        confirmButton = { Button(onClick = { discard = false; screen.dismissEdit(true) }) { Text("Keep draft") } },
+        dismissButton = {
+            TextButton(onClick = { discard = false; screen.dismissEdit(false) }) { Text("Discard") }
+            TextButton(onClick = { discard = false }) { Text("Keep editing") }
+        })
 }
 
 @Composable

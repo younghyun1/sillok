@@ -30,7 +30,31 @@ impl Vault {
         commands: Vec<Mutation>,
         now: Timestamp,
     ) -> Result<i64, Error> {
-        if commands.is_empty() || commands.len() > 128 {
+        self.submit(archive, commands, None, now)
+    }
+
+    /// Consume a single native draft only if all of its mutations succeed.
+    pub fn commit_edit(
+        &mut self,
+        slot: Ref,
+        commands: Vec<Mutation>,
+        now: Timestamp,
+    ) -> Result<i64, Error> {
+        match super::shelf::permitted(&self.conn, self.account, self.profile(), slot) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        self.submit(slot.archive, commands, Some(slot.item), now)
+    }
+
+    fn submit(
+        &mut self,
+        archive: Uuid,
+        commands: Vec<Mutation>,
+        slot: Option<Uuid>,
+        now: Timestamp,
+    ) -> Result<i64, Error> {
+        if commands.is_empty() && slot.is_none() || commands.len() > 128 {
             return Err(Domain::Limit.into());
         }
         let session = Session {
@@ -72,6 +96,15 @@ impl Vault {
             match apply(&tx, &event, session) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
+            }
+        }
+        if let Some(id) = slot {
+            match tx.execute(
+                "DELETE FROM draft WHERE draft_archive_id=?1 AND draft_id=?2",
+                params![archive, id],
+            ) {
+                Ok(_) => {}
+                Err(error) => return Err(error.into()),
             }
         }
         match tx.commit() {

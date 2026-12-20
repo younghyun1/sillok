@@ -146,6 +146,7 @@ private fun Home(screen: Screen, library: Library) {
     if (add) ModalBottomSheet(onDismissRequest = { add = false }) {
         var selected by remember { mutableStateOf(query.archive.ifEmpty { library.personal }) }
         Column(Modifier.padding(20.dp).navigationBarsPadding()) {
+            DraftMenu(screen, library) { add = false }
             Heading("Add to")
             Menu(library.archives.find { it.archive == selected }?.name ?: "Archive",
                 library.archives.map { it.name }) { selected = library.archives[it].archive }

@@ -23,7 +23,7 @@ data class Notice(val text: String, val undo: (() -> Unit)? = null)
 
 fun describe(error: Exception): String = when (error) {
     is Fault.Invalid -> error.detail
-    is Fault.Conflict -> "This item changed. Reopen it before saving."
+    is Fault.Conflict -> "This item changed. Compare changes in the editor before saving."
     is Fault.Offline -> "Offline. Changes stay on this device until sync resumes."
     is Fault.SignIn -> "Sign in to synchronize."
     is Fault.Access -> "Could not open the vault. Check your password or recovery key."
@@ -60,6 +60,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
     var delayChoice by mutableStateOf<SnoozeChoice?>(null)
     var notice by mutableStateOf<Notice?>(null)
     var issue by mutableStateOf<String?>(null)
+    var pendingDraft: Job? = null
     var saving by mutableStateOf(false)
 
     private fun initial() = Browse(
@@ -232,6 +233,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
         notice = null
         favorite = ""
         pendingCallback = null
+        pendingDraft?.cancel()
+        pendingDraft = null
         saving = false
     }
 

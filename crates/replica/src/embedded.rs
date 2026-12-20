@@ -170,6 +170,34 @@ impl Client {
         }
     }
 
+    /// Publish and remove exactly one mobile draft in the same transaction.
+    pub async fn commit_edit(
+        &self,
+        slot: sillok_core::client::Ref,
+        mutations: Vec<sillok_core::client::Mutation>,
+    ) -> Result<()> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(Error::Locked);
+        }
+        let pending = match self
+            .store
+            .call(
+                move |vault| match vault.commit_edit(slot, mutations, Timestamp::now()) {
+                    Ok(_) => vault.pending(),
+                    Err(error) => Err(error),
+                },
+            )
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if let Some(urgent) = pending {
+            self.queue.dirty(urgent);
+        }
+        Ok(())
+    }
+
     /// Apply native writes locally, then inspect priority in the same owner turn.
     pub async fn request(&self, request: Request) -> Result<Reply> {
         if self.closed.load(Ordering::Acquire) {

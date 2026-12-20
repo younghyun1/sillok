@@ -40,7 +40,7 @@ pub struct Choice {
     pub name: String,
 }
 
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, serde::Serialize, serde::Deserialize)]
 pub struct ItemRef {
     pub archive: String,
     pub item: String,

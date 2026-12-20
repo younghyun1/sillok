@@ -87,6 +87,7 @@ mod search;
 pub mod sections;
 pub mod security;
 pub mod selection;
+pub mod shelf;
 mod signed_history;
 pub mod snooze;
 #[cfg(not(target_arch = "wasm32"))]

@@ -89,7 +89,7 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
         return Err(Fault::Failed);
     };
     let identity = row.identity;
-    let stale = match phone
+    let mut stale = match phone
         .compose(
             identity.archive.clone(),
             identity.item.clone(),
@@ -109,6 +109,17 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    stale.title = "Local title".into();
+    let archive = stale.identity.archive.clone();
+    let slot = stale.slot.clone();
+    match phone.keep_draft(stale).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let stale = match phone.resume_draft(archive.clone(), slot.clone()).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     assert!(matches!(phone.save(stale).await, Err(Fault::Conflict)));
     drop(phone);
     // An OS kill releases the writer lock. In-process Drop is asynchronous.
@@ -127,7 +138,40 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
         resumed.rows.first().map(|r| r.title.as_str()),
         Some("Offline")
     );
-    let waiting = replacement.changed(resumed.generation);
+    let labels = match replacement.drafts().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(labels.len(), 1);
+    assert_eq!(
+        labels.first().map(|row| row.title.as_str()),
+        Some("Local title")
+    );
+    let form = match replacement.resume_draft(archive, slot).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let review = match replacement.compare_edit(form).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(!review.overlap);
+    assert_eq!(review.proposal.status, "Active");
+    assert_eq!(review.proposal.title, "Local title");
+    match replacement.save(review.proposal).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let labels = match replacement.drafts().await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(labels.is_empty());
+    let updated = match replacement.agenda(today()).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let waiting = replacement.changed(updated.generation);
     let (result, closed) = tokio::join!(waiting, replacement.seal());
     match closed {
         Ok(_) => {}

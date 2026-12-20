@@ -7,6 +7,7 @@ struct NewItem: View {
     var body: some View {
         NavigationStack {
             List {
+                DraftMenu(model: model, library: library)
                 Picker("Archive", selection: $archive) {
                     ForEach(library.archives, id: \.archive) { Text($0.name).tag($0.archive) }
                 }

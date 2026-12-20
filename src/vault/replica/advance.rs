@@ -143,6 +143,14 @@ impl Vault {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
+        if prior.role.allows(sillok_core::policy::Class::Edit)
+            && !member.role.allows(sillok_core::policy::Class::Edit)
+        {
+            match crate::vault::drafts::withdraw(&tx, id) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let repair = match withdraw::fence(&tx, id, member.role, now, shared) {
             Ok(value) => value,
             Err(error) => return Err(error),

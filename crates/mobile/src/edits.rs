@@ -47,7 +47,7 @@ impl Mobile {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        Ok(form.into())
+        Composer::try_from(form)
     }
 
     /// Preview and save use the same original rule, timezone and membership validation.
@@ -64,6 +64,10 @@ impl Mobile {
     }
 
     pub async fn save(&self, draft: Composer) -> Result<()> {
+        let slot = match draft.location() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         let (mut form, device, shared) = match self.resolve(draft).await {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -72,14 +76,15 @@ impl Mobile {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        if mutations.is_empty() {
-            return Ok(());
+        let client = match self.client().await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match client.commit_edit(slot, mutations).await {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
         }
-        self.write(Request::Save {
-            archive: form.key.archive,
-            mutations,
-        })
-        .await
+        Ok(())
     }
 }
 
