@@ -59,7 +59,7 @@ impl Vault {
         let row = match self
             .conn
             .query_row(
-                "SELECT connection_origin,connection_strict FROM connection",
+                "SELECT connection_origin,connection_strict FROM connection WHERE connection_bound=1",
                 [],
                 |r| <(String, bool)>::try_from(r),
             )
@@ -106,7 +106,7 @@ impl Vault {
         if self.account != session.account {
             let used: bool = match tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM ledger) OR EXISTS(SELECT 1 FROM destination)
-                OR EXISTS(SELECT 1 FROM connection) OR EXISTS(SELECT 1 FROM membership)",
+                OR EXISTS(SELECT 1 FROM connection WHERE connection_bound=1) OR EXISTS(SELECT 1 FROM membership)",
                 [],
                 |r| r.get(0),
             ) {
@@ -145,8 +145,8 @@ impl Vault {
                 Err(error) => return Err(error.into()),
             }
         }
-        match tx.execute("INSERT INTO connection(connection_id,connection_origin,connection_strict) VALUES(1,?1,?2)
-            ON CONFLICT(connection_id) DO UPDATE SET connection_strict=?2,connection_error=NULL",params![origin,strict]) {
+        match tx.execute("INSERT INTO connection(connection_id,connection_origin,connection_strict,connection_bound) VALUES(1,?1,?2,1)
+            ON CONFLICT(connection_id) DO UPDATE SET connection_origin=?1,connection_strict=?2,connection_bound=1,connection_error=NULL",params![origin,strict]) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }

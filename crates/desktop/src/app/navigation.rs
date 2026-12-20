@@ -140,6 +140,10 @@ impl App {
         self.panel = panel;
         self.error = None;
         match panel {
+            Panel::Share => {
+                self.share.choose(self.target());
+                return self.connections();
+            }
             Panel::Settings => return self.call(Job::Diagnostics, Request::Diagnostics),
             Panel::Editor => return self.show_editor(),
             Panel::Organize => self.organizer.archive = Some(self.target()),
@@ -154,6 +158,12 @@ impl App {
             return Task::none();
         }
         match self.panel {
+            Panel::Share => {
+                if self.share.confirm.take().is_none() {
+                    self.share = Default::default();
+                    self.panel = Panel::Main;
+                }
+            }
             Panel::ConfirmDelete => self.panel = Panel::Editor,
             Panel::Main if self.search => return self.navigate(Ui::Clear),
             Panel::Main => self.bulk.clear(),

@@ -213,6 +213,7 @@ impl Worker {
             }
             Control::Cancel => {
                 self.login = None;
+                self.status(self.live.is_some(), None).await;
                 Ok(Response::Done)
             }
             Control::Transport { quic } => {

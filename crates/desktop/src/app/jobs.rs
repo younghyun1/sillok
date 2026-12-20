@@ -12,6 +12,9 @@ use std::time::Duration;
 
 /// Track what a response is allowed to change.
 pub enum Job {
+    Connections(u64),
+    Peers(u64, uuid::Uuid),
+    Network,
     Inspect,
     Unlock,
     Watch,

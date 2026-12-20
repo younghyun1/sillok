@@ -34,7 +34,7 @@ pub fn view(app: &App) -> View<'_> {
         Panel::Menu => library::sidebar(app),
         Panel::Timeline => timeline::view(app),
         Panel::Settings => sheet(app, preferences::settings(app), 620),
-        Panel::Share => sheet(app, preferences::connections(app), 620),
+        Panel::Share => sheet(app, super::share::view(app), 620),
         Panel::Organize => sheet(app, organizer::view(app), 740),
         Panel::Bulk => sheet(app, tools::bulk(app), 600),
         Panel::Export | Panel::ConfirmDelete | Panel::ConfirmLock => {

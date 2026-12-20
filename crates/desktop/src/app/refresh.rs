@@ -49,7 +49,15 @@ impl App {
         } else {
             Task::none()
         };
-        Task::batch([task, self.watch()])
+        if self.panel == Panel::Share
+            && self
+                .share
+                .selected
+                .is_none_or(|id| self.archive(id).is_none())
+        {
+            self.share.choose(self.target());
+        }
+        Task::batch([task, self.watch(), self.connections()])
     }
 
     /// A lock clears all rendered data and invalidates outstanding asynchronous completions.

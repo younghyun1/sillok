@@ -180,6 +180,14 @@ pub(crate) async fn begin(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    let approved = relay.origin.as_str().to_owned();
+    match store
+        .call(move |vault| vault.signing_in(&approved, strict))
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     let invite = invite.map(Zeroizing::new);
     let future = Box::pin(async move {
         let mut code = match callback.receive(&pending.state).await {

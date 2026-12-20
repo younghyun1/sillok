@@ -15,6 +15,7 @@ pub mod model;
 pub mod motion;
 pub mod mutations;
 pub mod navigation;
+pub mod network;
 pub mod parse;
 pub mod preferences;
 pub mod receive;
@@ -22,5 +23,6 @@ pub mod reduce;
 pub mod refresh;
 pub mod reports;
 pub mod schedule;
+pub mod sharing;
 #[cfg(test)]
 mod tests;

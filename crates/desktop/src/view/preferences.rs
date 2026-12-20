@@ -2,8 +2,6 @@
 
 use crate::{
     app::{
-        catalog::CatalogEdit,
-        edit::Field,
         events::{Panel, Setting as S, Ui},
         model::App,
         preferences::Appearance as A,
@@ -76,38 +74,4 @@ pub fn settings(app: &App) -> View<'_> {
         .push(rule::horizontal(1)).push(heading("Keyboard",17))
         .push(small("Ctrl or ⌘ with N adds a task, K searches all archives, F filters this view, Enter saves, and L locks. Type > in search for commands. Arrows select rows. Space checks in. Shift-click selects a range."))
         .push(small(format!("Sillok {} · {}",env!("CARGO_PKG_VERSION"),app.query.zone))).into()
-}
-
-/// Profiles may keep purely local archives even when a relay is configured.
-pub fn connections(app: &App) -> View<'_> {
-    let mut form=column![panel_title("Accounts and archives"),small("Together shows all accessible archives on this device. Each one keeps separate keys, membership and history.")].spacing(14);
-    if let Some(state) = &app.session {
-        form = form
-            .push(small(format!("Account · {}", state.account)))
-            .push(small(format!("Device · {}", state.device)));
-        for archive in &state.archives {
-            let label = format!(
-                "{} · {} · {:?}{}",
-                archive.name,
-                archive.kind,
-                archive.role,
-                if archive.partial {
-                    " · partial history"
-                } else {
-                    ""
-                }
-            );
-            form = form.push(action(
-                icon::archive(),
-                label,
-                Ui::Scope(Some(archive.scope.archive)),
-                Kind::Quiet,
-            ));
-        }
-    }
-    form.push(rule::horizontal(1)).push(heading("Create an archive",17))
-        .push(field("Name","Household",&app.organizer.archive_name,|v|Ui::Field(Field::ArchiveName,v)))
-        .push(row![labelled("Private",Ui::Organize(CatalogEdit::CreateArchive(false)),Kind::Outline),
-            labelled("Shared list",Ui::Organize(CatalogEdit::CreateArchive(true)),Kind::Primary)].spacing(8).wrap())
-        .push(small("Creating a shared list does not invite anyone. Choose each member and history policy separately.")).into()
 }

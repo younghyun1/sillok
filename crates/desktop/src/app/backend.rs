@@ -115,6 +115,22 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
+            if let sillok::local::api::Reply::Network(sillok::local::network::Response::Browser {
+                url,
+            }) = &reply
+            {
+                if !matches!(&*request, Request::Network(c) if matches!(**c,sillok::local::network::Control::Connect{..}))
+                    || !url.starts_with("https://")
+                {
+                    return Err(unexpected());
+                }
+                if webbrowser::open(url).is_err() {
+                    return Err(Error::operation(
+                        "browser",
+                        "Cannot open the browser. Check your default browser and try again.",
+                    ));
+                }
+            }
             Ok(Payload::Reply(reply))
         }
     }

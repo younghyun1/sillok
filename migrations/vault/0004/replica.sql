@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS connection (
     connection_origin TEXT NOT NULL CHECK(length(connection_origin) BETWEEN 1 AND 2048),
     connection_strict INTEGER NOT NULL CHECK(connection_strict IN (0,1)),
     connection_online INTEGER NOT NULL DEFAULT 0 CHECK(connection_online IN (0,1)),
+    connection_bound INTEGER NOT NULL DEFAULT 0 CHECK(connection_bound IN (0,1)),
     connection_quic INTEGER NOT NULL DEFAULT 0 CHECK(connection_quic IN (0,1)),
     connection_error TEXT
 ) STRICT;

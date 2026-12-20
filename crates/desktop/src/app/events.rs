@@ -79,6 +79,7 @@ pub enum Setting {
 
 #[derive(Clone)]
 pub enum Ui {
+    Link(super::sharing::Link),
     Gate(GateInput),
     SubmitGate,
     Keychain,

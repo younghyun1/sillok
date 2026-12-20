@@ -18,6 +18,8 @@ sillok.workspace = true
 sillok-core.workspace = true
 sillok-wire.workspace = true
 iced = { version = "0.14.0", default-features = false, features = ["advanced", "advanced-shaping", "canvas", "crisp", "lazy", "image-without-codecs", "tokio", "x11", "wayland", "linux-theme-detection"] }
+qrcode = { version = "0.15.0", default-features = false }
+webbrowser = {version = "1.2.8", default-features = false}
 image.workspace = true
 jiff.workspace = true
 serde.workspace = true

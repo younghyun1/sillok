@@ -4,6 +4,36 @@ use crate::{error::SillokError as Error, vault::profile::Vault};
 use rusqlite::{TransactionBehavior, params};
 
 impl Vault {
+    /// Surface browser denial or timeout even if no session has succeeded for this profile yet.
+    pub fn signing_in(&mut self, origin: &str, strict: bool) -> Result<(), Error> {
+        match self.check_origin(origin, strict) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        let tx = match self.conn.transaction() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match tx.execute("INSERT INTO connection(connection_id,connection_origin,connection_strict,connection_error)
+            VALUES(1,?1,?2,'waiting_for_browser') ON CONFLICT(connection_id) DO UPDATE SET
+            connection_origin=?1,connection_strict=?2,connection_error='waiting_for_browser'",params![origin,strict]) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        match tx.execute(
+            "UPDATE profile SET profile_generation=profile_generation+1",
+            [],
+        ) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        match tx.commit() {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        Ok(())
+    }
+
     /// Remove bearer material immediately, retaining pinned scopes and queued encrypted work.
     pub fn forget_session(&mut self) -> Result<(), Error> {
         let tx = match self

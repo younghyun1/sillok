@@ -17,6 +17,13 @@ impl App {
         if matches!(job,Job::Page(r)|Job::Report(r) if r!=self.revision) {
             return Task::none();
         }
+        if matches!(job, Job::Network) {
+            self.connecting = false;
+        }
+        if matches!(job, Job::Connections(r)|Job::Peers(r,_) if self.panel!=Panel::Share||r!=self.link_revision)
+        {
+            return Task::none();
+        }
         if matches!(job, Job::Watch) {
             self.watching = false;
         }
@@ -38,6 +45,30 @@ impl App {
             (Job::Inspect | Job::Unlock | Job::Metadata, Reply::State(state)) => {
                 self.metadata(state)
             }
+            (Job::Connections(revision), Reply::Connections(value)) => {
+                if let Some(state) = &self.session {
+                    self.share.load(
+                        value,
+                        sillok_wire::directory::Address {
+                            account: state.account,
+                            device: state.device,
+                        },
+                    );
+                }
+                if self.share.tab == super::sharing::Tab::Archives
+                    && let Some(id) = self.share.selected
+                {
+                    return self.call(Job::Peers(revision, id), Request::Members(id));
+                }
+                Task::none()
+            }
+            (Job::Peers(_, id), Reply::Members(peers)) => {
+                if self.share.selected == Some(id) {
+                    self.share.peers = peers;
+                }
+                Task::none()
+            }
+            (Job::Network, Reply::Network(value)) => self.network_reply(value),
             (Job::Settings, Reply::Draft(value)) => self.apply_settings(value),
             (Job::RestoreDraft, Reply::Draft(value)) => self.restore_draft(value),
             (Job::Watch, Reply::Changed(_)) => self.call(Job::Metadata, Request::State),
@@ -113,6 +144,9 @@ impl App {
         let mut tasks = Vec::with_capacity(6);
         if let Reply::Archive(id) = reply {
             self.select_archive(id);
+            if self.panel == Panel::Share {
+                self.share.choose(id);
+            }
         }
         if write.close {
             tasks.push(self.discard());

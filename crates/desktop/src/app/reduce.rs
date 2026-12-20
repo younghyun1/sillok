@@ -70,7 +70,23 @@ impl App {
             }
             return Task::none();
         }
+        if self.panel == Panel::Share
+            && !matches!(
+                intent,
+                Ui::Link(_)
+                    | Ui::CloseMessage
+                    | Ui::Back
+                    | Ui::Field(..)
+                    | Ui::Organize(_)
+                    | Ui::Retry
+                    | Ui::Rail(_)
+                    | Ui::Scrolled(_)
+            )
+        {
+            self.share = Default::default();
+        }
         match intent {
+            Ui::Link(value) => return self.link(value),
             Ui::Panel(panel) => return self.panel(panel),
             Ui::Back => return self.back(),
             Ui::Retry => {
