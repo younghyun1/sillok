@@ -66,6 +66,27 @@ fn write(dir: &Path, name: &str, value: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Pair the password used by PostgreSQL setup with a socket-only client credential.
+fn role_files(dir: &Path, role: &str) -> io::Result<()> {
+    let secret = match token() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match write(dir, &format!("{role}.secret"), &secret) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let dsn = Zeroizing::new(format!(
+        "host=/var/run/postgresql dbname=sillok user=sillok_{role} password={}",
+        secret.as_str()
+    ));
+    match write(dir, &format!("{role}.dsn"), &dsn) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    Ok(())
+}
+
 /// Provision per-role random credentials and a dedicated socket. Never place DSNs in arguments.
 fn database(dir: &Path) -> io::Result<()> {
     let admin = match token() {
@@ -81,19 +102,7 @@ fn database(dir: &Path) -> io::Result<()> {
         Err(error) => return Err(error),
     }
     for role in ["runtime", "migrator"] {
-        let secret = match token() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        match write(dir, &format!("{role}.secret"), &secret) {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        let dsn = Zeroizing::new(format!(
-            "host=/var/run/postgresql dbname=sillok user=sillok_{role} password={}",
-            secret.as_str()
-        ));
-        match write(dir, &format!("{role}.dsn"), &dsn) {
+        match role_files(dir, role) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
@@ -101,16 +110,12 @@ fn database(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Refuse pre-existing destinations so rotation never accidentally strands a running installation.
-pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
+/// Refuse existing paths and version-controlled parents for all provisioning commands.
+fn private_directory(directory: &Path) -> io::Result<&str> {
     if !cfg!(unix) {
         return Err(io::Error::other(
             "Use a Unix host for private deployment files",
         ));
-    }
-    match origin(app) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
     }
     let parent = match directory.parent() {
         Some(value) if directory.is_absolute() => value,
@@ -143,6 +148,48 @@ pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    Ok(path)
+}
+
+/// Issue only the temporary credential. Normal Compose deployments never mount it.
+pub(crate) fn recovery(directory: &Path) -> io::Result<()> {
+    let path = match private_directory(directory) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match write(directory, ".gitignore", "*\n") {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    match role_files(directory, "recovery") {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    // Give each restore its own data and socket volumes, even on the same Docker host.
+    let mut id = [0u8; 8];
+    if getrandom::fill(&mut id).is_err() {
+        return Err(io::Error::other("Secure random generator unavailable"));
+    }
+    let project = data_encoding::HEXLOWER.encode(&id);
+    write(
+        directory,
+        "recovery.env",
+        &format!(
+            "SILLOK_RECOVERY_SECRETS='{path}'\nSILLOK_RECOVERY_PROJECT=sillok-restore-{project}\n"
+        ),
+    )
+}
+
+/// Provision a relay once. Never replace credentials of a running installation.
+pub(crate) fn create(directory: &Path, app: &str) -> io::Result<()> {
+    match origin(app) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    let path = match private_directory(directory) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     match database(directory) {
         Ok(_) => {}
         Err(error) => return Err(error),

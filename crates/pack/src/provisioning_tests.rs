@@ -75,3 +75,47 @@ fn deployment_is_exclusive_and_separates_secrets() -> io::Result<()> {
     assert!(secret.as_bytes() != runtime && secret.as_bytes() != migration);
     Ok(())
 }
+
+#[test]
+fn recovery_is_temporary_and_separate_from_service_secrets() -> io::Result<()> {
+    let dir = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let normal = dir.path().join("server");
+    let isolated = dir.path().join("recovery");
+    match deploy::create(&normal, "https://sillok.example.org") {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    assert!(!normal.join("recovery.dsn").exists());
+    assert!(deploy::recovery(&normal).is_err());
+    match deploy::recovery(&isolated) {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    assert!(deploy::recovery(&isolated).is_err());
+    let metadata = match isolated.metadata() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+    let env = match fs::read_to_string(isolated.join("recovery.env")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let dsn = match fs::read_to_string(isolated.join("recovery.dsn")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let password = match fs::read_to_string(isolated.join("recovery.secret")) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(password.len(), 43);
+    assert!(dsn.contains("user=sillok_recovery") && dsn.ends_with(&password));
+    assert!(env.starts_with("SILLOK_RECOVERY_SECRETS=") && !env.contains(&password));
+    assert!(env.contains("SILLOK_RECOVERY_PROJECT=sillok-restore-"));
+    assert!(!isolated.join("account.key").exists() && !isolated.join("runtime.dsn").exists());
+    Ok(())
+}

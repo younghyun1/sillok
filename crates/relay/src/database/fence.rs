@@ -4,8 +4,8 @@ use super::{
     connect::Database,
     model::Stream,
     schema::{
-        ack, audit, challenge, endpoint, enrollment, login, maintenance as m, recovery as r,
-        stream as s,
+        ack, audit, backup_code, challenge, endpoint, enrollment, login, maintenance as m,
+        recovery as r, stream as s,
     },
     scope,
 };
@@ -70,6 +70,11 @@ impl Offline {
                     Err(error) => return Err(error.into()),
                 }
                 match diesel::delete(challenge::table).execute(cx).await {
+                    Ok(_) => {}
+                    Err(error) => return Err(error.into()),
+                }
+                // A code spent after the backup must never become usable a second time.
+                match diesel::delete(backup_code::table).execute(cx).await {
                     Ok(_) => {}
                     Err(error) => return Err(error.into()),
                 }

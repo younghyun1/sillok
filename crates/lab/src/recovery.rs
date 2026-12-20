@@ -13,7 +13,7 @@ use sillok_relay::database::{
     model::Principal,
     pages, scope, sessions, streams,
 };
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 use uuid::Uuid;
 
 /// Append a byte to a copy. Rejection at EOF must roll back the previously inserted object too.
@@ -163,6 +163,7 @@ pub async fn exercise(
     owner: &Installation,
     peer: &Installation,
 ) -> Result<()> {
+    let cluster = Arc::new(cluster);
     let result = restore(&cluster, stream, owner, peer).await;
     match tokio::task::spawn_blocking(move || drop(cluster)).await {
         Ok(_) => {}
@@ -173,16 +174,23 @@ pub async fn exercise(
 
 /// The owner supplies the fourth sealed object, originally signed by the participant.
 async fn restore(
-    cluster: &Cluster,
+    cluster: &Arc<Cluster>,
     stream: Uuid,
     owner: &Installation,
     peer: &Installation,
 ) -> Result<()> {
     let runtime = cluster.connect("sillok_runtime");
-    if Offline::open(&runtime).await.is_ok() {
-        return Err(anyhow::anyhow!("runtime can open privileged recovery"));
+    for role in ["sillok_runtime", "sillok_migrator", "sillok_bootstrap"] {
+        if Offline::open(&cluster.connect(role)).await.is_ok() {
+            return Err(anyhow::anyhow!("unexpected privileged recovery for {role}"));
+        }
     }
-    let admin = cluster.connect("sillok_bootstrap");
+    if cluster.connect("sillok_recovery").pool().await.is_ok() {
+        return Err(anyhow::anyhow!(
+            "restore credential allowed service startup"
+        ));
+    }
+    let admin = cluster.connect("sillok_recovery");
     let mut offline = match Offline::open(&admin).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -191,7 +199,7 @@ async fn restore(
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    if count != 1 || runtime.pool().await.is_ok() {
+    if count != 1 || runtime.pool().await.is_ok() || offline.fence().await.is_ok() {
         return Err(anyhow::anyhow!("missing recovery fence"));
     }
     let issue = match offline.challenge(stream).await {
@@ -259,6 +267,13 @@ async fn restore(
         return Err(anyhow::anyhow!("pending recovery after completion"));
     }
     drop(offline);
+    match Arc::clone(cluster).retire_recovery().await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
+    if Offline::open(&admin).await.is_ok() {
+        return Err(anyhow::anyhow!("restore credential survived teardown"));
+    }
     let pool = match cluster.connect("sillok_runtime").pool().await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),

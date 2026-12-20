@@ -88,7 +88,37 @@ impl Cluster {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
-            Self::launch(dir, data)
+            let restored = match Self::launch(dir, data) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            // The disposable postmaster trusts only clients inside its private temporary directory.
+            match restored.exec("sillok_bootstrap", "sillok", concat!(
+                include_str!("../../../deployment/postgresql/recovery.sql"),
+                "ALTER ROLE sillok_recovery LOGIN;",
+                "DO $check$ BEGIN IF NOT EXISTS (SELECT FROM backup_code) THEN RAISE EXCEPTION 'missing code fixture'; END IF; END $check$;",
+            )) {
+                Ok(_) => {}
+                Err(error) => return Err(error),
+            }
+            Ok(restored)
+        });
+        match work.await {
+            Ok(value) => value,
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Verify one-use material is gone before revoking the temporary role.
+    pub async fn retire_recovery(self: std::sync::Arc<Self>) -> Result<()> {
+        let work = tokio::task::spawn_blocking(move || {
+            self.exec("sillok_bootstrap", "sillok", concat!(
+                "DO $check$ BEGIN IF EXISTS (SELECT FROM backup_code) OR EXISTS (SELECT FROM login WHERE login_revoked IS NULL) ",
+                "OR EXISTS (SELECT FROM enrollment WHERE enrollment_used IS NULL) OR EXISTS (SELECT FROM challenge) ",
+                "OR EXISTS (SELECT FROM endpoint) OR EXISTS (SELECT FROM ack) ",
+                "THEN RAISE EXCEPTION 'stale state after restore'; END IF; END $check$;",
+                include_str!("../../../deployment/postgresql/recovery-end.sql"),
+            ))
         });
         match work.await {
             Ok(value) => value,

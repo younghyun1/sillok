@@ -1,0 +1,49 @@
+# Standalone offline restore. The PostgreSQL entrypoint refuses an empty volume.
+name: ${SILLOK_RECOVERY_PROJECT:?Use a fresh recovery.env file}
+services:
+  postgres:
+    extends:
+      file: compose.postgres.yaml
+      service: postgres
+    user: postgres
+    entrypoint: [postgres]
+    command: ["-c", "listen_addresses=", "-c", "password_encryption=scram-sha-256"]
+    environment: !override {}
+    restart: "no"
+    secrets: !override [admin, recovery_password]
+    volumes: !override
+      - data:/var/lib/postgresql
+      - socket:/var/run/postgresql
+      - ./postgresql/recovery.sql:/opt/sillok/recovery.sql:ro
+      - ./postgresql/recovery-password.sql:/opt/sillok/recovery-password.sql:ro
+      - ./postgresql/recovery-end.sql:/opt/sillok/recovery-end.sql:ro
+  recovery:
+    profiles: [admin]
+    image: sillok-relay:${SILLOK_TAG:-2.0.0-alpha.1}
+    user: "${SILLOK_UID:-65532}:${SILLOK_GID:-65532}"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    logging: {driver: none}
+    command: [restore-list]
+    environment:
+      SILLOK_DATABASE_TLS: unix
+      SILLOK_RECOVERY_URL_FILE: /run/secrets/recovery
+    volumes:
+      - socket:/var/run/postgresql:ro
+    secrets: [recovery]
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  data:
+  socket:
+secrets:
+  admin:
+    file: ${SILLOK_SECRETS:?Set the deployment directory}/database.secret
+  recovery_password:
+    file: ${SILLOK_RECOVERY_SECRETS:?Set the temporary recovery directory}/recovery.secret
+  recovery:
+    file: ${SILLOK_RECOVERY_SECRETS}/recovery.dsn

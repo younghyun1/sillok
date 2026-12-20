@@ -20,6 +20,8 @@ extern "SQL" {
     fn current_setting(setting: Text) -> Text;
     fn row_security_active(table_name: Text) -> Bool;
     fn has_table_privilege(table_name: Text, privilege: Text) -> Bool;
+    fn has_column_privilege(table_name: Text, column_name: Text, privilege: Text) -> Bool;
+    fn has_any_column_privilege(table_name: Text, privilege: Text) -> Bool;
 }
 
 /// Refuse a pre-18 cluster, bypass privileges, missing RLS or a migration/owner connection.
@@ -262,8 +264,14 @@ impl Principal {
 
 /// A maintenance credential must see all streams, including empty and unrelated ones.
 pub(super) async fn privileged(cx: &mut Pg) -> Result<()> {
-    let filtered = match diesel::select(
-        row_security_active("public.stream").or(row_security_active("public.recovery")),
+    // Reject owner and administrator credentials even on an isolated restore.
+    let forbidden = match diesel::select(
+        row_security_active("public.stream")
+            .or(row_security_active("public.recovery"))
+            .or(has_table_privilege("public.stream", "TRUNCATE"))
+            .or(has_any_column_privilege("public.authenticator", "SELECT"))
+            .or(has_any_column_privilege("public.passkey", "SELECT"))
+            .or(has_column_privilege("public.recovery", "recovery_body", "UPDATE").eq(false)),
     )
     .get_result::<bool>(cx)
     .await
@@ -271,7 +279,7 @@ pub(super) async fn privileged(cx: &mut Pg) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    if filtered {
+    if forbidden {
         return Err(Error::Forbidden);
     }
     Ok(())

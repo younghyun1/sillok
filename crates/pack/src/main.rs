@@ -34,6 +34,11 @@ enum Action {
         #[arg(long)]
         origin: String,
     },
+    /// Create disposable socket credentials for an isolated database restore.
+    ConfigureRecovery {
+        #[arg(long)]
+        directory: std::path::PathBuf,
+    },
     /// Add an independent cache credential to an existing private deployment.
     ConfigureValkey {
         #[arg(long)]
@@ -70,25 +75,22 @@ fn main() -> ExitCode {
 
 /// Resolve the repository once, independent of the caller's working directory.
 fn execute(command: Action) -> io::Result<()> {
-    if let Action::ConfigureValkey { ref directory } = command {
-        return deploy::valkey(directory);
-    }
-    if let Action::Configure {
-        ref directory,
-        ref origin,
-    } = command
-    {
-        return deploy::create(directory, origin);
-    }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    match env::set_current_dir(path) {
-        Ok(_) => {}
-        Err(error) => return Err(error),
+    if !matches!(
+        &command,
+        Action::ConfigureRecovery { .. }
+            | Action::ConfigureValkey { .. }
+            | Action::Configure { .. }
+    ) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        match env::set_current_dir(path) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
     }
     match command {
-        Action::ConfigureValkey { .. } | Action::Configure { .. } => {
-            Err(io::Error::other("Unexpected provisioning state"))
-        }
+        Action::ConfigureRecovery { directory } => deploy::recovery(&directory),
+        Action::ConfigureValkey { directory } => deploy::valkey(&directory),
+        Action::Configure { directory, origin } => deploy::create(&directory, &origin),
         Action::Relay { web } => relay::stage(web),
         Action::Desktop { gpu, layout_only } => desktop::stage(gpu, layout_only),
         Action::Bindings => {
