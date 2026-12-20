@@ -37,6 +37,8 @@ pub struct Head {
     pub joined: i64,
     pub accepted: bool,
     pub acknowledged: i64,
+    /// An owner must remove retired keys before further publication.
+    pub blocked: bool,
 }
 
 /// A returning device can replay every authorized signed membership transition in order.
@@ -89,4 +91,58 @@ pub fn validate(heads: &[Head]) -> crate::Result<()> {
         }
     }
     Ok(())
+}
+/// Signed-in accounts may inspect the public identities of their own installations, even before pairing.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Installation {
+    pub device: Uuid,
+    pub fingerprint: String,
+    pub created_ms: i64,
+}
+
+/// A hold names a device already in the local signed roster. The relay cannot authorize its removal.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hold {
+    pub stream: Uuid,
+    pub device: Uuid,
+}
+
+/// Freshly fetched, never cached as a root of trust.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inventory {
+    pub devices: Vec<Installation>,
+    pub holds: Vec<Hold>,
+}
+
+impl Inventory {
+    /// Reject a malformed directory before it can be used to construct a confirmation.
+    pub fn validate(&self, current: Uuid) -> crate::Result<()> {
+        let mut ids = std::collections::BTreeSet::new();
+        let mut entries = std::collections::BTreeSet::new();
+        if self.devices.len() > 48
+            || self.holds.len() > 256 * crate::membership::DEVICE_LIMIT
+            || self.devices.iter().any(|d| {
+                d.device.is_nil()
+                    || !ids.insert(d.device)
+                    || d.fingerprint.len() != 64
+                    || !d
+                        .fingerprint
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            })
+            || !ids.contains(&current)
+            || self.holds.iter().any(|h| {
+                h.device.is_nil()
+                    || h.stream.is_nil()
+                    || ids.contains(&h.device)
+                    || !entries.insert((h.stream, h.device))
+            })
+        {
+            return Err(crate::Error::Scope);
+        }
+        Ok(())
+    }
 }

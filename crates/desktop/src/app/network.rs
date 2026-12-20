@@ -41,12 +41,17 @@ impl App {
             return self.call(Job::Metadata, Request::State);
         }
         let notice = match value {
+            Response::Inventory { inventory } => {
+                self.share.inventory = Some(inventory);
+                "Device list refreshed"
+            }
             Response::Browser { .. } => "Finish signing in in your browser.",
             Response::Enrollment { token } => {
                 self.share.enrollment = Zeroizing::new(token);
                 "Account code ready. Keep it private."
             }
             Response::Published { scope, pin } => {
+                self.share.inventory = None;
                 if let Some(c) = &self.share.info {
                     self.share.approval = Approval {
                         stream: scope.stream,
@@ -74,6 +79,7 @@ impl App {
                 "The full fingerprint matches"
             }
             Response::Done => {
+                self.share.inventory = None;
                 self.share.remote.clear();
                 self.share.proof.clear();
                 self.share.name.clear();
@@ -99,6 +105,7 @@ impl App {
             None => return Task::none(),
         };
         match action {
+            Link::Inventory => return self.control(Control::Inventory),
             Link::Tab(tab) => {
                 form.tab = tab;
                 form.token = Zeroizing::default();
@@ -220,6 +227,11 @@ impl App {
                 transfer,
             },
             Operation::Remove(address) => Control::Remove { archive, address },
+            Operation::Retire(scope) => Control::Retire {
+                archive: scope.archive,
+                epoch: scope.epoch,
+                devices: form.retired(scope.stream).collect(),
+            },
             Operation::Revoke(device) => Control::Revoke { device },
             Operation::DisableGit => Control::Git {
                 archive,

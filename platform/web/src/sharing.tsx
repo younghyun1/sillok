@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { Access, Archive, Connections, Kind, Offer, Peer, Role } from "./model.ts";
+import { Devices } from "./devices.tsx";
 import type { ControlAction } from "./account.tsx";
 import { approval, Pairing, recipient } from "./pairing.tsx";
 import { useWorkspace } from "./workspace.tsx";
@@ -30,6 +31,7 @@ export function Sharing(props: Props) {
       <small>Give this public code to an archive owner in person or through another trusted channel.</small>
       <Pairing value={code()} />
     </section>
+    <Devices control={props.control}/>
     <Show when={props.info.invitations.length}>
       <section class="panel stack">
         <h2>Invitations</h2>

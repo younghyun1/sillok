@@ -33,6 +33,7 @@ pub enum Operation {
     },
     Remove(Address),
     Revoke(Uuid),
+    Retire(sillok_core::policy::Scope),
     DisableGit,
     Grant,
     Enroll,
@@ -49,7 +50,8 @@ impl Operation {
             Self::Access{account,transfer:true,..} => format!("Transfer ownership to {account}? Your account becomes an editor. Keys rotate for all devices."),
             Self::Access{account,role,..} => format!("Set all devices of {account} to {role:?} and rotate keys? Historical access stays unchanged."),
             Self::Remove(address)=>format!("Remove device {} and rotate this archive’s key? Its downloaded copies remain readable.",address.device),
-            Self::Revoke(id)=>format!("Revoke device {id} for the whole account? Remove it from each archive to rotate keys."),
+            Self::Revoke(id)=>format!("Permanently revoke device {id}? This stops uploads to its archives until an owner rotates their keys. Check that another owner holds a usable copy. Earlier downloads remain readable."),
+            Self::Retire(_)=>"Check these device IDs against your records. Remove them from this archive and rotate its key? Already sealed edits that never reached the service will stay isolated here.".into(),
             Self::DisableGit=>"Disconnect this mirror? Existing Git objects stay in the remote repository.".into(),
             Self::Grant=>"Distribute keys to the device below? Previously shared history cannot be recalled.".into(),
             Self::Enroll=>"Create a one-use account invitation? Give the code only to its intended recipient.".into(),
@@ -84,6 +86,7 @@ pub enum Link {
     Ask(Operation),
     Confirm,
     Back,
+    Inventory,
     CopyDevice,
     CopyApproval,
     ClearCode,
@@ -109,6 +112,7 @@ pub struct Share {
     pub name: String,
     pub kind: Kind,
     pub confirm: Option<Operation>,
+    pub inventory: Option<sillok_wire::directory::Inventory>,
     pub device: String,
     pub qr: Option<Handle>,
 }
@@ -135,6 +139,7 @@ impl Default for Share {
             name: String::new(),
             kind: Kind::Shared,
             confirm: None,
+            inventory: None,
             device: String::new(),
             qr: None,
         }
@@ -156,6 +161,9 @@ impl Share {
 
     /// Refresh local metadata without clearing in-progress typing.
     pub fn load(&mut self, info: Box<Connections>, address: Address) {
+        if !info.signed_in {
+            self.inventory = None;
+        }
         if self.info.is_none() || info.signed_in {
             if let Some(url) = &info.origin {
                 self.origin.clone_from(url);
@@ -175,6 +183,15 @@ impl Share {
             self.load_qr();
         }
         self.info = Some(info);
+    }
+
+    /// Recheck the currently displayed device identifiers when confirming a roster change.
+    pub fn retired(&self, stream: Uuid) -> impl Iterator<Item = Uuid> + '_ {
+        self.inventory
+            .iter()
+            .flat_map(|v| v.holds.iter())
+            .filter(move |h| h.stream == stream)
+            .map(|h| h.device)
     }
 
     /// The only raster cached by this panel is a public device identifier.

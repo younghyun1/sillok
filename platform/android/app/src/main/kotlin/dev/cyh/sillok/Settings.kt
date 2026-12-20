@@ -90,6 +90,7 @@ fun Settings(screen: Screen, library: Library, openBrowser: (String) -> Unit) {
                         Caption("Compare this code with the device approving your access.")
                         Code(account.code)
                     }
+                    Devices(screen)
                     Invitations(screen, account)
                     Sharing(screen, account, library)
                 }
@@ -133,6 +134,9 @@ private fun Connection(screen: Screen, account: AccountState, openBrowser: (Stri
             Caption(account.origin.orEmpty() + if (account.strict) " · Hybrid TLS required" else " · Compatible TLS")
             if (account.online) Caption(if (account.activeQuic) "Live on QUIC"
                 else if (account.quic) "QUIC unavailable. Live on HTTP/2." else "Live on HTTP/2")
+            TextButton(onClick = {
+                screen.execute { openBrowser(screen.core.login(account.origin.orEmpty(), account.strict, "")) }
+            }) { Text("Verify again in browser") }
             SwitchRow("Try WebTransport over QUIC", account.quic) {
                 screen.execute { screen.core.transport(it); screen.account = screen.core.account() }
             }

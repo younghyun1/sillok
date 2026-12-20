@@ -8,6 +8,7 @@ pub mod composer;
 pub mod edits;
 pub mod error;
 pub mod gate;
+pub mod inventory;
 pub mod library;
 pub mod manage;
 pub mod notification;

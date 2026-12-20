@@ -3,7 +3,7 @@
 use super::{
     connect::{Pool, acquire},
     model::{Access, Principal, Stream},
-    schema::{ack, device, member as m, parcel, recovery as r, roster, stream as s},
+    schema::{ack, device, member as m, parcel, recovery as r, retirement, roster, stream as s},
 };
 use crate::error::{Error, Result};
 use diesel::{dsl::now, prelude::*};
@@ -16,7 +16,7 @@ use sillok_wire::{
 use uuid::Uuid;
 
 /// Convert a SQL head only after verifying that the joined authorization belongs to this stream.
-fn head((stream, access, ack): (Stream, Access, Option<i64>)) -> Result<Head> {
+fn head((stream, access, ack, blocked): (Stream, Access, Option<i64>, bool)) -> Result<Head> {
     let pin = match <[u8; 32]>::try_from(stream.stream_pin.as_slice()) {
         Ok(pin) => pin,
         Err(_) => return Err(Error::Conflict),
@@ -41,6 +41,7 @@ fn head((stream, access, ack): (Stream, Access, Option<i64>)) -> Result<Head> {
         joined: access.member_joined,
         accepted: access.member_accepted,
         acknowledged,
+        blocked,
     })
 }
 
@@ -68,6 +69,9 @@ pub async fn list(pool: &Pool, actor: Principal, filter: Option<Uuid>) -> Result
                 Stream::as_select(),
                 Access::as_select(),
                 ack::ack_position.nullable(),
+                diesel::dsl::exists(
+                    retirement::table.filter(retirement::retirement_stream_id.eq(s::stream_id)),
+                ),
             ))
             .order(s::stream_id)
             .limit(257)
@@ -75,7 +79,7 @@ pub async fn list(pool: &Pool, actor: Principal, filter: Option<Uuid>) -> Result
         if let Some(id) = filter {
             query = query.filter(s::stream_id.eq(id));
         }
-        let rows = match query.load::<(Stream, Access, Option<i64>)>(cx).await {
+        let rows = match query.load::<(Stream, Access, Option<i64>, bool)>(cx).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };

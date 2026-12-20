@@ -93,6 +93,21 @@ impl Active {
                 }
                 Ok(Response::Done)
             }
+            Control::Inventory => {
+                let inventory = match self.user().inventory().await {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                Ok(Response::Inventory { inventory })
+            }
+            Control::Retire {
+                archive,
+                epoch,
+                devices,
+            } => {
+                self.rotate(archive, Policy::Retire { epoch, devices })
+                    .await
+            }
             Control::Revoke { device } => {
                 if device == self.signer.id {
                     return Err(Error::Integrity);

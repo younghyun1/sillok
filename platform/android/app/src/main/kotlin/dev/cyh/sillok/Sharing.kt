@@ -86,10 +86,10 @@ private fun Manage(screen: Screen, book: Book, destination: Destination?, librar
                 }
             }) { Text("Remove") }
             if (peer.account == library.account) TextButton(onClick = {
-                confirm = Decision("Revoke session?", "End service access on this device. Also remove it from affected archives.") {
+                confirm = Decision("Revoke device?", "Permanently disable this registration. Uploads pause until each owner rotates their keys.") {
                     screen.core.revoke(peer.device)
                 }
-            }) { Text("Remote logout") }
+            }) { Text("Revoke device") }
         }
     }
     if (shared && published && book.role == "owner") {
@@ -168,6 +168,50 @@ private fun Manage(screen: Screen, book: Book, destination: Destination?, librar
         Confirm(choice.title, choice.detail, "Confirm", { confirm = null }) {
             screen.execute {
                 choice.apply()
+                screen.account = screen.core.account()
+            }
+        }
+    }
+}
+/** Confirm the exact public identifiers the account holder has reviewed. */
+@Composable
+fun Devices(screen: Screen) {
+    var inventory by remember { mutableStateOf<DeviceList?>(null) }
+    var confirm by remember { mutableStateOf<Decision?>(null) }
+    Panel {
+        Heading("Account devices")
+        Caption("Verify again before changing access. Keep another owner device and a backup.")
+        Button(onClick = {
+            screen.execute { inventory = screen.core.inventory() }
+        }) { Text("Refresh devices") }
+        inventory?.devices?.forEach { row ->
+            val label = if (row.current) "This device" else "Registered"
+            Caption(label + " · " + formatTime(row.createdMs, "d MMM yyyy HH:mm"))
+            SelectionContainer { Text(row.device + "\n" + row.fingerprint, style = MaterialTheme.typography.bodySmall) }
+            if (!row.current) TextButton(onClick = {
+                confirm = Decision("Permanently revoke this device?",
+                    row.device + ". Uploads pause until each owner rotates their keys. Old copies stay readable.") {
+                    screen.core.revoke(row.device)
+                }
+            }) { Text("Revoke device") }
+        }
+        inventory?.blocked?.forEach { entry ->
+            Caption(entry.name + " · Uploads paused · " + entry.devices.size + " revoked")
+            if (entry.owner) TextButton(onClick = {
+                confirm = Decision("Rotate keys for " + entry.name + "?",
+                    "Verify these device IDs before removal. Old sealed edits may stay isolated.\n" + entry.devices.joinToString("\n")) {
+                    screen.core.retire(entry)
+                }
+            }) { Text("Review and rotate") }
+            else Caption("An archive owner must rotate the key.")
+        }
+    }
+    confirm?.let { choice ->
+        Confirm(choice.title, choice.detail, "Confirm", { confirm = null }) {
+            screen.execute {
+                inventory = null
+                choice.apply()
+                inventory = screen.core.inventory()
                 screen.account = screen.core.account()
             }
         }

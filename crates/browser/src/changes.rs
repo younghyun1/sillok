@@ -202,7 +202,7 @@ impl Flow {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),
                 };
-                self.round.more |= work.is_some();
+                self.round.more |= !self.round.blocked && work.is_some();
             }
             Page::Sent(sent) => {
                 let reply = match decode(body) {

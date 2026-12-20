@@ -10,6 +10,7 @@ pub mod mirror;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mirror_page;
 pub mod outbox;
+pub mod past;
 pub mod receipt;
 pub mod receive;
 #[cfg(not(target_arch = "wasm32"))]

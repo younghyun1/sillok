@@ -107,6 +107,10 @@ export type Connections = {
   origin: string | null; signed_in: boolean; online: boolean; quic: boolean; error: string | null;
   fingerprint: string; archives: Destination[]; invitations: Offer[];
 };
+export type Inventory = {
+  devices: { device: string; fingerprint: string; created_ms: number }[];
+  holds: { stream: string; device: string }[];
+};
 export type Control = { action: "publish" | "rotate"; archive: string }
   | { action: "contact"; address: Address }
   | { action: "invite_account"; subject: string | null }
@@ -114,9 +118,11 @@ export type Control = { action: "publish" | "rotate"; archive: string }
   | { action: "accept"; stream: string; name: string; kind: Kind; issuer: string; pin: string }
   | { action: "access"; archive: string; epoch: number; account: string; role: Role; transfer: boolean }
   | { action: "remove"; archive: string; address: Address }
+  | { action: "inventory" }
+  | { action: "retire"; archive: string; epoch: number; devices: string[] }
   | { action: "revoke"; device: string }
   | { action: "push"; registration: null | { service: "browser"; token: string } }
   | { action: "sign_out" | "sync" | "catch_up" };
-export type Result = { result: "done" } | { result: "browser"; url: string }
+export type Result = { result: "inventory"; inventory: Inventory } | { result: "done" } | { result: "browser"; url: string }
   | { result: "contact"; address: Address; fingerprint: string } | { result: "enrollment"; token: string }
   | { result: "published"; scope: Scope; pin: string };

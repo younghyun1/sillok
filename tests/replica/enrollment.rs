@@ -131,6 +131,7 @@ pub fn invite(
         since: peer.since,
         joined: scope.epoch,
         accepted: false,
+        blocked: false,
         acknowledged: peer.after,
     };
     let data = match parcel(&bytes, guest, owner) {

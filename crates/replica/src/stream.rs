@@ -105,6 +105,9 @@ impl Active {
         if pin.cursor.position < head.cursor.position {
             return Ok(true);
         }
+        if head.blocked {
+            return Ok(false);
+        }
         self.upload(pin).await
     }
 

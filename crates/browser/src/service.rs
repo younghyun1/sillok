@@ -18,6 +18,7 @@ pub(crate) enum Account {
     Browser,
     Login,
     Logout,
+    Inventory,
     Device(Box<Control>),
     Invite,
     Published(Response),
@@ -54,6 +55,16 @@ impl Flow {
                 24576,
                 Next::Account(Account::Device(Box::new(command))),
             ),
+            Control::Inventory => self.get(
+                "devices",
+                2 * 1024 * 1024,
+                Next::Account(Account::Inventory),
+            ),
+            Control::Retire {
+                archive,
+                epoch,
+                devices,
+            } => self.rotate(vault, archive, Policy::Retire { epoch, devices }),
             Control::Rotate { archive } => self.rotate(vault, archive, Policy::Rotate),
             Control::Access {
                 archive,
@@ -157,6 +168,17 @@ impl Flow {
         origin: &str,
     ) -> Result<String> {
         match next {
+            Account::Inventory => {
+                let inventory = match decode::<sillok_wire::directory::Inventory>(body) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                match inventory.validate(vault.device()) {
+                    Ok(_) => {}
+                    Err(error) => return Err(error.into()),
+                }
+                done(Response::Inventory { inventory }, false)
+            }
             Account::Browser => {
                 let url = match decode(body) {
                     Ok(value) => value,

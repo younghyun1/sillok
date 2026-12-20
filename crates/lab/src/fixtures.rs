@@ -45,6 +45,7 @@ fn publish(v: &mut Vault, id: Uuid) -> Result<()> {
         since: 1,
         joined: 1,
         accepted: true,
+        blocked: false,
         acknowledged: 0,
         cursor: Cursor {
             generation: Uuid::now_v7(),

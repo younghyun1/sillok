@@ -23,10 +23,16 @@ async fn registered(cx: &mut Pg, doc: &Signed) -> Result<()> {
     let members = &doc.roster.members;
     let ids: Vec<_> = members.iter().map(|m| m.identity.device).collect();
     let rows = match device::table
-        .inner_join(account::table.on(account::account_id.eq(device::device_account_id)))
+        .filter(diesel::dsl::exists(
+            account::table
+                .filter(account::account_id.eq(device::device_account_id))
+                .filter(account::account_enabled),
+        ))
         .filter(device::device_id.eq_any(ids))
         .filter(device::device_enabled)
-        .filter(account::account_enabled)
+        // A racing revocation either sees this roster when it installs holds, or prevents the grant.
+        .order_by(device::device_id)
+        .for_share()
         .select((device::device_account_id, device::device_identity))
         .load::<(Uuid, Vec<u8>)>(cx)
         .await
@@ -144,6 +150,10 @@ pub async fn enroll(pool: &Pool, actor: Principal, doc: Signed) -> Result<()> {
     };
     conn.transaction(async |cx| {
         match actor.bind(cx).await {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        match registered(cx, &change.doc).await {
             Ok(_) => {}
             Err(error) => return Err(error),
         }

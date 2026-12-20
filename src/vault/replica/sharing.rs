@@ -3,7 +3,6 @@
 use super::keys::{self, Pinned};
 use crate::{error::SillokError as Error, vault::profile::Vault};
 use jiff::Timestamp;
-use rusqlite::params;
 use sillok_core::{
     Error as Domain,
     policy::{History, Role, Scope},
@@ -15,7 +14,6 @@ use sillok_wire::{
     membership::{DEVICE_LIMIT, Member, Signed},
 };
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 /// Directory lookup alone is insufficient. Compare the manually approved fingerprint as well.
 pub enum Policy {
@@ -32,10 +30,15 @@ pub enum Policy {
         transfer: bool,
     },
     Remove(Address),
+    Retire {
+        epoch: i64,
+        devices: Vec<Uuid>,
+    },
     Rotate,
 }
 
 pub struct Change {
+    pub(super) removal: bool,
     pub(super) pin: Pinned,
     pub(super) previous: Signed,
     pub(super) next: Scope,
@@ -65,7 +68,10 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        if pending {
+        // A frozen stream cannot publish the outbox until the owner removes the retired keys.
+        // No baseline is sent on removal. Epoch change revalidates unsealed work and isolates sealed bytes.
+        let removal = matches!(policy, Policy::Remove(_) | Policy::Retire { .. });
+        if pending && !removal {
             return Err(Domain::Conflict.into());
         }
         let previous = match keys::roster(&self.conn, pin.scope) {
@@ -157,6 +163,22 @@ impl Vault {
                     return Err(Domain::Reference.into());
                 }
             }
+            Policy::Retire { epoch, devices } => {
+                if epoch != pin.scope.epoch {
+                    return Err(Domain::Conflict.into());
+                }
+                if devices.is_empty()
+                    || devices.len() >= members.len()
+                    || devices.contains(&self.device.id)
+                {
+                    return Err(Domain::Denied.into());
+                }
+                let expected = members.len() - devices.len();
+                members.retain(|m| !devices.contains(&m.identity.device));
+                if members.len() != expected {
+                    return Err(Domain::Reference.into());
+                }
+            }
             Policy::Remove(address) => {
                 let len = members.len();
                 if address.device == self.device.id {
@@ -238,6 +260,7 @@ impl Vault {
             }
         }
         Ok(Change {
+            removal,
             pin,
             previous,
             next,
@@ -249,45 +272,5 @@ impl Vault {
             name,
             now,
         })
-    }
-
-    /// Partial-history devices cannot grant an epoch they do not possess.
-    fn past(&self, scope: Scope) -> Result<Vec<(i64, Key)>, Error> {
-        let mut stmt=match self.conn.prepare_cached("SELECT archive_key_epoch,archive_key_secret FROM archive_key
-            WHERE archive_key_archive_id=?1 AND archive_key_epoch<=?2 ORDER BY archive_key_epoch LIMIT 129") {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let mut rows = match stmt.query(params![scope.archive, scope.epoch]) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let mut out = Vec::new();
-        loop {
-            let row = match rows.next() {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let Some(row) = row else {
-                break;
-            };
-            let (epoch, secret) = match <(i64, Vec<u8>)>::try_from(row) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let secret = Zeroizing::new(secret);
-            if epoch != out.len() as i64 + 1 {
-                return Err(Domain::Denied.into());
-            }
-            let key = match Key::read(&secret) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            out.push((epoch, key));
-        }
-        if out.len() as i64 != scope.epoch {
-            return Err(Domain::Denied.into());
-        }
-        Ok(out)
     }
 }

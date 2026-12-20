@@ -200,7 +200,15 @@ diesel::table! {
     }
 }
 
+diesel::table! {
+    retirement (retirement_stream_id,retirement_device_id){
+        retirement_stream_id -> Uuid,
+        retirement_device_id -> Uuid,
+    }
+}
+
 diesel::allow_tables_to_appear_in_same_query!(
+    retirement,
     maintenance,
     recovery,
     endpoint,

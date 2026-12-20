@@ -72,15 +72,34 @@ pub async fn contact(
     Ok(Json(contact))
 }
 
+/// Return only this user's active installations and outstanding membership holds.
+pub async fn inventory(
+    State(app): State<App>,
+    actor: Principal,
+) -> Result<Json<sillok_wire::directory::Inventory>> {
+    let value = match devices::inventory(&app.pool, actor).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    Ok(Json(value))
+}
+
 /// A revoked installation immediately loses service access.
 pub async fn revoke(
     State(app): State<App>,
     actor: Principal,
     Path(device): Path<Uuid>,
 ) -> Result<Json<()>> {
-    match devices::revoke(&app.pool, actor, device).await {
-        Ok(_) => {}
+    let streams = match devices::revoke(&app.pool, actor, device).await {
+        Ok(value) => value,
         Err(error) => return Err(error),
+    };
+    if streams.len() > 256 {
+        app.signal(Wake::All);
+    } else {
+        for id in streams {
+            app.signal(Wake::Roster(id));
+        }
     }
     app.signal(Wake::Device(device));
     Ok(Json(()))

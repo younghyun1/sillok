@@ -21,6 +21,7 @@ use uuid::Uuid;
 pub(crate) struct Round {
     pub more: bool,
     pub receipts: bool,
+    pub blocked: bool,
     pub active: Option<Uuid>,
     remaining: std::vec::IntoIter<Head>,
     held: bool,
@@ -70,6 +71,11 @@ impl Flow {
     /// Clear an old transient error only after the stream has been verified again.
     fn finish_one(&mut self, vault: &mut Vault, error: Option<&'static str>) -> Result<()> {
         if let Some(id) = self.round.active.take() {
+            let error = if self.round.blocked {
+                Some("remove_revoked_devices")
+            } else {
+                error
+            };
             match vault.sync_error(id, Route::Service, error) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
@@ -86,6 +92,7 @@ impl Flow {
         }
         while let Some(head) = self.round.remaining.next() {
             self.round.active = Some(head.scope.archive);
+            self.round.blocked = head.blocked;
             match self.one(vault, head) {
                 Ok(Some(request)) => return Ok(request),
                 Ok(None) => match self.finish_one(vault, None) {
@@ -168,6 +175,9 @@ impl Flow {
                 Err(error) => return Err(error),
             };
             return Ok(Some(request));
+        }
+        if head.blocked {
+            return Ok(None);
         }
         self.upload(vault, pin)
     }

@@ -39,9 +39,10 @@ impl Active {
             match result {
                 Ok(pending) => {
                     more |= pending;
+                    let error = head.blocked.then_some("remove_revoked_devices");
                     match self
                         .store
-                        .call(move |vault| vault.sync_error(id, Route::Service, None))
+                        .call(move |vault| vault.sync_error(id, Route::Service, error))
                         .await
                     {
                         Ok(_) => {}

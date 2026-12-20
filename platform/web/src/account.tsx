@@ -84,7 +84,10 @@ export function Account(props: { info: Connections; control: ControlAction }) {
       <button class="outline" onClick={() => void props.control({ action: "catch_up" })}><Icon name={RefreshCw}/>Sync now</button>
       <button onClick={() => void props.control({ action: "sign_out" }, "End this service session? Local data and queued changes stay here.")}>Sign out</button>
     </div></Show>
-    <Show when={!props.info.signed_in || app.session() === "sign_in_required"}>
+    <Show when={props.info.signed_in && !url()}>
+      <button class="outline" onClick={() => void begin()} disabled={pending()}>Verify again</button>
+    </Show>
+    <Show when={!props.info.signed_in || app.session() === "sign_in_required" || url()}>
       <label>One-use enrollment code, if needed
         <input type="password" autocomplete="off" value={invite()} maxlength={256} onInput={e => setInvite(e.currentTarget.value)} />
       </label>

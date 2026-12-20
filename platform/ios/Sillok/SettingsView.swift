@@ -55,6 +55,7 @@ struct SettingsView: View {
                             Text("Compare this code with the device approving your access.").font(.footnote)
                             VerificationCode(value: account.code)
                         }
+                        AccountDevices(model: model)
                         ForEach(account.offers, id: \.stream) { offer in
                             InvitePanel(model: model, offer: offer)
                         }
@@ -109,6 +110,11 @@ private struct AccountPanel: View {
                 Text(account.strict ? "Hybrid TLS required" : "Compatibility mode").font(.caption)
                 if account.online {
                     Text(account.activeQuic ? "Live on QUIC" : (account.quic ? "QUIC unavailable. Live on HTTP/2." : "Live on HTTP/2")).font(.caption)
+                }
+                Button("Verify again in browser") {
+                    model.run {
+                        try await model.browser.begin(model: model, origin: account.origin ?? "", strict: account.strict, invite: "")
+                    }
                 }
                 Toggle("Try WebTransport over QUIC", isOn: Binding(get: { account.quic }, set: { value in
                     model.run {

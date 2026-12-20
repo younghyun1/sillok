@@ -22,6 +22,7 @@ mod process_cli;
 mod process_ui;
 mod recovery;
 mod resources;
+mod retirement;
 mod routine;
 mod server;
 

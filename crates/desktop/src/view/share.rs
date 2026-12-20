@@ -27,6 +27,14 @@ pub fn view(app: &App) -> View<'_> {
         body = body
             .push(heading("Confirm change", 17))
             .push(text(op.warning()).size(15));
+        if let Operation::Retire(scope) = op {
+            if let Some(a) = app.archive(scope.archive) {
+                body = body.push(heading(a.name.as_str(), 16));
+            }
+            for id in form.retired(scope.stream) {
+                body = body.push(small(id.to_string()));
+            }
+        }
         if let Some(id) = form.selected
             && let Some(a) = app.archive(id)
             && matches!(
@@ -121,7 +129,7 @@ fn account<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
     if c.signed_in {
         body=body.push(small(form.origin.as_str()))
             .push(small(if c.strict{"Strict · hybrid TLS 1.3 required"}else{"Compatible · classical TLS 1.3 permitted"}))
-            .push(row![labelled("Sync now",L(Sync),Kind::Primary),labelled("Sign out",L(Ask(Operation::SignOut)),Kind::Outline)].spacing(6))
+            .push(row![labelled("Sync now",L(Sync),Kind::Primary),labelled("Verify again",L(Connect),Kind::Outline),labelled("Sign out",L(Ask(Operation::SignOut)),Kind::Outline)].spacing(6).wrap())
             .push(rule::horizontal(1)).push(heading("Live updates",16))
             .push(row![choice("SSE · HTTP/2",!c.quic,L(Transport(false))),choice("WebTransport · QUIC",c.quic,L(Transport(true)))].spacing(6).wrap())
             .push(small(if !c.online {"Only change hints use this channel. QUIC falls back to HTTP/2 if UDP is unavailable."}
@@ -152,8 +160,56 @@ fn device<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
     if let Some(handle) = &app.share.qr {
         body = body.push(image(handle.clone()).width(212).height(212));
     }
-    body.push(small(c.fingerprint.as_str()))
+    body=body.push(small(c.fingerprint.as_str()))
         .push(labelled("Copy device code",Ui::Link(CopyDevice),Kind::Outline))
-        .push(small("After sign-in, give this public code directly to an archive owner. Verify it together before sharing keys."))
-        .into()
+        .push(small("After sign-in, give this public code directly to an archive owner. Verify it together before sharing keys."));
+    if c.signed_in {
+        body=body.push(rule::horizontal(1)).push(heading("Account devices",17))
+            .push(small("Revocation requires a recent sign-in. Check the device fingerprint on the device you want to keep."))
+            .push(labelled("Refresh devices",L(Inventory),Kind::Outline));
+        if let (Some(state), Some(inventory)) = (&app.session, &app.share.inventory) {
+            for device in &inventory.devices {
+                let when = match jiff::Timestamp::from_millisecond(device.created_ms) {
+                    Ok(t) => crate::controls::time::history(app, t),
+                    Err(_) => "Unknown date".into(),
+                };
+                let current = device.device == state.device;
+                let what = if current { "This device" } else { "Device" };
+                body = body
+                    .push(rule::horizontal(1))
+                    .push(heading(format!("{what} · {when}"), 15))
+                    .push(small(device.device.to_string()))
+                    .push(small(device.fingerprint.as_str()));
+                if !current {
+                    body = body.push(labelled(
+                        "Revoke device",
+                        L(Ask(Operation::Revoke(device.device))),
+                        Kind::Danger,
+                    ));
+                }
+            }
+            for archive in &state.archives {
+                let count = app.share.retired(archive.scope.stream).count();
+                if count == 0 {
+                    continue;
+                }
+                body = body
+                    .push(rule::horizontal(1))
+                    .push(heading(archive.name.as_str(), 16))
+                    .push(small(format!(
+                        "Uploads paused · {count} revoked. Other devices may still have copies."
+                    )));
+                if archive.role == sillok_core::policy::Role::Owner {
+                    body = body.push(labelled(
+                        "Review and rotate",
+                        L(Ask(Operation::Retire(archive.scope))),
+                        Kind::Primary,
+                    ));
+                } else {
+                    body = body.push(small("An archive owner must rotate the key."));
+                }
+            }
+        }
+    }
+    body.into()
 }

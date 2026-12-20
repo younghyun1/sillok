@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 /// Staging before upload permits recovery after an ambiguous successful POST.
 pub struct Prepared {
+    removal: bool,
     rotation: Rotation,
     previous: Pinned,
     name: String,
@@ -126,6 +127,7 @@ impl Change {
             self.name
         };
         Ok(Prepared {
+            removal: self.removal,
             rotation,
             name,
             previous: self.pin,
@@ -156,7 +158,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        if prior != Some(prepared.previous) || queued {
+        if prior != Some(prepared.previous) || (queued && !prepared.removal) {
             return Err(Domain::Conflict.into());
         }
         match tx.execute(

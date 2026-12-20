@@ -68,6 +68,12 @@ pub enum Control {
         name: String,
         kind: Kind,
     },
+    Inventory,
+    Retire {
+        archive: Uuid,
+        epoch: i64,
+        devices: Vec<Uuid>,
+    },
     Revoke {
         device: Uuid,
     },
@@ -170,6 +176,9 @@ pub enum Response {
     Contact {
         address: Address,
         fingerprint: String,
+    },
+    Inventory {
+        inventory: sillok_wire::directory::Inventory,
     },
     Enrollment {
         token: String,

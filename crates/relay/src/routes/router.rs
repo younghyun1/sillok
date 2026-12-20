@@ -27,6 +27,7 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
         .route("/auth/refresh", post(auth::renew))
         .route("/auth/logout", post(auth::logout))
         .route("/accounts/invite", post(archives::invite))
+        .route("/devices", get(archives::inventory))
         .route("/devices/contact", post(archives::contact))
         .route("/devices/{device}", delete(archives::revoke))
         .route("/streams", get(archives::heads).post(archives::create))

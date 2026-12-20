@@ -119,8 +119,8 @@ private struct Access: View {
                         }
                     }
                     if peer.account == library.account {
-                        Button("Remote logout", role: .destructive) {
-                            decision = Decision(title: "Revoke this session?", detail: "Also remove the device from affected archives.") {
+                        Button("Revoke device", role: .destructive) {
+                            decision = Decision(title: "Permanently revoke device?", detail: "Uploads pause until each archive owner rotates their keys. Old copies stay readable.") {
                                 try await model.core.revoke(device: peer.device)
                             }
                         }

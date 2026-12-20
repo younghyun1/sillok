@@ -279,6 +279,10 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
+    match crate::retirement::exercise(lab, &a, &b, archive).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     match a.host.close().await {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
@@ -287,7 +291,7 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    let report = serde_json::json!({"group":group,"protocols":["sse","webtransport"],"verified_position":4,
+    let report = serde_json::json!({"group":group,"retired_devices":2,"protocols":["sse","webtransport"],"verified_position":4,
         "simulated_cancel_us":cancel_us,"verified_restored_suffix":true,"withdrawn":true,"roles_checked":true,"classical_refused":true,"weak_acr_refused":true});
     println!("{report}");
     Ok(())

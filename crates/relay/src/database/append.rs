@@ -5,7 +5,7 @@ use super::{
     devices,
     membership::charge,
     model::{Principal, Stream},
-    schema::{bundle as b, operation as o, stream as s},
+    schema::{bundle as b, operation as o, retirement, stream as s},
 };
 use crate::error::{Error, Result};
 use diesel::{dsl::now, prelude::*};
@@ -122,6 +122,18 @@ pub async fn append(
                 Err(error) => return Err(error),
             };
             if stream.stream_generation != batch.generation || stream.scope() != batch.scope {
+                return Err(Error::Stale);
+            }
+            let held = match diesel::select(diesel::dsl::exists(
+                retirement::table.filter(retirement::retirement_stream_id.eq(id)),
+            ))
+            .get_result::<bool>(cx)
+            .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            if held {
                 return Err(Error::Stale);
             }
             let role = Role::from(member.member_role);

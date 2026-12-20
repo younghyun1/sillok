@@ -79,6 +79,7 @@ pub fn publish(v: &mut Vault, id: Uuid) -> Result<Pinned> {
         since: 1,
         joined: 1,
         accepted: true,
+        blocked: false,
         acknowledged: 0,
     }) {
         Ok(_) => {}

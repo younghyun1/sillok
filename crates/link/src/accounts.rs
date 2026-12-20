@@ -11,6 +11,21 @@ use sillok_wire::{
 use uuid::Uuid;
 
 impl User<'_> {
+    /// Explicit device management is separate from routine synchronization.
+    pub async fn inventory(&self) -> Result<sillok_wire::directory::Inventory> {
+        let value =
+            match send::<sillok_wire::directory::Inventory>(self.get("devices"), 2 * 1024 * 1024)
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+        if value.validate(self.session.device).is_err() {
+            return Err(Error::Integrity);
+        }
+        Ok(value)
+    }
+
     /// Directory output must still be pinned independently by the caller.
     pub async fn contact(&self, address: Address) -> Result<Contact> {
         let result: Contact = match send(self.post("devices/contact", &address), 24576).await {

@@ -285,3 +285,14 @@ pub(super) async fn privileged(cx: &mut Pg) -> Result<()> {
     }
     Ok(())
 }
+/// Grant visibility to this revoked installation's membership rows until transaction end.
+pub(super) async fn retiring(cx: &mut Pg, id: Uuid) -> Result<()> {
+    match diesel::select(set_config("sillok.retiring", id.to_string(), true))
+        .get_result::<String>(cx)
+        .await
+    {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
