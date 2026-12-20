@@ -126,6 +126,7 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 | Request::Archive { .. }
                 | Request::Draft { .. }
                 | Request::Resume(_)
+                | Request::Security
                 | Request::Doctor
                 | Request::Travel { .. }
                 | Request::Patch { .. }

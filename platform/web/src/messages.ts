@@ -27,6 +27,7 @@ export interface Local {
   mute: [{ key: Ref; muted: boolean }, number];
   resume: [Ref, Saved | null];
   draft: [{ key: Ref; content: string }, undefined];
+  security: [undefined, { label: string; detail: string }[]];
   doctor: [undefined, undefined];
 }
 

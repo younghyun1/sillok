@@ -155,7 +155,12 @@ impl App {
                 self.share.choose(self.target());
                 return self.connections();
             }
-            Panel::Settings => return self.call(Job::Diagnostics, Request::Diagnostics),
+            Panel::Settings => {
+                return Task::batch([
+                    self.call(Job::Diagnostics, Request::Diagnostics),
+                    self.call(Job::Security, Request::Security),
+                ]);
+            }
             Panel::Editor => return self.show_editor(),
             Panel::Organize => self.organizer.archive = Some(self.target()),
             _ => {}

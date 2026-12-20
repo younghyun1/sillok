@@ -26,6 +26,7 @@ use uuid::Uuid;
 pub enum Request {
     State,
     Stamp,
+    Security,
     Diagnostics,
     ClearDiagnostics,
     Connections,
@@ -113,6 +114,7 @@ pub struct State {
 )]
 pub enum Reply {
     State(Box<State>),
+    Security(Vec<crate::vault::security::Layer>),
     Stamp {
         profile: Uuid,
         account: Uuid,

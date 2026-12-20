@@ -164,6 +164,13 @@ impl Vault {
                 };
                 Ok(Reply::Draft(value))
             }
+            Request::Security => {
+                let layers = match self.security() {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Security(layers))
+            }
             Request::Doctor => {
                 match self.doctor() {
                     Ok(_) => {}

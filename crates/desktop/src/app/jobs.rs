@@ -28,6 +28,7 @@ pub enum Job {
     History(Ref, bool),
     Reconcile(Ref),
     Diagnostics,
+    Security,
     Write(Box<Write>),
     Persist(u64),
     Preferences,

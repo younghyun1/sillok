@@ -53,6 +53,16 @@ fun AlertAccess(screen: Screen) {
 
 @Composable
 fun Settings(screen: Screen, library: Library, openBrowser: (String) -> Unit) {
+    var layers by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(screen.account) {
+        try {
+            layers = screen.core.security()
+        } catch (error: java.util.concurrent.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            layers = listOf("Unable to read the vault policy.")
+        }
+    }
     BackHandler { screen.settings = false }
     Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -83,6 +93,10 @@ fun Settings(screen: Screen, library: Library, openBrowser: (String) -> Unit) {
                     Invitations(screen, account)
                     Sharing(screen, account, library)
                 }
+            }
+            Panel {
+                Heading("Encryption and sync policy")
+                layers.forEach { Caption(it) }
             }
             Caption("Sillok 2.0 preview · Synthetic data only")
         }

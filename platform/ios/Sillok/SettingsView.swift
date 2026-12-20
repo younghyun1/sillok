@@ -34,6 +34,7 @@ struct AlertAccess: View {
 struct SettingsView: View {
     @Bindable var model: Model
     let library: Library
+    @State private var layers: [String] = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -60,7 +61,14 @@ struct SettingsView: View {
                         Sharing(model: model, account: account, library: library)
                     }
                 }
+                Section("Encryption and sync policy") {
+                    ForEach(layers, id: \.self) { Text($0).font(.footnote) }
+                }
                 Text("Sillok 2.0 preview · Synthetic data only").font(.caption)
+            }
+            .task(id: model.account?.strict) {
+                do { layers = try await model.core.security() }
+                catch { if !Task.isCancelled { layers = ["Unable to read the vault policy."] } }
             }
             .navigationTitle("Settings")
             .toolbar {

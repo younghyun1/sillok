@@ -129,6 +129,12 @@ impl App {
                 self.panel = Panel::Editor;
                 self.fail("This item changed elsewhere. Review the two versions.")
             }
+            (Job::Security, Reply::Security(layers)) => {
+                if self.panel == Panel::Settings {
+                    self.security = layers.iter().map(|layer| layer.line()).collect();
+                }
+                Task::none()
+            }
             (Job::Diagnostics, Reply::Diagnostics { issues, muted, .. }) => {
                 self.issues = issues;
                 self.muted = muted;

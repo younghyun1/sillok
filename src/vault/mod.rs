@@ -54,6 +54,7 @@ pub mod reservation;
 pub mod responsibility;
 pub mod samples;
 pub mod schema;
+pub mod security;
 pub mod selection;
 pub mod statistics;
 #[cfg(feature = "synthetic")]

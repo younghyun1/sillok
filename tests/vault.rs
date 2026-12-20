@@ -70,6 +70,26 @@ fn encrypted_upgrade_preserves_work_and_blocks_a_lossy_rollback() -> Result<(), 
             Err(error) => return Err(error),
         };
         assert_eq!(archives.len(), 2);
+        let inventory = match vault.security() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let encoded = match serde_json::to_string(&inventory) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        assert!(encoded.contains("SQLCipher 4.") && encoded.contains("64 MiB"));
+        assert!(encoded.contains("Local only") && encoded.contains("ML-DSA-87"));
+        for excluded in [
+            PASSWORD,
+            &kit.reveal(),
+            &id.to_string(),
+            &vault.account().to_string(),
+            &vault.device().to_string(),
+            "mirror.git",
+        ] {
+            assert!(!encoded.contains(excluded));
+        }
         match vault.doctor() {
             Ok(_) => {}
             Err(error) => return Err(error),

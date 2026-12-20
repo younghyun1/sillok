@@ -31,6 +31,7 @@ pub(super) fn request(
     };
     let request = match operation {
         Operation::State => Request::State,
+        Operation::Security => Request::Security,
         Operation::Doctor => Request::Doctor,
         Operation::Today => {
             let date = match ctx.date(None) {

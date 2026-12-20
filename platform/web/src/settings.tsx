@@ -6,7 +6,7 @@ import { useWorkspace } from "./workspace.tsx";
 import { Dialog, download, explain, Icon } from "./ui.tsx";
 import { Account, type ControlAction } from "./account.tsx";
 import { Sharing } from "./sharing.tsx";
-import { demo } from "./messages.ts";
+import { demo, type Local } from "./messages.ts";
 import { today } from "./calendar.ts";
 
 type Prompt = { label: string; resolve: (answer: boolean) => void };
@@ -14,6 +14,7 @@ type Prompt = { label: string; resolve: (answer: boolean) => void };
 export default function Settings() {
   const app = useWorkspace();
   const navigate = useNavigate();
+  const [layers, setLayers] = createSignal<Local["security"][1]>([]);
   const [connection, setConnection] = createSignal<Connections>();
   const [confirm, setConfirm] = createSignal<Prompt>();
   const [pending, setPending] = createSignal(false);
@@ -45,6 +46,7 @@ export default function Settings() {
   createEffect(() => app.refresh(), () => {
     if (demo || app.readonly) return;
     let active = true;
+    void app.client.request("security", undefined).then(value => { if (active) setLayers(value); }).catch(app.fail);
     void app.client.request("connections", undefined).then(value => { if (active) setConnection(value); }).catch(app.fail);
     return () => { active = false; };
   });
@@ -64,7 +66,13 @@ export default function Settings() {
         onChange={e => app.appearance({ ...app.prefs(), compact: e.currentTarget.checked })} />Compact rows</label>
       <label class="check"><input type="checkbox" checked={app.prefs().reduce}
         onChange={e => app.appearance({ ...app.prefs(), reduce: e.currentTarget.checked })} />Reduce motion</label>
-      <Show when={!demo && !app.readonly}>
+      <Show when={layers().length > 0}>
+      <section class="panel stack">
+        <h2>Encryption and sync policy</h2>
+        <For each={layers()}>{layer => <p><strong>{layer.label}</strong> · {layer.detail}</p>}</For>
+      </section>
+    </Show>
+    <Show when={!demo && !app.readonly}>
         <label class="check"><input type="checkbox" checked={!app.prefs().quiet}
           onChange={e => app.appearance({ ...app.prefs(), quiet: !e.currentTarget.checked })} />Reminders in this tab</label>
         <p>Reminders appear while this tab is visible and unlocked. Use a native app for alerts when the browser is closed.</p>

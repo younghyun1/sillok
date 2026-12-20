@@ -76,6 +76,17 @@ impl Mobile {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl Mobile {
+    /// Load only while Settings is visible.
+    pub async fn security(&self) -> Result<Vec<String>> {
+        let reply = match self.request(Request::Security).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match reply {
+            Reply::Security(layers) => Ok(layers.iter().map(|layer| layer.line()).collect()),
+            _ => Err(Fault::Failed),
+        }
+    }
     /// Local receipts distinguish service acceptance from actual application by another device.
     pub async fn account(&self) -> Result<AccountState> {
         let state = match self.state().await {

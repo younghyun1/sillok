@@ -74,13 +74,17 @@ pub fn settings(app: &App) -> View<'_> {
             Kind::Muted,
         ));
     }
-    body.push(action(icon::bell(),"Send a private test alert",Ui::Setting(S::Test),Kind::Outline))
+    body=body.push(action(icon::bell(),"Send a private test alert",Ui::Setting(S::Test),Kind::Outline))
         .push(rule::horizontal(1)).push(heading("Privacy and access",17))
         .push(small("After unlock the local helper can sync, read the vault and handle private reminders while this window is closed."))
         .push(action(icon::users(),"Accounts and archives",Ui::Setting(S::Login),Kind::Outline))
         .push(labelled("Forget the device key",Ui::Setting(S::Forget),Kind::Danger))
         .push(action(icon::lock_keyhole(),"Lock vault",Ui::Panel(Panel::ConfirmLock),Kind::Primary))
-        .push(rule::horizontal(1)).push(heading("Keyboard",17))
+        .push(rule::horizontal(1)).push(heading("Encryption and sync policy",17));
+    for layer in &app.security {
+        body = body.push(small(layer.as_str()));
+    }
+    body.push(rule::horizontal(1)).push(heading("Keyboard",17))
         .push(small("Ctrl or ⌘ with N adds a task, K searches all archives, F filters this view, Enter saves, and L locks. Type > in search for commands. Arrows select rows. Space checks in. Shift-click selects a range."))
         .push(small(format!("Sillok {} · {}",env!("CARGO_PKG_VERSION"),app.query.zone))).into()
 }

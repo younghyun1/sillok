@@ -51,6 +51,8 @@ pub enum Operation {
     Lock,
     /// Verify the store and the original Work projection.
     Doctor,
+    /// Read storage, password, archive and relay policies without contacting any service.
+    Security,
     /// Replace the password after authenticating the existing one.
     Passwd,
     /// Use a saved kit to set a new password and independent replacement kit.
