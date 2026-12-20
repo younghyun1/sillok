@@ -84,6 +84,7 @@ mod root_key;
 pub mod samples;
 pub mod schema;
 mod search;
+pub mod sections;
 pub mod security;
 pub mod selection;
 mod signed_history;

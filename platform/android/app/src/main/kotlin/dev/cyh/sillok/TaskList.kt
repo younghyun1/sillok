@@ -24,7 +24,7 @@ fun TaskList(screen: Screen, page: Agenda) {
     val state = rememberLazyListState()
     LaunchedEffect(screen.query) { state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        verticalArrangement = Arrangement.spacedBy(if (page.compact) 2.dp else 6.dp)) {
         page.travel?.let { proposal ->
             item(key = "zone") {
                 Panel {
@@ -45,7 +45,8 @@ fun TaskList(screen: Screen, page: Agenda) {
             }
         }
         items(page.rows, key = { it.identity.archive + it.identity.item }) { row ->
-            TaskLine(screen, row, Modifier.animateItem(fadeInSpec = tween(130), fadeOutSpec = tween(90)))
+            row.section?.let { Text(it, Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall) }
+            TaskLine(screen, row, page.compact, Modifier.animateItem(fadeInSpec = tween(130), fadeOutSpec = tween(90)))
         }
         item {
             if (page.condensed) Caption("Showing a limited timeline. Narrow the archive or filter.")
@@ -61,7 +62,7 @@ fun TaskList(screen: Screen, page: Agenda) {
 }
 
 @Composable
-private fun TaskLine(screen: Screen, row: TaskRow, modifier: Modifier) {
+private fun TaskLine(screen: Screen, row: TaskRow, compact: Boolean, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val slot = row.slot
@@ -76,7 +77,7 @@ private fun TaskLine(screen: Screen, row: TaskRow, modifier: Modifier) {
                 row.editable && !row.trashed -> screen.open(row.identity)
                 else -> screen.activity = row.identity
             }
-        }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        }.padding(horizontal = 6.dp, vertical = if (compact) 1.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(4.dp).height(38.dp).background(accent, RoundedCornerShape(4.dp)))
             if (selected.isNotEmpty()) Checkbox(row.identity in selected, { screen.pick(row.identity) })
             else if (!row.trashed) Checkbox(

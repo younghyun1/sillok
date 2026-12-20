@@ -56,6 +56,9 @@ impl Content {
                 cost.bytes += allocation(&page.items) + allocation(&page.timeline);
                 for row in &page.items {
                     cost.bytes += row.title.capacity() + row.icon.capacity();
+                    if let Some(title) = &row.section {
+                        cost.bytes += title.capacity();
+                    }
                 }
                 for tick in &page.timeline {
                     cost.bytes += tick.label.capacity();

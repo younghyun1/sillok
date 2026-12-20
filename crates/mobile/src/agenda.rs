@@ -1,0 +1,69 @@
+//! Cross the FFI boundary once with a bounded day and optional adjacent timeline.
+use super::{
+    browse::{Agenda, Browse, Moment, cursor, occasion, row},
+    error::{Fault, Result},
+    gate::Mobile,
+};
+use sillok::local::api::{Reply, Request};
+use sillok_core::schedule::clock::millis;
+
+#[uniffi::export(async_runtime = "tokio")]
+impl Mobile {
+    /// One FFI round trip per page, including the adjacent timeline.
+    pub async fn agenda(&self, browse: Browse) -> Result<Agenda> {
+        let query = match browse.query() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let reply = match self.request(Request::Page(query)).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let Reply::Page(page) = reply else {
+            return Err(Fault::Failed);
+        };
+        let rows = match page.items.into_iter().map(row).collect::<Result<Vec<_>>>() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let cursor = match cursor(page.next) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let mut timeline = Vec::with_capacity(page.timeline.len());
+        for tick in page.timeline {
+            let slot = match occasion(tick.planned) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            timeline.push(Moment {
+                archive: tick.key.archive.to_string(),
+                item: tick.key.item.to_string(),
+                when_ms: millis(tick.when),
+                label: tick.label,
+                slot,
+            });
+        }
+        let travel = match page
+            .travel
+            .map(crate::travel::TravelPrompt::new)
+            .transpose()
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Agenda {
+            compact: page.compact == Some(true),
+            refresh_ms: page.refresh_ms,
+            travel,
+            generation: page.generation,
+            rows,
+            timeline,
+            cursor,
+            condensed: page.condensed,
+            pending: page.pending,
+            conflicts: page.conflicts,
+            last_sync: page.last_sync,
+        })
+    }
+}

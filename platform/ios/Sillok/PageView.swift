@@ -115,7 +115,11 @@ struct PageView: View {
                     description: Text("Choose another day or archive, or add a task."))
             }
             ForEach(page.rows, id: \.identity) { row in
+                if let title = row.section {
+                    Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                }
                 TaskLine(model: model, row: row)
+                    .listRowInsets(EdgeInsets(top: page.compact ? 1 : 5, leading: 8, bottom: page.compact ? 1 : 5, trailing: 6))
             }
             if page.condensed { Text("Limited timeline. Narrow your filters for more detail.").font(.footnote) }
             if let next = page.cursor { Button("Next page") { model.update { $0.cursor = next } } }

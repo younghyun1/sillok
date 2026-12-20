@@ -222,7 +222,16 @@ impl App {
 
     /// A stable height supports row arithmetic and keyboard paging.
     pub fn row_height(&self) -> f32 {
-        if self.preferences.compact { 32. } else { 40. }
+        self.height_for(self.page.as_ref())
+    }
+
+    /// An explicit saved layout takes precedence over the normal profile density.
+    pub fn height_for(&self, page: Option<&Page>) -> f32 {
+        let compact = match page.and_then(|p| p.compact) {
+            Some(v) => v,
+            None => self.preferences.compact,
+        };
+        if compact { 32. } else { 40. }
     }
 
     /// Keep actionable feedback until the user retries or dismisses it.

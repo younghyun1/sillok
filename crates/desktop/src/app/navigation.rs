@@ -257,8 +257,8 @@ impl App {
         };
         self.selected = page.items.get(index).map(|r| r.key);
         let h = self.row_height();
-        let top = h * index as f32;
-        let bottom = top + h;
+        let top = super::viewport::top(page, h, index);
+        let bottom = super::viewport::top(page, h, index + 1);
         let height = (self.size.height - 290.).max(h);
         if top >= self.offset && bottom <= self.offset + height {
             return Task::none();

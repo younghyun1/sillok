@@ -36,6 +36,7 @@ export type Summary = {
   done: number; missed: number; skipped: number; paused: number; upcoming: number; late: number; latency_ms: number;
 };
 export type Card = {
+  section?: string;
   key: Ref; version: string; title: string; icon: string; accent: number | null; due: string | null;
   objective: boolean; completed: boolean; status: Status; trashed: boolean; recurring: boolean; scheduled: boolean;
   amount: number; editable: boolean; next: Occasion | null; updated: number; alert: boolean; muted: boolean;
@@ -44,6 +45,7 @@ export type Card = {
 export type Tick = { key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
 export type Page = {
+  compact: boolean | null;
   refresh_ms: number | null;
   travel: { request: Relocate; title: string; previous: string; previous_ms: number | null } | null;
   generation: number; items: Card[]; next: Cursor | null; pending: number; conflicts: number;

@@ -104,6 +104,9 @@ impl Occasion {
 /// The page owns its labels. Rendering borrows them directly.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Card {
+    /// Start of a page-local section. Never part of the keyset cursor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
     pub key: Ref,
     pub version: Uuid,
     pub title: String,
@@ -128,6 +131,9 @@ pub struct Card {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
+    /// A saved view can override this client's normal row density.
+    #[serde(default)]
+    pub compact: Option<bool>,
     /// Earliest wall-clock change, including rows outside the displayed timeline.
     pub refresh_ms: Option<i64>,
     pub travel: Option<Travel>,

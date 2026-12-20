@@ -29,7 +29,7 @@ impl Vault {
         };
         let visible::Slice {
             mut refresh_ms,
-            items,
+            mut items,
             timeline,
             next,
             condensed,
@@ -56,7 +56,12 @@ impl Vault {
                 }
             }
         }
+        let compact = match super::sections::arrange(&self.conn, query, &span.zone, &mut items) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         Ok(Page {
+            compact,
             refresh_ms,
             travel,
             generation,
@@ -210,6 +215,7 @@ fn card(row: &Row<'_>) -> Result<Card, Error> {
         _ => return Err(sillok_core::Error::Invalid("item status").into()),
     };
     Ok(Card {
+        section: None,
         status,
         key: Ref { archive, item },
         version,

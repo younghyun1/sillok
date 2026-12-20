@@ -94,7 +94,7 @@ export function Frame(props: { children: Element }) {
     return () => { window.removeEventListener("keydown", shortcuts); clearTimeout(searchTimer); };
   });
 
-  return <div class={["workspace", { dense: app.prefs().compact, reduced: app.prefs().reduce, "menu-open": drawer() }]}
+  return <div class={["workspace", { dense: app.page()?.compact ?? app.prefs().compact, reduced: app.prefs().reduce, "menu-open": drawer() }]}
     data-theme={app.prefs().theme}>
     <a class="skip" href="#content" onClick={e => { e.preventDefault(); document.getElementById("content")?.focus(); }}>Skip to content</a>
     <Show when={drawer()}><button aria-label="Close menu" class="scrim" onClick={() => setDrawer(false)} /></Show>

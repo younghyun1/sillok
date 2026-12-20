@@ -1,10 +1,8 @@
 //! Bounded, immutable native pages. Keep observed versions and exact nominal slots across swipes.
 use crate::{
     error::{Fault, Result, id, optional},
-    gate::Mobile,
     library::ItemRef,
 };
-use sillok::local::api::{Reply, Request};
 use sillok_core::{
     action::Outcome,
     client::{Card, Cursor, Occasion, Pane, Query, Ref},
@@ -41,6 +39,7 @@ pub struct Browse {
 
 #[derive(uniffi::Record)]
 pub struct Agenda {
+    pub compact: bool,
     pub refresh_ms: Option<i64>,
     pub travel: Option<crate::travel::TravelPrompt>,
     pub generation: i64,
@@ -55,6 +54,7 @@ pub struct Agenda {
 
 #[derive(uniffi::Record)]
 pub struct TaskRow {
+    pub section: Option<String>,
     pub identity: ItemRef,
     pub title: String,
     pub icon: String,
@@ -183,7 +183,7 @@ pub(crate) fn cursor(value: Option<Cursor>) -> Result<Option<String>> {
 }
 
 /// The native client treats the token as opaque. The vault revalidates the assignment and rule.
-fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
+pub(super) fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
     let Some(slot) = value else {
         return Ok(None);
     };
@@ -208,12 +208,14 @@ fn occasion(value: Option<Occasion>) -> Result<Option<Occurrence>> {
     }))
 }
 
-fn row(card: Card) -> Result<TaskRow> {
+/// Preserve the original section marker with the native row.
+pub(super) fn row(card: Card) -> Result<TaskRow> {
     let slot = match occasion(card.next) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     Ok(TaskRow {
+        section: card.section,
         identity: ItemRef {
             archive: card.key.archive.to_string(),
             item: card.key.item.to_string(),
@@ -237,64 +239,4 @@ fn row(card: Card) -> Result<TaskRow> {
         done: card.summary.done,
         missed: card.summary.missed,
     })
-}
-
-#[uniffi::export(async_runtime = "tokio")]
-impl Mobile {
-    /// One FFI round trip per page, including the adjacent timeline.
-    pub async fn agenda(&self, browse: Browse) -> Result<Agenda> {
-        let query = match browse.query() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let reply = match self.request(Request::Page(query)).await {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let Reply::Page(page) = reply else {
-            return Err(Fault::Failed);
-        };
-        let rows = match page.items.into_iter().map(row).collect::<Result<Vec<_>>>() {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let cursor = match cursor(page.next) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let mut timeline = Vec::with_capacity(page.timeline.len());
-        for tick in page.timeline {
-            let slot = match occasion(tick.planned) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            timeline.push(Moment {
-                archive: tick.key.archive.to_string(),
-                item: tick.key.item.to_string(),
-                when_ms: millis(tick.when),
-                label: tick.label,
-                slot,
-            });
-        }
-        let travel = match page
-            .travel
-            .map(crate::travel::TravelPrompt::new)
-            .transpose()
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        Ok(Agenda {
-            refresh_ms: page.refresh_ms,
-            travel,
-            generation: page.generation,
-            rows,
-            timeline,
-            cursor,
-            condensed: page.condensed,
-            pending: page.pending,
-            conflicts: page.conflicts,
-            last_sync: page.last_sync,
-        })
-    }
 }

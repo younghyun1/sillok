@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleCheckBig, Clock3, ListChecks, Plus, Repeat2 } from "lucide";
-import { civil, dateOf, displayClock, displayDay, shift, startDay, today, week, weekday, zone } from "./calendar.ts";
+import { dateOf, displayClock, displayDay, shift, startDay, today, week, weekday, zone } from "./calendar.ts";
 import type { Card, Pane } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { Icon } from "./ui.tsx";
@@ -23,27 +23,23 @@ export function Agenda() {
   const archiveName = (id: string) => app.state().archives.find(a => a.scope.archive === id)?.name;
   const groups = createMemo(() => {
     const cards = app.page()?.items ?? [];
+    if (cards[0]?.section) {
+      const sections: { title: string; items: Card[] }[] = [];
+      let section: (typeof sections)[number] | undefined;
+      for (const card of cards) {
+        if (card.section || !section) {
+          section = { title: card.section ?? "Items", items: [] };
+          sections.push(section);
+        }
+        section.items.push(card);
+      }
+      return sections;
+    }
     if (dayView()) return [
       { title: "Routines", items: cards.filter(item => item.scheduled) },
       { title: "Tasks", items: cards.filter(item => !item.scheduled) },
     ].filter(group => group.items.length > 0);
-    const saved = app.state().catalog.views.find(([archive, , view]) =>
-      archive === app.query().view?.archive && view.id === app.query().view?.item)?.[2];
-    const collect = new Map<string, Card[]>();
-    for (const card of cards) {
-      let title = app.query().pane === "trash" ? "Retracted items" : "Items";
-      if (saved?.group === "status") title = card.status;
-      else if (saved?.group === "archive") title = archiveName(card.key.archive) ?? "Archive";
-      else if (saved?.group === "parent") title = cards.find(row => row.key.item === card.parent)?.title ?? "Other";
-      else if (saved?.group === "day" || app.query().pane === "upcoming") {
-        const date = card.next ? civil(new Date(card.next.slot.when)) : card.due;
-        title = date ? displayDay(date) : "No date";
-      }
-      const list = collect.get(title);
-      if (list) list.push(card);
-      else collect.set(title, [card]);
-    }
-    return Array.from(collect, ([title, items]) => ({ title, items }));
+    return cards.length ? [{ title: app.query().pane === "trash" ? "Retracted items" : "Items", items: cards }] : [];
   });
   const heading = createMemo(() => {
     const query = app.query();
@@ -142,7 +138,7 @@ export function Agenda() {
               <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add a routine</button>
             </Show>
           </div>}>
-          <For each={groups()} keyed={g => g.title}>{group =>
+          <For each={groups()} keyed={g => g.title + '/' + (g.items[0] ? identity(g.items[0]) : '')}>{group =>
             <section class="task-group">
               <div class="group-title"><h2>{group().title}</h2><span class="count">{group().items.length}</span>
                 <div class="push" />

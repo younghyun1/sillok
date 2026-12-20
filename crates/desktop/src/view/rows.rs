@@ -28,17 +28,27 @@ use sillok_core::{
 pub(super) fn list<'a>(app: &'a App, page: &'a Page) -> View<'a> {
     let height = app.row_height();
     let size = page.items.len();
-    let first = ((app.offset / height) as usize).saturating_sub(2).min(size);
+    use crate::app::viewport::{HEADER, at, top};
+    let first = at(page, height, app.offset).saturating_sub(2);
     let end = (first + (app.size.height / height).ceil() as usize + 4).min(size);
-    let mut items = Column::with_capacity(end - first + 2).width(Fill);
+    let mut items = Column::with_capacity((end - first) * 2 + 2).width(Fill);
     if first > 0 {
-        items = items.push(space::vertical().height(first as f32 * height));
+        items = items.push(space::vertical().height(top(page, height, first)));
     }
     for card in &page.items[first..end] {
+        if let Some(title) = &card.section {
+            items = items.push(
+                container(heading(title.as_str(), 13))
+                    .height(HEADER)
+                    .align_y(Center)
+                    .clip(true),
+            );
+        }
         items = items.push(entry(app, card));
     }
     if end < size {
-        items = items.push(space::vertical().height((size - end) as f32 * height));
+        items =
+            items.push(space::vertical().height(top(page, height, size) - top(page, height, end)));
     }
     scrollable(items)
         .id("items")

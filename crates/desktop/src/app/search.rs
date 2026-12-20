@@ -30,13 +30,17 @@ pub struct Anchor {
 
 impl Anchor {
     fn at(page: Option<&Page>, height: f32, offset: f32) -> Self {
-        let offset = offset.max(0.) / height;
-        let row = offset.floor() as usize;
-        let top = page.and_then(|p| p.items.get(row)).map(|card| card.key);
+        let Some(page) = page else {
+            return Self::default();
+        };
+        let offset = offset.max(0.);
+        let row = super::viewport::at(page, height, offset);
+        let top = page.items.get(row).map(|card| card.key);
+        let start = super::viewport::top(page, height, row);
         Self {
             top,
             row,
-            fraction: offset.fract(),
+            fraction: (offset - start) / height,
         }
     }
 
@@ -53,7 +57,7 @@ impl Anchor {
         if page.items.is_empty() {
             0.
         } else {
-            height * (row as f32 + self.fraction)
+            super::viewport::top(page, height, row) + height * self.fraction
         }
     }
 }
@@ -112,7 +116,7 @@ impl App {
             }
             None => return Task::none(),
         };
-        self.offset = anchor.apply(page, height);
+        self.offset = anchor.apply(page, self.height_for(Some(page)));
         scroll(self.offset)
     }
 }

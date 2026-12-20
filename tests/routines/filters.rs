@@ -100,6 +100,12 @@ fn private_category_exclusion_is_scoped_and_fails_closed() -> Result<(), Error> 
         Err(error) => return Err(error),
     };
     assert_eq!(page.items.len(), 1);
+    assert_eq!(page.compact, Some(false));
+    assert!(
+        page.items
+            .iter()
+            .all(|row| row.section.as_deref() == Some("Studio"))
+    );
     assert!(page.items.iter().all(|card| card.key.archive == shared));
     let deletion = Mutation {
         id: Uuid::now_v7(),

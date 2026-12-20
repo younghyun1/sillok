@@ -6,6 +6,7 @@ use sillok_core::client::{Page, Pane, Query, Report};
 /// Create one empty page with a known schedule boundary.
 fn page() -> Content {
     Content::Page(Page {
+        compact: None,
         travel: None,
         refresh_ms: Some(1000),
         generation: 42,
