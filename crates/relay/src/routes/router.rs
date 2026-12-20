@@ -82,6 +82,9 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Result<R
     if !app.ready.load(Ordering::Acquire) {
         return Err(Error::Unavailable);
     }
+    if !super::input::unambiguous(request.headers()) {
+        return Err(Error::Invalid);
+    }
     let raw = request
         .headers()
         .get(header::HOST)

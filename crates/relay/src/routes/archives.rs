@@ -1,15 +1,12 @@
 //! Small versioned endpoints. Ciphertext and membership changes are authorized independently.
 
-use super::access::Body;
+use super::input::{Body, Path, Query};
 use crate::{
     error::{Error, Result},
     repository::{changes::Read, directory::Memberships, session::Principal},
     service::{commands, context::State as App},
 };
-use axum::{
-    Json,
-    extract::{Path, Query, State},
-};
+use axum::{Json, extract::State};
 use sillok_wire::{
     directory::{Accept, Admission, Head, ReceiptState},
     membership::{Rotation, Signed},

@@ -35,7 +35,7 @@ pub struct Service {
     pub hints: broadcast::Sender<Wake>,
     pub(super) publications: Publications,
     pub reads: Semaphore,
-    pub crypto: Semaphore,
+    pub crypto: Arc<Semaphore>,
     #[cfg(feature = "quic")]
     pub tickets: crate::routes::quic::Tickets,
     pub sockets: Arc<Semaphore>,
@@ -75,7 +75,7 @@ impl Service {
             limits: Limits::new(),
             publications: Publications::new(),
             reads: Semaphore::new(48),
-            crypto: Semaphore::new(4),
+            crypto: Arc::new(Semaphore::new(4)),
             #[cfg(feature = "quic")]
             tickets: crate::routes::quic::Tickets::default(),
             sockets: Arc::new(Semaphore::new(512)),

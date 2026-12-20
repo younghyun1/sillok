@@ -3,7 +3,7 @@
 use crate::{
     error::{Error, Result},
     repository::{push::Endpoints, session::Principal},
-    routes::access::Body,
+    routes::input::Body,
     service::context::State as App,
 };
 use axum::{Json, extract::State};
@@ -27,7 +27,7 @@ pub async fn capabilities(
 pub async fn register(
     State(app): State<App>,
     actor: Principal,
-    Body(value, _): Body<Option<Registration>>,
+    Body(value, _): Body<Option<Registration>, true>,
 ) -> Result<Json<()>> {
     if !app.limits.allow(7, actor.device, 12) {
         return Err(Error::Busy);

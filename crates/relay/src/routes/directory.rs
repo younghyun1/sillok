@@ -1,14 +1,11 @@
 //! Account invitations and the authenticated device directory.
-use super::access::Body;
+use super::input::{Body, Path};
 use crate::{
     error::{Error, Result},
     repository::{directory::Directory, session::Principal},
     service::{commands, context::State as App},
 };
-use axum::{
-    Json,
-    extract::{Path, State},
-};
+use axum::{Json, extract::State};
 use serde::Deserialize;
 use sillok_wire::directory::{Address, Contact};
 use uuid::Uuid;
@@ -23,7 +20,7 @@ pub struct RequestInvite {
 pub async fn invite(
     State(app): State<App>,
     actor: Principal,
-    Body(input, _): Body<RequestInvite>,
+    Body(input, _): Body<RequestInvite, true>,
 ) -> Result<Json<String>> {
     match actor.recent() {
         Ok(_) => {}

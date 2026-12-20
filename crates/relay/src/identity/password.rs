@@ -26,20 +26,7 @@ pub async fn work<T: Send + 'static>(
     budget: &Budget,
     job: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let permit = match budget.hashing.clone().try_acquire_owned() {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Busy),
-    };
-    match tokio::task::spawn_blocking(move || {
-        let result = job();
-        drop(permit);
-        result
-    })
-    .await
-    {
-        Ok(value) => value,
-        Err(_) => Err(Error::Unavailable),
-    }
+    crate::service::work::blocking(&budget.hashing, job).await
 }
 
 /// Reject very large input before normalization. Do not strip spaces or change case.

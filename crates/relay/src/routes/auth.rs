@@ -1,6 +1,9 @@
 //! System-browser login, protected web cookies, rotation and sign-out.
 
-use super::access::{ACCESS, Body, REFRESH, browser, cookie};
+use super::{
+    access::{ACCESS, Browser, REFRESH, Renewal},
+    input::Body,
+};
 use crate::{
     error::{Error, Result},
     repository::{
@@ -12,7 +15,7 @@ use crate::{
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
 use sillok_wire::{
@@ -24,13 +27,9 @@ use sillok_wire::{
 /// A web page can start only a same-origin web session.
 pub async fn begin(
     State(app): State<App>,
-    headers: HeaderMap,
-    Body(request, _): Body<Start>,
+    Browser(web): Browser,
+    Body(request, _): Body<Start, true>,
 ) -> Result<Json<String>> {
-    let web = match browser(&headers, &app) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
     if web != (request.target == Target::Web) {
         return Err(Error::Forbidden);
     }
@@ -48,17 +47,9 @@ pub async fn begin(
 /// Consume the PKCE challenge before issuing any credentials.
 pub async fn complete(
     State(app): State<App>,
-    headers: HeaderMap,
-    Body(exchange, _): Body<Exchange>,
+    Browser(web): Browser,
+    Body(exchange, _): Body<Exchange, true>,
 ) -> Result<Response> {
-    let web = match browser(&headers, &app) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let permit = match app.crypto.try_acquire() {
-        Ok(permit) => permit,
-        Err(_) => return Err(Error::Busy),
-    };
     let pending = match app.store.challenge(&exchange.state, true).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -66,19 +57,18 @@ pub async fn complete(
     if web != (pending.target == Target::Web) {
         return Err(Error::Forbidden);
     }
-    let (exchange, pending) = match tokio::task::spawn_blocking(move || {
+    let (exchange, pending) = match crate::service::work::blocking(&app.crypto, move || {
         match exchange.verify(&pending.challenge) {
             Ok(_) => {}
-            Err(error) => return Err(error.into()),
+            Err(_) => return Err(Error::Unauthorized),
         }
-        Ok::<_, Error>((exchange, pending))
+        Ok((exchange, pending))
     })
     .await
     {
-        Ok(Ok(value)) => value,
-        _ => return Err(Error::Unauthorized),
+        Ok(value) => value,
+        Err(error) => return Err(error),
     };
-    drop(permit);
     let grant = match app.gate.redeem(&pending, &exchange).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -105,22 +95,15 @@ pub async fn complete(
 /// Renewal cannot extend the original authentication time.
 pub async fn renew(
     State(app): State<App>,
-    headers: HeaderMap,
-    Body(mut request, _): Body<Renew>,
+    Renewal(token): Renewal,
+    Body(mut request, _): Body<Renew, true>,
 ) -> Result<Response> {
-    let web = match browser(&headers, &app) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    if web {
+    let web = token.is_some();
+    if let Some(mut token) = token {
         if !request.refresh.is_empty() {
             return Err(Error::Forbidden);
         }
-        let refresh = match cookie(&headers, REFRESH) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        request.refresh = refresh;
+        request.refresh = std::mem::take(&mut *token);
     }
     let result = app
         .publish(move |service| async move {
@@ -155,7 +138,7 @@ pub async fn renew(
 pub async fn logout(
     State(app): State<App>,
     actor: Principal,
-    headers: HeaderMap,
+    Browser(web): Browser,
 ) -> Result<Response> {
     let result = app
         .publish(move |service| async move {
@@ -172,7 +155,7 @@ pub async fn logout(
         Err(error) => return Err(error),
     }
     let mut response = Json(()).into_response();
-    if matches!(browser(&headers, &app), Ok(true)) {
+    if web {
         match set(&mut response, ACCESS, "", 0) {
             Ok(_) => {}
             Err(error) => return Err(error),

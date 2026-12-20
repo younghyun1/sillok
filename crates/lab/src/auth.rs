@@ -201,3 +201,99 @@ pub async fn reject_weak(lab: &Lab, invite: &str) -> Result<()> {
         )),
     }
 }
+
+/// Exercise the real Axum path, cursor and body extractors on a disposable origin.
+/// Only stable, content-free errors may cross the network.
+pub async fn inputs(lab: &Lab, session: &Session) -> Result<()> {
+    let origin = &lab.relay.origin;
+    if !origin.as_str().starts_with("https://127.0.0.1:") {
+        return Err(anyhow::anyhow!("expected a loopback lab"));
+    }
+    let client = match tls::http(Mode::Strict, Some(lab.pem.as_bytes())) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let bad_range = format!("streams/{}/changes", Uuid::now_v7());
+    let requests = [
+        (
+            client
+                .get(origin.api("streams/invalid-id/changes"))
+                .bearer_auth(&session.access),
+            400,
+            "invalid_request",
+        ),
+        (
+            client
+                .get(origin.api(&bad_range))
+                .bearer_auth(&session.access)
+                .query(&[("after", "invalid-position")]),
+            400,
+            "invalid_request",
+        ),
+        (
+            client
+                .post(origin.api("auth/begin"))
+                .header("content-type", "application/jsonx")
+                .body("invalid-type"),
+            400,
+            "invalid_request",
+        ),
+        (
+            client
+                .post(origin.api("auth/step"))
+                .header("origin", origin.as_str())
+                .header("x-sillok-web", "2")
+                .header("content-type", "application/json")
+                .body("{\"action\":\"unexpected\"}"),
+            400,
+            "invalid_request",
+        ),
+        (
+            client
+                .post(origin.api("auth/step"))
+                .header("origin", origin.as_str())
+                .header("x-sillok-web", "2")
+                .header("content-type", "application/json")
+                .body(vec![b' '; 65537]),
+            413,
+            "limit",
+        ),
+        (
+            client
+                .post(origin.api("auth/step"))
+                .header("origin", "https://unrelated.invalid")
+                .header("x-sillok-web", "2")
+                .json(&serde_json::json!({"action":"open"})),
+            403,
+            "denied",
+        ),
+    ];
+    for (index, (request, status, code)) in requests.into_iter().enumerate() {
+        let response = match request.send().await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if response.status().as_u16() != status
+            || response
+                .headers()
+                .get("cache-control")
+                .is_none_or(|v| v != "no-store")
+            || response.content_length().is_none_or(|n| n > 128)
+        {
+            return Err(anyhow::anyhow!(
+                "request {index} returned unexpected metadata ({})",
+                response.status()
+            ));
+        }
+        let value = match response.json::<serde_json::Value>().await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        if value != serde_json::json!({"code":code,"retryable":false}) {
+            return Err(anyhow::anyhow!(
+                "request {index} failed the public error contract"
+            ));
+        }
+    }
+    Ok(())
+}

@@ -117,7 +117,7 @@ pub async fn register(
     }
     let service = app.clone();
     let handle = edit.user.handle;
-    let result = tokio::task::spawn_blocking(move || {
+    let result = crate::service::work::blocking(&app.crypto, move || {
         let rp = match relying_party(&service.gate) {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -135,9 +135,8 @@ pub async fn register(
     })
     .await;
     let record = match result {
-        Ok(Ok(value)) => value,
-        Ok(Err(error)) => return Err(error),
-        Err(_) => return Err(Error::Unavailable),
+        Ok(value) => value,
+        Err(error) => return Err(error),
     };
     super::management::verified(app, edit, Factor::Passkey(record)).await
 }
@@ -197,7 +196,7 @@ pub async fn authenticate(
         Err(error) => return Err(error),
     }
     let service = app.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = crate::service::work::blocking(&app.crypto, move || {
         let mut key = match decode(&service.gate, handle, &original) {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -224,13 +223,12 @@ pub async fn authenticate(
     })
     .await;
     match result {
-        Ok(Ok(Some((old, new)))) => match app.store.update_key(id, old, new).await {
+        Ok(Some((old, new))) => match app.store.update_key(id, old, new).await {
             Ok(_) => {}
             Err(error) => return Err(error),
         },
-        Ok(Ok(None)) => {}
-        Ok(Err(error)) => return Err(error),
-        Err(_) => return Err(Error::Unavailable),
+        Ok(None) => {}
+        Err(error) => return Err(error),
     }
     super::login::verified(app, destination, user).await
 }

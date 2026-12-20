@@ -31,6 +31,10 @@ pub async fn run(lab: &Lab) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    match auth::inputs(lab, &a.access).await {
+        Ok(_) => {}
+        Err(error) => return Err(error),
+    }
     let owner = lab.relay.user(&a.access);
     let code = match owner.invite_account(Some("lab-b")).await {
         Ok(value) => value,

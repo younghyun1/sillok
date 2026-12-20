@@ -1,7 +1,7 @@
 //! Same-origin browser ceremonies. A signed device exchange remains necessary for sync.
-use super::access::browser;
+use super::{access::Ceremony, input::Body};
 use crate::{
-    error::{Error, Result},
+    error::Result,
     identity::{
         credential::Change,
         login, management, passkeys,
@@ -11,45 +11,17 @@ use crate::{
 };
 use axum::{
     Json,
-    body::Bytes,
     extract::{ConnectInfo, State},
-    http::{HeaderMap, header},
 };
 use std::net::SocketAddr;
-use zeroize::Zeroize;
-
-/// Clear uniquely owned request buffers immediately, including malformed or rejected JSON.
-/// A shared transport allocation cannot be overwritten while the HTTP stack still references it.
-fn parse(raw: Bytes) -> Result<Request> {
-    let result = serde_json::from_slice(&raw);
-    if let Ok(mut bytes) = raw.try_into_mut() {
-        bytes.as_mut().zeroize();
-    }
-    match result {
-        Ok(value) => Ok(value),
-        Err(_) => Err(Error::Invalid),
-    }
-}
 
 /// No form posts, bearer sessions or cross-origin credential requests. Ignore proxy address headers.
 pub async fn step(
     State(app): State<App>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    raw: Bytes,
+    _: Ceremony,
+    Body(request, _): Body<Request, true>,
 ) -> Result<Json<Reply>> {
-    if !headers.contains_key(header::ORIGIN)
-        || !matches!(browser(&headers, &app), Ok(true))
-        || !headers
-            .get(header::CONTENT_TYPE)
-            .is_some_and(|v| v == "application/json")
-    {
-        return Err(Error::Forbidden);
-    }
-    let request = match parse(raw) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
     let expensive = matches!(
         &request,
         Request::Password { .. }

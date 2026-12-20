@@ -6,19 +6,69 @@ use crate::{
     service::context::State,
 };
 use axum::{
-    body::Bytes,
-    extract::{FromRequest, FromRequestParts, Request},
+    extract::FromRequestParts,
     http::{HeaderMap, header, request::Parts},
 };
-use serde::de::DeserializeOwned;
 use sillok_wire::authorization::valid;
+use zeroize::Zeroizing;
 
 pub const ACCESS: &str = "__Host-sillok";
 pub const REFRESH: &str = "__Host-sillok-renew";
 
-/// Only a same-origin browser can use the cookie route. Native clients use Authorization.
-pub fn browser(headers: &HeaderMap, app: &State) -> Result<bool> {
-    source(headers, app, false)
+/// Inspect the channel before reading the request body, without cloning all credentials.
+pub struct Browser(pub bool);
+
+impl FromRequestParts<State> for Browser {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, app: &State) -> Result<Self> {
+        let web = match source(&parts.headers, app, false) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self(web))
+    }
+}
+
+/// Origin is mandatory for account ceremonies, including password and passkey registration.
+pub struct Ceremony;
+
+impl FromRequestParts<State> for Ceremony {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, app: &State) -> Result<Self> {
+        let headers = &parts.headers;
+        if headers.contains_key(header::ORIGIN)
+            && matches!(source(headers, app, false), Ok(true))
+            && headers
+                .get(header::CONTENT_TYPE)
+                .is_some_and(|v| v == "application/json")
+        {
+            return Ok(Self);
+        }
+        Err(Error::Forbidden)
+    }
+}
+
+/// Only the browser refresh route needs an owned credential while awaiting its proof.
+pub struct Renewal(pub Option<Zeroizing<String>>);
+
+impl FromRequestParts<State> for Renewal {
+    type Rejection = Error;
+    async fn from_request_parts(parts: &mut Parts, app: &State) -> Result<Self> {
+        let web = match source(&parts.headers, app, false) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !web {
+            return Ok(Self(None));
+        }
+        let token = match cookie(&parts.headers, REFRESH) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self(Some(Zeroizing::new(token.to_owned()))))
+    }
 }
 
 /// EventSource cannot set a custom header. Only the read-only event endpoint may omit it.
@@ -51,7 +101,7 @@ fn source(headers: &HeaderMap, app: &State, events: bool) -> Result<bool> {
 }
 
 /// Refuse duplicated cookies on different paths or malformed token representations.
-pub fn cookie(headers: &HeaderMap, name: &str) -> Result<String> {
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Result<&'a str> {
     let mut value = None;
     for line in headers.get_all(header::COOKIE) {
         let raw = match line.to_str() {
@@ -70,7 +120,7 @@ pub fn cookie(headers: &HeaderMap, name: &str) -> Result<String> {
         }
     }
     match value {
-        Some(value) => Ok(value.to_string()),
+        Some(value) => Ok(value),
         None => Err(Error::Unauthorized),
     }
 }
@@ -121,30 +171,5 @@ impl FromRequestParts<State> for Principal {
             return Err(Error::Busy);
         }
         Ok(actor)
-    }
-}
-
-/// Never include malformed payload fragments, serde field values or token contents in a response.
-pub struct Body<T>(pub T, pub usize);
-
-impl<T: DeserializeOwned + Send> FromRequest<State> for Body<T> {
-    type Rejection = Error;
-    async fn from_request(request: Request, app: &State) -> Result<Self> {
-        if !request
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .is_some_and(|v| v.as_bytes().starts_with(b"application/json"))
-        {
-            return Err(Error::Invalid);
-        }
-        let raw = match Bytes::from_request(request, app).await {
-            Ok(value) => value,
-            Err(_) => return Err(Error::Limit),
-        };
-        let decoded = match serde_json::from_slice(&raw) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        Ok(Self(decoded, raw.len()))
     }
 }
