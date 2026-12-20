@@ -55,6 +55,8 @@ pub mod migration;
 mod mirror;
 pub mod outcomes;
 pub mod page;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod paging_tests;
 pub mod patch;
 pub mod plans;
 mod preferences;

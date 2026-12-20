@@ -17,8 +17,11 @@ pub(crate) struct Selection {
     pub args: Vec<Value>,
 }
 
-const JOINS:&str=" JOIN archive ON archive_id=item_archive_id
-    JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?
+// Drive the cursor from the ordered item or schedule index. With ordinary inner
+// joins SQLite can start at member and sort every authorized item before LIMIT.
+// CROSS JOIN with ON fixes the loop order while preserving the membership filter.
+const JOINS:&str=" CROSS JOIN archive ON archive_id=item_archive_id
+    CROSS JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?
     LEFT JOIN schedule ON schedule_archive_id=item_archive_id AND schedule_item_id=item_id AND schedule_current=1
     LEFT JOIN preference ON preference_archive_id=item_archive_id AND preference_item_id=item_id
     LEFT JOIN muted ON muted_archive_id=item_archive_id AND muted_item_id=item_id WHERE 1";

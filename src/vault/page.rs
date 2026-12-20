@@ -10,7 +10,7 @@ use sillok_core::{
 };
 use uuid::Uuid;
 
-const COLUMNS:&str="SELECT item_archive_id,item_id,item_version,item_title,item_icon,item_accent,item_due,
+pub(super) const COLUMNS:&str="SELECT item_archive_id,item_id,item_version,item_title,item_icon,item_accent,item_due,
     CASE WHEN EXISTS(SELECT 1 FROM item p WHERE p.item_archive_id=item.item_archive_id AND p.item_id=item.item_parent_id AND p.item_reason IS NULL)
     THEN item_parent_id END,item_kind='objective',item_status='completed',item_reason IS NOT NULL,
     coalesce(schedule_frequency<>'once',0),item_updated_ms,coalesce(preference_enabled,0),muted_item_id IS NOT NULL,coalesce(schedule_enabled,0),
