@@ -121,6 +121,8 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 | Request::Report { .. }
                 | Request::Detail(_)
                 | Request::History { .. }
+                | Request::Conflicts { .. }
+                | Request::Acknowledge { .. }
                 | Request::Click { .. }
                 | Request::Snooze(_)
                 | Request::Act { .. }

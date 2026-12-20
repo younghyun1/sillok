@@ -99,6 +99,12 @@ impl App {
                 }
                 Task::none()
             }
+            (Job::Reviews(revision), Reply::Conflicts(values)) => {
+                if self.panel == Panel::Review && revision == self.review_revision {
+                    self.reviews = values;
+                }
+                Task::none()
+            }
             (Job::History(key, append), Reply::History(rows)) => {
                 if self.selected == Some(key) || self.editor.as_ref().is_some_and(|f| f.key == key)
                 {

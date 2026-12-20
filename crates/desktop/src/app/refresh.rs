@@ -77,7 +77,12 @@ impl App {
         {
             self.share.choose(self.target());
         }
-        Task::batch([task, self.watch(), self.connections()])
+        let reviews = if self.panel == Panel::Review {
+            self.reviews(self.review_before)
+        } else {
+            Task::none()
+        };
+        Task::batch([task, self.watch(), self.connections(), reviews])
     }
 
     /// Access reductions invalidate async jobs, accessible labels, cached rows and pairing proofs together.

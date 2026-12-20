@@ -27,6 +27,7 @@ pub enum Job {
     InspectItem(Ref),
     History(Ref, bool),
     Reconcile(Ref),
+    Reviews(u64),
     Diagnostics,
     Security,
     Snooze(uuid::Uuid),

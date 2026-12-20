@@ -46,6 +46,7 @@ private fun Home(screen: Screen, library: Library) {
     val snacks = remember { SnackbarHostState() }
     val query = screen.query
     val current = panes.indexOf(query.section).let { if (it < 0) 1 else it }
+    var review by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(query.search.isNotEmpty()) }
     val notice = screen.notice
@@ -130,7 +131,9 @@ private fun Home(screen: Screen, library: Library) {
                     }
                     val scope = library.archives.find { it.archive == query.archive }?.name ?: "All archives"
                     val view = library.views.find { it.key == query.view }?.name
-                    Caption(listOfNotNull(scope, view, status).joinToString("  ·  "))
+                    if (page.conflicts > 0) {
+                        TextButton(onClick = { review = true }) { Text(status) }
+                    } else Caption(listOfNotNull(scope, view, status).joinToString("  ·  "))
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Box(Modifier.weight(1f)) { TaskList(screen, page) }
                         if (wide && current != 1) Box(Modifier.weight(0.8f)) { Timeline(screen, page) }
@@ -139,6 +142,7 @@ private fun Home(screen: Screen, library: Library) {
             }
         }
     }
+    if (review) ReviewSheet(screen, library.generation) { review = false }
     if (add) ModalBottomSheet(onDismissRequest = { add = false }) {
         var selected by remember { mutableStateOf(query.archive.ifEmpty { library.personal }) }
         Column(Modifier.padding(20.dp).navigationBarsPadding()) {

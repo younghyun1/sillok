@@ -185,7 +185,7 @@ fn entry<'a>(app: &'a App, tick: &'a Tick) -> View<'a> {
 /// Server acceptance never claims delivery to offline devices.
 fn sync<'a>(app: &'a App, page: &Page) -> View<'a> {
     let label = if page.conflicts > 0 {
-        format!("{} conflicts", page.conflicts)
+        format!("Review changes ({})", page.conflicts)
     } else if page.destinations == 0 {
         "This device only".into()
     } else if page.pending > 0 {
@@ -200,8 +200,20 @@ fn sync<'a>(app: &'a App, page: &Page) -> View<'a> {
     } else {
         icon::refresh_cw()
     };
-    let mut group =
-        column![action(glyph, label, Ui::Panel(Panel::Share), Kind::Muted).width(Fill)].spacing(4);
+    let mut group = column![
+        action(
+            glyph,
+            label,
+            Ui::Panel(if page.conflicts > 0 {
+                Panel::Review
+            } else {
+                Panel::Share
+            }),
+            Kind::Muted
+        )
+        .width(Fill)
+    ]
+    .spacing(4);
     if app.muted || !app.issues.is_empty() {
         group = group.push(labelled(
             if app.muted {

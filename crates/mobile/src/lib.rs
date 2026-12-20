@@ -12,6 +12,7 @@ pub mod library;
 pub mod manage;
 pub mod notification;
 pub mod report;
+pub mod reviews;
 pub mod search;
 pub mod sharing;
 pub mod snooze;

@@ -10,7 +10,14 @@ export type Prompt = { handle: string; title: string | null; fire: number };
 export type Target = { item: Card["key"]["item"]; base: string; id: string };
 
 // The names and payloads mirror the Rust request enum and browser-specific form helpers.
+export type Review = {
+  sequence: number; archive: string; operation: string; name: string; at: string; mine: boolean;
+  item: string | null; title: string | null; label: string; proposed: string;
+};
+
 export interface Local {
+  conflicts: [{ archive: string | null; before: number | null }, Review[]];
+  acknowledge: [{ archive: string; operation: string }, number];
   state: [undefined, State];
   connections: [undefined, Connections];
   members: [string, Peer[]];

@@ -9,7 +9,7 @@ const send = (event: Event) => postMessage(event);
 const session = new Session();
 const writer = new Serial(32);
 const sync = new Sync(session, writer, send);
-const edits = new Set(["archive", "patch", "save", "act", "click", "mute", "travel", "draft"]);
+const edits = new Set(["acknowledge", "archive", "patch", "save", "act", "click", "mute", "travel", "draft"]);
 let active = false;
 let visible = true;
 

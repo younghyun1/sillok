@@ -40,7 +40,8 @@ pub(super) fn open(conn: &mut Connection, profile: Uuid) -> Result<(), Error> {
         Err(error) => return Err(error.into()),
     };
     match revision.as_deref() {
-        Some("2") => return Ok(()),
+        Some("3") => return Ok(()),
+        Some("2") => return super::lineage::review(conn),
         Some("1") => return super::lineage::upgrade(conn),
         Some(_) => {
             return Err(Error::datashape(

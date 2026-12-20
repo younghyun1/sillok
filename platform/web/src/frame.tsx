@@ -4,6 +4,7 @@ import { Archive, CalendarDays, CalendarRange, ChartNoAxesCombined, CheckCheck, 
   ListFilter, Lock, Menu, Plus, Search, Settings2, Trash2, X, type IconNode } from "lucide";
 import { useWorkspace } from "./workspace.tsx";
 import { Icon, Mark } from "./ui.tsx";
+import { Reviews } from "./reviews.tsx";
 import { Reminders } from "./reminders.tsx";
 import { demo } from "./messages.ts";
 import { today } from "./calendar.ts";
@@ -193,7 +194,7 @@ export function Frame(props: { children: Element }) {
         </div>
       </Show>
       <Show when={app.page()?.conflicts}>
-        <div class="notice warning">Conflicting changes are available in History.<button onClick={() => select("history")}>Review</button></div>
+        <Reviews />
       </Show>
       {props.children}
     </main>

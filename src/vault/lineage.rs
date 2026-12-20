@@ -75,6 +75,27 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
             }
         }
     }
+    match conn.execute_batch(include_str!("../../migrations/vault/0004/review.sql")) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
+}
+
+/// A local-only queue can be added without any rewriting of signed edits.
+pub(super) fn review(conn: &mut Connection) -> Result<(), Error> {
+    let tx = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    match tx.execute_batch(include_str!("../../migrations/vault/0004/review.sql")) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
+    match tx.commit() {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
     Ok(())
 }
 

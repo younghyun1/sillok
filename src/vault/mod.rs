@@ -61,6 +61,9 @@ pub mod replica;
 pub mod report;
 pub mod reservation;
 pub mod responsibility;
+pub mod review;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod review_tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod rollback;
 pub mod samples;

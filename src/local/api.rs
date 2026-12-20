@@ -45,6 +45,14 @@ pub enum Request {
         days: u16,
     },
     Detail(Ref),
+    Conflicts {
+        archive: Option<Uuid>,
+        before: Option<i64>,
+    },
+    Acknowledge {
+        archive: Uuid,
+        operation: Uuid,
+    },
     History {
         key: Ref,
         before: Option<i64>,
@@ -134,6 +142,7 @@ pub enum Reply {
     Report(Report),
     Detail(Box<Detail>),
     Snooze(crate::vault::snooze::Bounds),
+    Conflicts(Vec<crate::vault::review::Review>),
     History(Vec<(i64, Entry)>),
     Archive(Uuid),
     Draft(Option<Draft>),

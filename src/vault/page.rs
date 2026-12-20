@@ -242,7 +242,7 @@ fn health(
     let mut stmt=match conn.prepare_cached("WITH allowed AS (SELECT archive_id FROM archive JOIN member ON member_archive_id=archive_id
         AND member_epoch=archive_epoch WHERE member_account_id=?1 AND (?2 IS NULL OR archive_id=?2))
         SELECT coalesce(sum(destination_pending),0),
-        (SELECT count(*) FROM ledger JOIN allowed ON ledger_archive_id=archive_id WHERE ledger_conflict=1),
+        (SELECT count(*) FROM review JOIN allowed ON review_archive_id=archive_id),
         min(destination_last_ms),count(*) FROM destination JOIN allowed ON destination_archive_id=archive_id") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),

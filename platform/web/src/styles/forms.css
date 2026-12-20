@@ -58,3 +58,4 @@
 .mini-days div { display: grid; justify-items: center; gap: .3rem; padding-block: .5rem; border-radius: .375rem; background: var(--nav); }
 .mini-days strong { font-size: .8125rem; }
 .audit li { display: flex; flex-direction: column; gap: .25rem; border-top: 1px solid var(--line); padding-block: .75rem; font-size: .875rem; }
+.proposal { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }

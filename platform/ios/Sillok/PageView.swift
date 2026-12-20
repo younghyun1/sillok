@@ -6,6 +6,7 @@ struct PageView: View {
     let tab: Int
     @Environment(\.horizontalSizeClass) private var size
     @State private var complete = false
+    @State private var review = false
     @State private var organize = false
     @State private var search = ""
 
@@ -38,6 +39,7 @@ struct PageView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .searchable(text: $search, prompt: "Titles, tags or categories")
         .onChange(of: search) { _, value in model.update(debounce: true) { $0.search = value; if value.isEmpty { $0.area = .summary } } }
+        .sheet(isPresented: $review) { ReviewSheet(model: model) }
         .sheet(isPresented: $organize) { Organization(model: model, library: library) }
         .safeAreaInset(edge: .bottom) { if !model.selected.isEmpty { selection } }
     }
@@ -87,7 +89,7 @@ struct PageView: View {
             Text(library.archives.first(where: { $0.archive == model.query.archive })?.name ?? "All archives")
             if let view = library.views.first(where: { $0.key == model.query.view }) { Text(view.name) }
             Spacer()
-            if page.conflicts > 0 { Text("\(page.conflicts) conflicts") }
+            if page.conflicts > 0 { Button("Review changes (\(page.conflicts))") { review = true } }
             else if page.pending > 0 { Text("\(page.pending) locally saved") }
             else { Text(model.account?.online == true ? "Connected" : "On device") }
         }.font(.caption).foregroundStyle(.secondary).padding(.horizontal)

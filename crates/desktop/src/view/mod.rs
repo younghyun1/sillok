@@ -10,6 +10,7 @@ pub mod invitations;
 pub mod library;
 pub mod organizer;
 pub mod preferences;
+pub mod reviews;
 pub mod rows;
 pub mod rules;
 pub mod share;

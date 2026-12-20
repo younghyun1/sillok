@@ -212,6 +212,13 @@ impl App {
                     return self.write(*request, Write::simple("Undone"));
                 }
             }
+            Ui::Reviews(before) => return self.reviews(before),
+            Ui::Reviewed(archive, operation) => {
+                return self.write(
+                    Request::Acknowledge { archive, operation },
+                    Write::simple("Marked as reviewed"),
+                );
+            }
             Ui::MoreHistory => {
                 if let Some(key) = self.editor.as_ref().map(|e| e.key) {
                     return self.history_page(key, true);

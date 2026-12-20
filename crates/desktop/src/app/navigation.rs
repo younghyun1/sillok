@@ -160,11 +160,28 @@ impl App {
         ])
     }
 
+    /// Ask for a single bounded review page. Discard late replies on navigation.
+    pub fn reviews(&mut self, before: Option<i64>) -> Task<Message> {
+        self.review_before = before;
+        self.review_revision = self.review_revision.wrapping_add(1);
+        self.call(
+            Job::Reviews(self.review_revision),
+            Request::Conflicts {
+                archive: self.query.archive,
+                before,
+            },
+        )
+    }
+
     /// Drawer and sheet navigation remains usable at narrow widths.
     pub fn panel(&mut self, panel: Panel) -> Task<Message> {
         self.panel = panel;
         self.error = None;
         match panel {
+            Panel::Review => {
+                self.reviews.clear();
+                return self.reviews(None);
+            }
             Panel::Share => {
                 self.share.choose(self.target());
                 return self.connections();
@@ -188,6 +205,10 @@ impl App {
             return Task::none();
         }
         match self.panel {
+            Panel::Review => {
+                self.reviews.clear();
+                self.panel = Panel::Main;
+            }
             Panel::Share => {
                 if self.share.confirm.take().is_none() {
                     self.share = Default::default();

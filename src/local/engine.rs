@@ -88,6 +88,20 @@ impl Vault {
                 };
                 Ok(Reply::Detail(Box::new(item)))
             }
+            Request::Conflicts { archive, before } => {
+                let records = match self.conflicts(archive, before) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Conflicts(records))
+            }
+            Request::Acknowledge { archive, operation } => {
+                let generation = match self.acknowledge(archive, operation, now) {
+                    Ok(value) => value,
+                    Err(error) => return Err(error),
+                };
+                Ok(Reply::Changed(generation))
+            }
             Request::History { key, before } => {
                 let history = match self.history(key, before) {
                     Ok(value) => value,

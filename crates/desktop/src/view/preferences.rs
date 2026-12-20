@@ -26,6 +26,11 @@ pub fn settings(app: &App) -> View<'_> {
     }
     let mut body = column![
         panel_title("Settings"),
+        labelled(
+            "Review conflicting changes",
+            Ui::Panel(Panel::Review),
+            Kind::Outline
+        ),
         heading("Appearance", 17),
         modes.wrap().vertical_spacing(5),
         switch("Compact rows", prefs.compact, Ui::Setting(S::Compact)),
