@@ -1,6 +1,6 @@
 //! Read a bounded ordered page from durable intent. Urgency controls wake-up, never dependency order.
 
-use super::keys;
+use super::{column, keys};
 use crate::{
     error::SillokError as Error,
     vault::{archive, ledger, profile::Vault},
@@ -136,12 +136,12 @@ fn read(row: &Row<'_>, scope: Scope, actor: Uuid, device: Uuid) -> Result<Entry,
     if author != actor {
         return Err(Domain::Denied.into());
     }
-    let sealed: Option<Vec<u8>> = match row.get(5) {
+    let sealed = match column::optional(row, 5) {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
     if let Some(raw) = sealed {
-        let object: Envelope = match serde_json::from_slice(&raw) {
+        let object: Envelope = match serde_json::from_slice(raw) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -153,13 +153,13 @@ fn read(row: &Row<'_>, scope: Scope, actor: Uuid, device: Uuid) -> Result<Entry,
         }
         return Ok(Entry::Existing(object));
     }
-    let body: Option<Vec<u8>> = match row.get(3) {
+    let body = match column::optional(row, 3) {
         Ok(value) => value,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
     let event = match body {
         Some(bytes) => {
-            let event = match ledger::decode(&bytes) {
+            let event = match ledger::decode(bytes) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };

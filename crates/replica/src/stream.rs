@@ -7,11 +7,18 @@ use crate::{
 };
 use jiff::Timestamp;
 use sillok::vault::replica::{advance::NextEpoch, keys::Pinned, outbox::Route};
+use sillok_link::client::User;
 use sillok_wire::{directory::Head, transfer::Range};
 
 impl Active {
     /// Reconcile authenticated epochs in order. A stream generation change requires a recovery decision.
-    pub(crate) async fn stream(&self, head: Head, mut pin: Pinned, receipts: bool) -> Result<bool> {
+    pub(crate) async fn stream(
+        &self,
+        user: &User<'_>,
+        head: Head,
+        mut pin: Pinned,
+        receipts: bool,
+    ) -> Result<bool> {
         let id = pin.scope.archive;
         if !head.accepted
             || head.scope.stream != pin.scope.stream
@@ -23,18 +30,14 @@ impl Active {
             return Err(Error::Integrity);
         }
         if head.cursor.generation != pin.cursor.generation {
-            let updated = match self.restore(pin, head).await {
+            let updated = match self.restore(user, pin, head).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
             pin = updated;
         }
         if head.scope.epoch > pin.scope.epoch {
-            let admission = match self
-                .user()
-                .admission(head.scope.stream, pin.scope.epoch + 1)
-                .await
-            {
+            let admission = match user.admission(head.scope.stream, pin.scope.epoch + 1).await {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
@@ -43,7 +46,7 @@ impl Active {
                 return Err(Error::Integrity);
             }
             if boundary > pin.cursor.position {
-                let updated = match self.download(pin, boundary).await {
+                let updated = match self.download(user, pin, boundary).await {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
@@ -82,23 +85,15 @@ impl Active {
         }
         let download = pin.cursor.position < head.cursor.position;
         if download {
-            let updated = match self.download(pin, head.cursor.position).await {
+            let updated = match self.download(user, pin, head.cursor.position).await {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
             pin = updated;
         }
         if download || receipts || head.acknowledged < pin.cursor.position {
-            let state = match self.user().acknowledge(pin.scope.stream, pin.cursor).await {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            match self
-                .store
-                .call(move |vault| vault.acknowledged(pin, state, now()))
-                .await
-            {
-                Ok(_) => {}
+            match self.acknowledge(user, pin).await {
+                Ok(()) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -108,13 +103,24 @@ impl Active {
         if head.blocked {
             return Ok(false);
         }
-        self.upload(pin).await
+        self.upload(user, pin).await
+    }
+
+    /// A receipt hint can refresh its summary even when the archive has no data work.
+    pub(super) async fn acknowledge(&self, user: &User<'_>, pin: Pinned) -> Result<()> {
+        let state = match user.acknowledge(pin.scope.stream, pin.cursor).await {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        self.store
+            .call(move |vault| vault.acknowledged(pin, state, now()))
+            .await
     }
 
     /// Before any upload, compare all permitted positions to the signed restoration and local receipts.
-    async fn restore(&self, pin: Pinned, head: Head) -> Result<Pinned> {
+    async fn restore(&self, user: &User<'_>, pin: Pinned, head: Head) -> Result<Pinned> {
         let stream = pin.scope.stream;
-        let proof = match self.user().recovery(stream).await {
+        let proof = match user.recovery(stream).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -127,7 +133,7 @@ impl Active {
             Err(error) => return Err(error),
         };
         while let Some(range) = review.range() {
-            let page = match self.user().download(stream, range).await {
+            let page = match user.download(stream, range).await {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
@@ -147,13 +153,13 @@ impl Active {
     }
 
     /// Pull through an immutable head. A concurrent append will deliver another hint.
-    async fn download(&self, pin: Pinned, through: i64) -> Result<Pinned> {
+    async fn download(&self, user: &User<'_>, pin: Pinned, through: i64) -> Result<Pinned> {
         let range = Range {
             generation: pin.cursor.generation,
             after: pin.cursor.position,
             through: Some(through),
         };
-        let page = match self.user().download(pin.scope.stream, range).await {
+        let page = match user.download(pin.scope.stream, range).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -175,7 +181,7 @@ impl Active {
     }
 
     /// Upload only sealed objects whose batch signature and ciphertext are already durable.
-    async fn upload(&self, pin: Pinned) -> Result<bool> {
+    async fn upload(&self, user: &User<'_>, pin: Pinned) -> Result<bool> {
         let id = pin.scope.archive;
         let forwarded = match self
             .store
@@ -186,7 +192,7 @@ impl Active {
             Err(error) => return Err(error),
         };
         if let Some((request, sent)) = forwarded {
-            let reply = match self.user().upload(&request).await {
+            let reply = match user.upload(&request).await {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
@@ -224,7 +230,7 @@ impl Active {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let reply = match self.user().upload(&request).await {
+        let reply = match user.upload(&request).await {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };

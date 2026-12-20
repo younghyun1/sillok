@@ -14,7 +14,7 @@ use crate::{
     },
 };
 use jiff::Timestamp;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use sillok_core::{Error as Domain, policy::Role};
 use sillok_wire::{
     mirror::{Opened, valid_id},
@@ -148,27 +148,37 @@ impl Vault {
 
     /// Original signed batches from another device are forwarded before dependent local edits.
     pub fn forward(&self, id: Uuid, generation: Uuid) -> Result<Option<(Upload, Sent)>, Error> {
-        let row = match self
-            .conn
-            .query_row(
-                "SELECT forwarding_position,forwarding_upload FROM forwarding
-            JOIN archive ON archive_id=forwarding_archive_id AND archive_epoch=forwarding_epoch
-            WHERE forwarding_archive_id=?1 ORDER BY forwarding_position LIMIT 1",
-                [id],
-                |r| <(i64, Vec<u8>)>::try_from(r),
-            )
-            .optional()
-        {
+        let mut stmt = match self.conn.prepare_cached(
+            "SELECT forwarding_position,forwarding_upload FROM forwarding
+             JOIN archive ON archive_id=forwarding_archive_id AND archive_epoch=forwarding_epoch
+             WHERE forwarding_archive_id=?1 ORDER BY forwarding_position LIMIT 1",
+        ) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let Some((position, bytes)) = row else {
-            return Ok(None);
-        };
-        let mut upload: Upload = match serde_json::from_slice(&bytes) {
+        let mut rows = match stmt.query([id]) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
+        let row = match rows.next() {
+            Ok(Some(value)) => value,
+            Ok(None) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let position = match row.get(0) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let bytes = match super::column::blob(row, 1) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let mut upload: Upload = match serde_json::from_slice(bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        drop(rows);
+        drop(stmt);
         upload.batch.generation = generation;
         let ids = upload
             .batch

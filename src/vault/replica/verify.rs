@@ -1,11 +1,11 @@
 //! Authenticate an entire contiguous delivery against durable epoch credentials off the writer.
 
-use super::keys::{self, Pinned};
-use crate::{
-    error::SillokError as Error,
-    vault::{archive, profile::Vault},
+use super::{
+    column,
+    keys::{self, Pinned},
 };
-use rusqlite::{params_from_iter, types::Value};
+use crate::{error::SillokError as Error, vault::profile::Vault};
+use rusqlite::{Row, params_from_iter, types::ValueRef};
 use sillok_core::{Error as Domain, policy::Role, task::Event};
 use sillok_wire::{
     PAGE_COUNT,
@@ -15,8 +15,8 @@ use sillok_wire::{
     protocol::Cursor,
     transfer::{Delivery, Range},
 };
+use std::{collections::BTreeMap, fmt::Write as _};
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 struct Signer {
     key: Key,
@@ -32,6 +32,7 @@ pub struct Incoming {
     pin: Pinned,
     page: Delivery,
     signers: Vec<Signer>,
+    authors: Vec<usize>,
     next: Cursor,
 }
 
@@ -72,9 +73,14 @@ impl Vault {
         {
             return Err(Domain::Denied.into());
         }
+        // A busy device may have produced every checkpoint in this page.
+        // Load its credential once per epoch, but verify every signature.
+        let mut distinct = BTreeMap::new();
+        let mut authors = Vec::with_capacity(page.proofs.len());
         let mut args = Vec::with_capacity(2 * page.proofs.len() + 1);
-        let mut sql = String::from("WITH wanted(n,e,d) AS (VALUES ");
-        for (i, proof) in page.proofs.iter().enumerate() {
+        let mut sql = String::with_capacity(768 + 10 * page.proofs.len());
+        sql.push_str("WITH wanted(n,e,d) AS (VALUES ");
+        for proof in &page.proofs {
             let scope = proof.scope;
             if scope.archive != pin.scope.archive
                 || scope.stream != pin.scope.stream
@@ -82,21 +88,31 @@ impl Vault {
             {
                 return Err(Domain::Denied.into());
             }
+            let identity = (scope.epoch, proof.signer);
+            if let Some(&index) = distinct.get(&identity) {
+                authors.push(index);
+                continue;
+            }
+            let i = distinct.len();
+            distinct.insert(identity, i);
+            authors.push(i);
             if i != 0 {
                 sql.push(',');
             }
-            sql.push_str(&format!("({i},?,?)"));
-            args.push(Value::Integer(scope.epoch));
-            args.push(Value::Blob(proof.signer.as_bytes().to_vec()));
+            if write!(sql, "({i},?,?)").is_err() {
+                return Err(Domain::Limit.into());
+            }
+            args.push(ValueRef::Integer(scope.epoch));
+            args.push(ValueRef::Blob(proof.signer.as_bytes()));
         }
-        args.push(Value::Blob(pin.scope.archive.as_bytes().to_vec()));
+        args.push(ValueRef::Blob(pin.scope.archive.as_bytes()));
         sql.push_str(") SELECT n,archive_key_secret,signer_public,signer_account_id,member_role,m.membership_position,b.membership_position
             FROM wanted JOIN signer ON signer_epoch=e AND signer_device_id=d AND signer_archive_id=?
             JOIN member ON member_archive_id=signer_archive_id AND member_epoch=e AND member_account_id=signer_account_id
             JOIN archive_key ON archive_key_archive_id=signer_archive_id AND archive_key_epoch=e
             JOIN membership m ON m.membership_archive_id=signer_archive_id AND m.membership_epoch=e
             LEFT JOIN membership b ON b.membership_archive_id=signer_archive_id AND b.membership_epoch=e+1 ORDER BY n");
-        let mut stmt = match self.conn.prepare(&sql) {
+        let mut stmt = match self.conn.prepare_cached(&sql) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -104,7 +120,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let mut signers = Vec::with_capacity(page.proofs.len());
+        let mut signers = Vec::with_capacity(distinct.len());
         loop {
             let row = match rows.next() {
                 Ok(value) => value,
@@ -113,53 +129,88 @@ impl Vault {
             let Some(row) = row else {
                 break;
             };
-            let (n, raw, bytes, actor, label, after, through) =
-                match <(u32, Vec<u8>, Vec<u8>, Uuid, String, i64, Option<i64>)>::try_from(row) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-            let raw = Zeroizing::new(raw);
-            if n as usize != signers.len() {
-                return Err(Domain::Denied.into());
-            }
-            let public = match serde_json::from_slice(&bytes) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let key = match Key::read(&raw) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let role = match archive::parse_role(&label) {
-                Ok(value) => value,
+            match Signer::from_row(row, signers.len()) {
+                Ok(signer) => signers.push(signer),
                 Err(error) => return Err(error),
-            };
-            signers.push(Signer {
-                key,
-                public,
-                actor,
-                role,
-                after,
-                through,
-            });
+            }
         }
-        if signers.len() != page.proofs.len() {
+        drop(rows);
+        drop(stmt);
+        if signers.len() != distinct.len() {
             return Err(Domain::Denied.into());
         }
         Ok(Incoming {
             pin,
             page,
             signers,
+            authors,
             next,
         })
     }
 }
 
+impl Signer {
+    /// Borrow the encoded public identity and the source key until the next row.
+    fn from_row(row: &Row<'_>, expected: usize) -> Result<Self, Error> {
+        let (actor, after, through) =
+            match (row.get::<_, u16>(0), row.get(3), row.get(5), row.get(6)) {
+                (Ok(n), Ok(actor), Ok(after), Ok(through)) if expected == usize::from(n) => {
+                    (actor, after, through)
+                }
+                (Err(error), ..)
+                | (_, Err(error), ..)
+                | (_, _, Err(error), _)
+                | (.., Err(error)) => return Err(error.into()),
+                _ => return Err(Domain::Denied.into()),
+            };
+        let raw = match column::blob(row, 1) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let key = match Key::read(raw) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let bytes = match column::blob(row, 2) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let public = match serde_json::from_slice(bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let role = match column::role(row, 4) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            key,
+            public,
+            actor,
+            role,
+            after,
+            through,
+        })
+    }
+}
+
 impl Incoming {
+    /// Resolve the signer of this proof, independent of the position within its batch.
+    fn signer(&self, proof: usize) -> Option<&Signer> {
+        match self.authors.get(proof) {
+            Some(&index) => self.signers.get(index),
+            None => None,
+        }
+    }
+
     /// Validate both checkpoint algorithms exactly once per proof, then each individual envelope.
     pub fn verify(self) -> Result<Verified, Error> {
         let next = self.next;
-        for (proof, signer) in self.page.proofs.iter().zip(&self.signers) {
+        for (i, proof) in self.page.proofs.iter().enumerate() {
+            let signer = match self.signer(i) {
+                Some(value) => value,
+                None => return Err(Domain::Denied.into()),
+            };
             match proof.verify(&signer.public, proof.scope) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
@@ -167,7 +218,7 @@ impl Incoming {
         }
         let mut events = Vec::with_capacity(self.page.entries.len());
         for entry in &self.page.entries {
-            let signer = match self.signers.get(usize::from(entry.proof)) {
+            let signer = match self.signer(usize::from(entry.proof)) {
                 Some(value) => value,
                 None => return Err(Domain::Denied.into()),
             };

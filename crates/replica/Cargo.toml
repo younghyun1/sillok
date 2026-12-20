@@ -20,6 +20,7 @@ sillok-wire.workspace = true
 sillok-link.workspace = true
 tokio = { workspace = true, features = ["fs", "process", "io-util"] }
 thiserror.workspace = true
+futures-util.workspace = true
 jiff.workspace = true
 uuid.workspace = true
 getrandom.workspace = true

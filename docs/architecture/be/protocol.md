@@ -6,7 +6,7 @@ The [router](../../../crates/relay/src/routes/router.rs) serves version 2 at `/v
 
 Native clients use TLS 1.3. A private root configuration replaces the default trust roots. Keep redirects disabled and match the configured authority exactly. See the [security model](security.md) for strict and compatible TLS and the [deployment guide](deployment.md) for certificate and proxy requirements.
 
-- Send JSON bodies as UTF-8 with `Content-Type: application/json`. A single UTF-8 charset parameter is allowed except at `/auth/step`. Unit replies are JSON `null`. API and sign-in responses use `Cache-Control: no-store`.
+- JSON is the default. Send JSON bodies as UTF-8 with `Content-Type: application/json`. A single UTF-8 charset parameter is allowed except at `/auth/step`. Unit replies are JSON `null`. API and sign-in responses use `Cache-Control: no-store`.
 - Use a single `Authorization: Bearer <access>` for native authenticated requests. Opaque session credentials encode 32 random bytes as 43 unpadded base64url characters. Keep them out of paths, query parameters, logs and notification payloads.
 - Use same-origin browser requests with `X-Sillok-Web: 2` and either the configured `Origin` or `Sec-Fetch-Site: same-origin`. Any supplied origin must match. The [extractor](../../../crates/relay/src/routes/access.rs) refuses mixed cookie and bearer channels. Only `GET /events` with same-origin fetch metadata and `Accept: text/event-stream` can omit the custom header for EventSource. Duplicate singleton control headers and duplicated values for the selected cookie are rejected. HTTP/2 may split the cookie header across lines.
 - Request bodies are limited to 64 KiB by default, 512 KiB for `changes`, 2 MiB for `object` and 20 MiB for `rotate`. A roster contains at most 48 devices. These are hard ceilings, including serialized proofs. Individual structures have additional limits.
@@ -51,6 +51,21 @@ An archive identifies the logical list. A stream identifies a delivery history. 
 For a new member, start at the authorized cutoff. Never assume position zero or infer membership from a cache entry. Verify the [delivery](../../../crates/wire/src/transfer.rs) against the requested generation and position. Entries must be contiguous, covered by the referenced signed proofs, within the head and within 128 entries and 512 KiB. A single entry may use up to 2 MiB. Reject unused proofs and an empty page before the head. Verify issuers, scope, permitted classes and ciphertext before folding valid operations. Persist changes, projections and the new cursor together. Only then acknowledge. An upload receipt alone says nothing about another device applying the change.
 
 Keep the original sealed outbox entry until acceptance is durable. For a lost upload response, retry the same signed payload. Identical committed operations recover their positions without duplicate live updates. Do not regenerate a new operation ID to resolve ambiguous delivery. Reconcile stale membership first. A revoked proposal stays private for review. The [repository contract](repositories.md) explains how cached pages remain subject to current authorization.
+
+### Negotiated sealed transfers
+
+A successful authenticated `GET /streams` may advertise `Sillok-Transfer: application/vnd.sillok.transfer.v1`. The native [directory client](../../../crates/link/src/client.rs) uses this only for that round. Missing, duplicate or unknown advertisements leave the client on JSON. A client can issue a JSON request to either relay version. Upgrade all relay instances behind a common origin before forwarding this header through a load balancer.
+
+- Send one [Upload](../../../crates/wire/src/transfer.rs) as the binary media type in `Content-Type` on `POST /streams/{id}/changes` or `POST /streams/{id}/object`. Receipts and errors remain JSON. Never probe support by retrying an ambiguous POST.
+- Request one `Delivery` with a single explicit `Accept: application/vnd.sillok.transfer.v1` on `GET /streams/{id}/changes`. Other Accept values select JSON. Check the response media type before decoding. The server varies on Accept and keeps both representations private.
+- The [binary codec](../../../crates/wire/src/codec.rs) uses the [Postcard wire format](https://postcard.jamesmunns.com/wire-format) with no additional frame, compression or trailing bytes. Field order, enum positions, integer widths and byte representations are fixed by [versioned fixtures](../../../crates/wire/src/codec_tests.rs). An incompatible change needs a new media type. The server keeps canonical JSON for signing inputs, stored envelopes, replay comparisons, Git and backups. The browser continues to use JSON.
+- Both forms enforce count and byte ceilings. Before commit, the relay also checks that the canonical objects and their shared proof fit the repair reader. Their combined length may reach 512 KiB for a group, or 2 MiB less 512 bytes of framing reserve for a single object. A compact upload cannot make a record inaccessible to a JSON reader.
+
+### Native reconciliation
+
+The [vault planner](../../../src/vault/replica/schedule.rs) validates a complete directory before inferring withdrawals. An indexed query checks the service outbox and Git forwarding queue together with the current membership, checkpoint, generation and applied position. A matching archive with no outstanding receipts, errors or queued changes needs no further work. Receipt hints still refresh the affected archive. A reconnected client refreshes all receipts.
+
+The [round](../../../crates/replica/src/rounds.rs) polls at most four independent transfers at once. Each stream retains its ordered page, acknowledgement and upload sequence. Discovery, membership changes, previous failures and recovery run in order. The writer rechecks pins at commit. A fatal error drops the outstanding request futures. A relay that already accepted a request can still commit it, so normal replay rules apply.
 
 ## Live connections
 
