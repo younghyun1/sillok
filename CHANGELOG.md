@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased, 2.0.0-alpha.1
+
+This development preview changes the local storage and synchronization defaults. Keep the original installation and a complete independent copy until the [upgrade](docs/architecture/be/sqlite-store.md#migrating-an-earlier-installation) and [restore](docs/architecture/be/recovery.md) have been verified. Native device tests, release signing, an opt-in pilot and independent security review remain open.
+
+### Breaking changes
+
+- **Explicit enrollment.** Use `sillok vault inspect`, then `vault create` for a fresh path or `vault upgrade` for a supported earlier store. Ordinary commands no longer enroll or write plaintext databases automatically. Upgrading 1.2.0 imports Work directly, preserves an offline rollback copy in plaintext and finishes locked.
+- **Vault ownership.** Run `sillok vault unlock` before using Work commands or local integrations. Use `--standalone` for a single operation when the helper is stopped. Locking stops background sync and reminders.
+- **Archive scope.** Ordinary commands use Work. `vault today` combines accessible archives. The desktop task editor defaults to an open task while `note` continues to record completed work by default.
+- **Data exchange.** A vault requires `--standalone` and `export --plaintext` for Work export. Legacy sync, import, reset, pruning and in-place repair do not operate on an enrolled profile. The [encrypted Git mirror](docs/architecture/be/git-sync.md) has separate branches and receipts. Older remote history remains readable in its original format.
+
+### Added
+
+- **Desktop.** A Rust and Iced Today view, timeline, keyboard capture, scoped search, saved views, categories, bulk editing, check-in history, calendar insights, Trash, drafts, conflict review, reduced motion, accessible controls and text scaling.
+- **Reminders.** Recurring and one-off schedules, named time zones, quiet hours, measured targets, schedule previews, wake reconciliation, local mute and synchronized actions. Native capabilities depend on the OS.
+- **Local security.** SQLCipher profiles, protected IPC, optional OS credential storage, recovery kits, encrypted native backups, verification and restore.
+- **Self-hosting.** An optional [Rust relay](docs/architecture/be/deployment.md) with PostgreSQL, invitation-only enrollment, passkeys, password and second-factor authentication, device revocation, scoped sharing and selectable history. Encrypted changes use durable cursors. SSE over HTTP/2 is the default live channel. QUIC and WebTransport are optional.
+- **Clients.** A shared Rust core and UniFFI bindings for Jetpack Compose on Android 17 and SwiftUI on iOS. A SolidJS 2 browser interface uses a WASM worker and encrypted IndexedDB persistence. A separate demo uses synthetic data.
+
+### Changed
+
+- **Time.** First-party date, recurrence and calendar calculations use Jiff. The [Work event contract](docs/architecture/be/event-format.md) retains the earlier timestamp and identifier spellings.
+- **Performance.** Indexed local projections, bounded view caches, reusable database pages and [selectable relay page stores](docs/architecture/be/repositories.md) keep interactive work local. [Structured logging](docs/architecture/be/logging.md) uses bounded asynchronous writers.
+- **Toolchain.** The workspace uses nightly and `rust-src` with portable target defaults. The development packager stages platform files without signing or installing them.
+
 ## 1.2.0
 
 ### Added

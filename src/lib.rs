@@ -1,8 +1,7 @@
-//! Sillok: a structured chronicle of agent work.
+//! Shared task history, encrypted vault and native client interfaces.
 //!
-//! The library target exists for the `sillok` binary, integration tests, and
-//! examples. Only the command-line interface and the v3 event format are
-//! covered by semantic versioning; these modules may change in any release.
+//! The command line and published formats have independent compatibility contracts.
+//! Rust modules are internal to this workspace and may change between releases.
 
 #[doc(hidden)]
 #[cfg(not(target_arch = "wasm32"))]

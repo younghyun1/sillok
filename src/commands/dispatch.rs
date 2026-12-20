@@ -10,7 +10,7 @@ use crate::sync::service;
 
 /// Runs one command.
 pub fn execute(cli: Cli, mode: Mode) -> Result<Outcome, SillokError> {
-    // Neither command reads the store, so neither resolves one.
+    // The guide and installer are local to the executable. Hooks resolve their own working directory.
     let command = match cli.command {
         Command::Guide => return Ok(admin::guide()),
         Command::Skill(args) => return skill::dispatch(args.command),

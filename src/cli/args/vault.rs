@@ -13,7 +13,7 @@ pub struct VaultArgs {
 pub enum Operation {
     /// Read local metadata without unlocking or contacting a remote.
     Inspect,
-    /// Enroll an empty store. The new kit file must be kept separately, offline.
+    /// Enroll a new store at an unused path. Keep the new recovery kit offline.
     Create(Enrollment),
     /// Convert a reviewed legacy store, preserving a separate plaintext rollback copy.
     Upgrade(Enrollment),

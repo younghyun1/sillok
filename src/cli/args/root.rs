@@ -10,18 +10,19 @@ use crate::cli::args::read::{DayArgs, ExportArgs, QueryArgs, StatusArgs, TreeArg
 use crate::cli::args::record::{AmendArgs, IdArgs, MoveArgs, NoteArgs, ObjectiveArgs, RetractArgs};
 use crate::cli::args::skill::SkillArgs;
 
-const AFTER_HELP: &str =
-    "Writes print the affected id; reads print compact JSON; errors are JSON on stderr.
-Run `sillok guide` for the agent workflow and `sillok skill install` to install it as
-an agent skill. Environment: SILLOK_STORE, SILLOK_TZ, SILLOK_ACTOR, SILLOK_SESSION,
-SILLOK_OUTPUT (compact|json|human), SILLOK_SKILL_AUTOUPDATE and SILLOK_AUTOSYNC
-(0 disables), SILLOK_LOG.";
+const AFTER_HELP: &str = "Start with `sillok vault inspect`. Use `vault create` on a new path or
+`vault upgrade` for an existing 1.x store. Protect the offline recovery kit.
+After `sillok vault unlock`, ordinary commands use Work. `sillok vault today`
+combines accessible archives. `sillok vault lock` stops reminders and sync.
 
-/// Structured chronicle of agent work: objectives, tasks, and what happened each day.
+Work writes print the affected ID. Reads print compact JSON. Errors go to stderr.
+Use `sillok guide` for examples and `sillok vault --help` for recovery commands.";
+
+/// Work, reminders and history across local archives.
 #[derive(Debug, Parser)]
 #[command(name = "sillok", version, about, after_help = AFTER_HELP)]
 pub struct Cli {
-    /// Store path. Defaults to SILLOK_STORE, then the XDG data directory.
+    /// Store path. Defaults to SILLOK_STORE, then the platform's local data directory.
     // The stock `PathBuf` parser rejects an empty value, which would turn an
     // exported-but-empty SILLOK_STORE into a usage error; empty means unset.
     #[arg(long, global = true, env = "SILLOK_STORE", value_parser = OsStringValueParser::new().map(PathBuf::from))]
@@ -67,7 +68,7 @@ pub enum Command {
     Vault(super::vault::VaultArgs),
     /// Print the Work archive ID. Use vault create for new profiles.
     Init,
-    /// Record a task (default status: completed). Prints the task id.
+    /// Record a Work task. Defaults to completed. Prints the task ID.
     Note(NoteArgs),
     /// Add, complete, or list objectives.
     Objective(ObjectiveArgs),
@@ -89,10 +90,10 @@ pub enum Command {
     Query(QueryArgs),
     /// Open objectives and recent work for the current repository.
     Status(StatusArgs),
-    /// Stream Work records or events as JSON lines with explicit --plaintext.
+    /// Export Work as JSON lines. Vaults require --standalone and --plaintext.
     #[serde(skip)]
     Export(ExportArgs),
-    /// Merge events from a 0.x store or archive, a JSONL export, or a sync directory.
+    /// Merge old events in legacy mode. Use vault upgrade for a complete store.
     #[serde(skip)]
     Import(ImportArgs),
     /// Check integrity and that the projection matches a replay.
@@ -101,17 +102,17 @@ pub enum Command {
     /// Exchange plaintext 1.x events with a legacy Git remote in compatibility mode.
     #[serde(skip)]
     Sync(SyncArgs),
-    /// Back up the store and start empty.
+    /// Back up and empty a legacy store in compatibility mode.
     #[command(alias = "truncate")]
     #[serde(skip)]
     Reset(ResetArgs),
-    /// Print the agent usage guide.
+    /// Print the Work usage guide.
     #[serde(skip)]
     Guide,
-    /// Install, inspect, or print the agent skill built into this binary.
+    /// Install, inspect, or print the bundled Work instructions.
     #[serde(skip)]
     Skill(SkillArgs),
-    /// Handle one Claude Code or Codex hook event read from stdin.
+    /// Handle one integration event from stdin.
     #[serde(skip)]
     Hook,
     /// 0.10 spelling of `import`; kept so old instructions keep working.
