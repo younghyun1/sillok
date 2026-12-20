@@ -1,2 +1,17 @@
 //! Bounded mobile view models and lifecycle. Rust owns all domain transitions.
 uniffi::setup_scaffolding!();
+pub mod account;
+pub mod actions;
+pub mod browse;
+pub mod code;
+pub mod composer;
+pub mod edits;
+pub mod error;
+pub mod gate;
+pub mod library;
+pub mod manage;
+pub mod notification;
+pub mod report;
+pub mod sharing;
+#[cfg(test)]
+mod tests;

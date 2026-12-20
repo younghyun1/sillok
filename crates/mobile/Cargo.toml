@@ -21,12 +21,15 @@ sillok-core.workspace = true
 sillok-forms.workspace = true
 sillok-wire.workspace = true
 sillok-replica.workspace = true
-uniffi = { workspace = true, features = ["tokio"] }
+uniffi = { workspace = true, features = ["tokio", "macro-scaffolding"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 uuid = { workspace = true, features = ["v7"] }
-tracing.workspace = true
+qrcode.workspace = true
 zeroize.workspace = true
 thiserror.workspace = true
+[dev-dependencies]
+tempfile.workspace = true
+

@@ -1,0 +1,132 @@
+//! Fold report pages on the Rust side. A concurrent edit invalidates the whole result.
+use crate::{
+    browse::Browse,
+    error::{Fault, Result},
+    gate::Mobile,
+    library::ItemRef,
+};
+use sillok::local::api::{Reply, Request};
+use sillok_core::{
+    client::{Day, Pane},
+    schedule::clock::millis,
+};
+
+#[derive(uniffi::Record)]
+pub struct Stats {
+    pub days: Vec<Daily>,
+    pub incomplete: bool,
+    pub generation: i64,
+}
+
+#[derive(uniffi::Record)]
+pub struct Daily {
+    pub date: String,
+    pub done: u64,
+    pub missed: u64,
+    pub skipped: u64,
+    pub planned: u64,
+    pub paused: u64,
+    pub work: u64,
+    pub late: u64,
+    pub percent: Option<u64>,
+}
+
+#[derive(uniffi::Record)]
+pub struct Revision {
+    pub cursor: i64,
+    pub when_ms: i64,
+    pub label: String,
+    pub author: String,
+    pub conflict: bool,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl Mobile {
+    /// Yield between bounded SQL queries, so an alert action cannot queue behind an entire year.
+    pub async fn insights(&self, browse: Browse, days: u16) -> Result<Stats> {
+        let mut query = match browse.query() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        query.after = None;
+        query.pane = Pane::Insights;
+        let mut totals: Vec<Day> = Vec::new();
+        let mut incomplete = false;
+        let mut generation = -1;
+        for _ in 0..128 {
+            let reply = match self
+                .request(Request::Report {
+                    query: query.clone(),
+                    days,
+                })
+                .await
+            {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            let Reply::Report(page) = reply else {
+                return Err(Fault::Failed);
+            };
+            if generation == -1 {
+                generation = page.generation;
+                totals = page.days;
+            } else if generation != page.generation || totals.len() != page.days.len() {
+                return Err(Fault::Conflict);
+            } else {
+                for (target, entry) in totals.iter_mut().zip(page.days) {
+                    target.counts += entry.counts;
+                    target.work = target.work.saturating_add(entry.work);
+                }
+            }
+            incomplete |= page.incomplete;
+            query.after = page.next;
+            if query.after.is_none() {
+                break;
+            }
+        }
+        let days = totals
+            .into_iter()
+            .map(|d| Daily {
+                date: d.date.to_string(),
+                done: d.counts.done,
+                missed: d.counts.missed,
+                skipped: d.counts.skipped,
+                planned: d.counts.upcoming,
+                paused: d.counts.paused,
+                late: d.counts.late,
+                percent: d.counts.percent(),
+                work: d.work,
+            })
+            .collect();
+        Ok(Stats {
+            days,
+            incomplete: incomplete || query.after.is_some(),
+            generation,
+        })
+    }
+
+    /// Activity positions are opaque to the native client.
+    pub async fn history(&self, target: ItemRef, before: Option<i64>) -> Result<Vec<Revision>> {
+        let key = match target.key() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let reply = match self.request(Request::History { key, before }).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let Reply::History(values) = reply else {
+            return Err(Fault::Failed);
+        };
+        Ok(values
+            .into_iter()
+            .map(|(cursor, item)| Revision {
+                cursor,
+                when_ms: millis(item.at),
+                label: item.label,
+                author: item.author.to_string(),
+                conflict: item.conflict,
+            })
+            .collect())
+    }
+}

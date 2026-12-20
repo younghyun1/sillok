@@ -16,6 +16,8 @@ repository = "https://github.com/younghyun1/sillok"
 sqlcipher-src = { path = "crates/sqlcipher-source" }
 
 [workspace.dependencies]
+tempfile = "3.27.0"
+qrcode = { version = "0.15.0", default-features = false }
 sillok-forms = { path = "crates/forms", version = "2.0.0-alpha.1" }
 uniffi = { version = "0.33.0", default-features = false }
 
@@ -112,7 +114,7 @@ zeroize.workspace = true
 blake3.workspace = true
 getrandom.workspace = true
 rpassword = { version = "7.5.5", default-features = false }
-tempfile = "3.27.0"
+tempfile.workspace = true
 # bitcode and zstd only decode 0.9/0.10 data during import; 1.0 persists JSON.
 bitcode = { version = "0.6.9", default-features = false, features = ["std", "derive"] }
 clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context", "suggestions"] }
