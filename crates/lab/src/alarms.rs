@@ -62,6 +62,12 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
             return Err(anyhow::anyhow!("notification histories differ"));
         }
     }
+    let (owner, guest) = tokio::join!(a.confirm(archive), b.confirm(archive));
+    let position = match (owner, guest) {
+        (Ok(a), Ok(b)) if a == b => a,
+        (Err(error), _) | (_, Err(error)) => return Err(error),
+        _ => return Err(anyhow::anyhow!("different final receipt positions")),
+    };
     match a.stop().await {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -72,7 +78,7 @@ pub async fn run(lab: &Lab, samples: u8, quic: bool, network: Profile) -> Result
     }
     let report = json!({"live":if quic{"quic"}else{"sse"},"path":network,
         "snooze_due_to_notify_us":Distribution::report(delivery),
-        "button_to_peer_close_us":Distribution::report(remote),"identical_histories":samples,"screen_privacy":true});
+        "button_to_peer_close_us":Distribution::report(remote),"identical_histories":samples,"both_acknowledged":position,"screen_privacy":true});
     println!("{report}");
     Ok(())
 }

@@ -5,7 +5,7 @@ use sillok_link::tls::Mode;
 use sillok_relay::cache::valkey::Endpoint;
 use std::{
     net::{Ipv4Addr, TcpListener},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
+    os::unix::net::UnixStream,
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -77,10 +77,7 @@ impl Instance {
     }
     /// The cache can never use an installed database or persistent credentials.
     fn start(channel: Channel) -> Result<Self> {
-        let directory = match tempfile::Builder::new()
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir()
-        {
+        let directory = match crate::isolated::workspace().tempdir() {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };

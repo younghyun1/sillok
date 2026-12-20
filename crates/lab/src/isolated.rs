@@ -4,6 +4,19 @@ use std::{io::Read, process::Stdio};
 use tokio::{io::AsyncWriteExt, process::Command};
 use zeroize::Zeroizing;
 
+/// Restrict access before publishing any socket or profile, even under a permissive umask.
+pub(crate) fn workspace() -> tempfile::Builder<'static, 'static> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut builder = tempfile::Builder::new();
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+        builder
+    }
+    #[cfg(not(unix))]
+    tempfile::Builder::new()
+}
+
 /// Pass the synthetic enrollment only through an inherited pipe.
 pub(crate) async fn child(setup: Setup) -> Result<serde_json::Value> {
     let exe = match std::env::current_exe() {
@@ -71,4 +84,22 @@ pub(crate) async fn read() -> Result<Setup> {
     };
     drop(data);
     Ok(setup)
+}
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn socket_directories_exclude_other_users() -> std::io::Result<()> {
+        let dir = match super::workspace().tempdir() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let metadata = match dir.path().metadata() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+        Ok(())
+    }
 }

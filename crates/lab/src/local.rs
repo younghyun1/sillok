@@ -50,7 +50,7 @@ pub fn measure(scale: Scale) -> Result<()> {
         Some(p) => p,
         None => std::env::temp_dir(),
     };
-    let dir = match tempfile::Builder::new()
+    let dir = match crate::isolated::workspace()
         .prefix("sillok-scale-")
         .tempdir_in(&parent)
     {
@@ -202,7 +202,7 @@ pub fn measure(scale: Scale) -> Result<()> {
 
 /// A small native window fixture never enables alarms or remote work.
 pub fn demo(parent: &Path) -> Result<()> {
-    let dir = match tempfile::Builder::new()
+    let dir = match crate::isolated::workspace()
         .prefix("sillok-view-")
         .tempdir_in(parent)
     {

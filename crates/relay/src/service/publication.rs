@@ -60,6 +60,18 @@ impl Publications {
 }
 
 impl Service {
+    /// Stop admitting HTTP work and release live subscribers before draining the listener.
+    pub fn stop_admission(&self) {
+        self.ready
+            .store(false, std::sync::atomic::Ordering::Release);
+        self.signal(super::context::Wake::All);
+    }
+
+    /// Wait for accepted writes even when a client has already closed its HTTP connection.
+    pub async fn drain_writes(&self) -> Result<()> {
+        self.publications.drain().await
+    }
+
     /// Keep one owner of the transaction, its post-commit notifications and any verification permit.
     pub(crate) async fn publish<T, F>(
         self: &Arc<Self>,

@@ -18,7 +18,10 @@ struct Fixture {
 
 /// All filesystem work and child process setup run outside the async executor.
 fn launch(address: String) -> Result<Fixture> {
-    let home = match tempfile::Builder::new().prefix("sillok-access-").tempdir() {
+    let home = match crate::isolated::workspace()
+        .prefix("sillok-access-")
+        .tempdir()
+    {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

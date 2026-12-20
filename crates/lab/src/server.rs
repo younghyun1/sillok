@@ -18,7 +18,11 @@ use sillok_relay::{
 use std::{
     net::{Ipv4Addr, SocketAddr, TcpListener},
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
 use tokio::task::JoinSet;
 use zeroize::Zeroizing;
@@ -30,7 +34,9 @@ pub struct Lab {
     pub cert: Vec<u8>,
     pub pool: Pool,
     pub cluster: Arc<Cluster>,
-    pub services: JoinSet<Result<()>>,
+    services: JoinSet<Result<()>>,
+    http: axum_server::Handle<SocketAddr>,
+    failed: Arc<AtomicBool>,
 }
 
 impl Lab {
@@ -158,12 +164,24 @@ impl Lab {
         };
         let app = Service::with_cache(pool.clone(), origin, gate, None, cache);
         let service = Arc::downgrade(&app);
-        let routes = router::build(app.clone(), assets);
+        // A client can converge after a failed receipt. Keep unexpected server errors visible.
+        let failed = Arc::new(AtomicBool::new(false));
+        let errors = Arc::clone(&failed);
+        let routes = router::build(app.clone(), assets).layer(axum::middleware::map_response(
+            move |response: axum::response::Response| {
+                if response.status() == axum::http::StatusCode::INTERNAL_SERVER_ERROR {
+                    errors.store(true, Ordering::Relaxed);
+                }
+                std::future::ready(response)
+            },
+        ));
         let config = axum_server::tls_rustls::RustlsConfig::from_config(tls.clone());
         let http = match axum_server::from_tcp_rustls(socket, config) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
+        let handle = axum_server::Handle::new();
+        let http = http.handle(handle.clone());
         let mut services = JoinSet::new();
         services.spawn(async move {
             match http
@@ -202,6 +220,8 @@ impl Lab {
             pool,
             cluster,
             services,
+            http: handle,
+            failed,
         })
     }
 
@@ -235,15 +255,42 @@ impl Lab {
         Ok(code)
     }
 
-    /// Shut down network tasks before stopping the temporary database process.
-    pub async fn shutdown(mut self) -> Result<()> {
+    /// Finish admitted HTTP work before stopping PostgreSQL. The UDP listener never exits by itself.
+    async fn drain(&mut self) -> Result<()> {
+        let Some(app) = self.service.upgrade() else {
+            return Err(anyhow::anyhow!("relay stopped early"));
+        };
+        app.stop_admission();
+        self.http.graceful_shutdown(Some(Duration::from_secs(8)));
+        let listener = self.services.join_next().await;
         self.services.shutdown().await;
+        match app.drain_writes().await {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
+        match listener {
+            Some(Ok(result)) => result,
+            Some(Err(error)) => Err(error.into()),
+            None => Err(anyhow::anyhow!("missing relay listener")),
+        }
+    }
+
+    /// Always reap the cluster even if the listener or one of its requests failed.
+    pub async fn shutdown(mut self) -> Result<()> {
+        let result = self.drain().await;
         drop(self.relay);
         drop(self.pool);
         match tokio::task::spawn_blocking(move || drop(self.cluster)).await {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        Ok(())
+        if self.failed.load(Ordering::Relaxed) {
+            return Err(anyhow::anyhow!("unexpected HTTP 500 in relay lab"));
+        }
+        result
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "receipt.rs"]
+mod receipt;

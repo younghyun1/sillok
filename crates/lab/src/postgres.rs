@@ -19,7 +19,7 @@ pub struct Cluster {
 impl Cluster {
     /// A fresh random 0700 directory contains the server, socket, log and every local test profile.
     pub fn start() -> Result<Self> {
-        let dir = match tempfile::Builder::new()
+        let dir = match crate::isolated::workspace()
             .prefix("sillok-lab-")
             .tempdir_in("/tmp")
         {
@@ -64,7 +64,7 @@ impl Cluster {
     /// Fork only the throwaway lab server. Verify the physical backup before starting its own socket.
     pub async fn backup(self: std::sync::Arc<Self>) -> Result<Self> {
         let work = tokio::task::spawn_blocking(move || {
-            let dir = match tempfile::Builder::new()
+            let dir = match crate::isolated::workspace()
                 .prefix("sillok-restore-")
                 .tempdir_in("/tmp")
             {
@@ -136,7 +136,7 @@ impl Cluster {
             .arg(dir.path().join("server.log"))
             .args(["-w", "-o"])
             .arg(format!(
-                "-h '' -k {} -c shared_buffers=32MB -c max_connections=24",
+                "-h '' -k {} -c unix_socket_permissions=0700 -c shared_buffers=32MB -c max_connections=24",
                 dir.path().display()
             ))
             .arg("start");

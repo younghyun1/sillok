@@ -44,7 +44,7 @@ pub(super) fn collect(
     if count == 0 {
         return Ok(Value::Null);
     }
-    let temp = match tempfile::tempdir_in(home) {
+    let temp = match crate::isolated::workspace().tempdir_in(home) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };

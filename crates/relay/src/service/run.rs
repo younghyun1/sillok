@@ -2,7 +2,7 @@
 
 use super::{
     config,
-    context::{Service, State, Wake},
+    context::{Service, State},
 };
 use crate::{
     database::{
@@ -20,7 +20,7 @@ use axum_server::{
 };
 use diesel_async::AsyncPgConnection;
 use futures_util::StreamExt;
-use std::{net::SocketAddr, sync::atomic::Ordering, time::Duration};
+use std::{net::SocketAddr, time::Duration};
 
 /// A tiny invalidation may follow a TLS record or a control frame. Send it
 /// immediately even while the peer is waiting to acknowledge the previous write.
@@ -123,8 +123,7 @@ async fn serve(db: Database) -> Result<()> {
         value = alternate => (value, false),
         value = supervise(&app, &mut lease) => (value, false),
     };
-    app.ready.store(false, Ordering::Release);
-    app.signal(Wake::All);
+    app.stop_admission();
     let stopped = if finished {
         result
     } else {
@@ -134,7 +133,7 @@ async fn serve(db: Database) -> Result<()> {
             Err(error) => Err(error.into()),
         }
     };
-    match app.publications.drain().await {
+    match app.drain_writes().await {
         Ok(()) => stopped,
         Err(error) => {
             tracing::warn!("Database writes still active at shutdown");

@@ -185,7 +185,7 @@ pub fn run(options: Trial) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let dir = match tempfile::Builder::new()
+    let dir = match crate::isolated::workspace()
         .prefix("sillok-process-")
         .tempdir_in(&parent)
     {

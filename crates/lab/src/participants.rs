@@ -222,6 +222,41 @@ impl Participant {
         Ok(())
     }
 
+    /// Outside the action timing window, fence outstanding receipts before stopping the helper.
+    pub async fn confirm(&self, archive: Uuid) -> Result<i64> {
+        let response = match self
+            .call(Request::Network(Box::new(Control::CatchUp)))
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if !matches!(response, Reply::Network(Response::Done)) {
+            return Err(anyhow::anyhow!("final sync did not complete"));
+        }
+        let reply = match self.call(Request::Connections).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let Reply::Connections(status) = reply else {
+            return Err(anyhow::anyhow!("missing final connections"));
+        };
+        let Some(entry) = status.archives.iter().find(|d| d.scope.archive == archive) else {
+            return Err(anyhow::anyhow!("missing shared archive"));
+        };
+        if entry.applied != 2
+            || entry.devices != 2
+            || entry.queued != 0
+            || entry.acknowledged <= 0
+            || entry
+                .service
+                .is_none_or(|head| head.position != entry.acknowledged)
+        {
+            return Err(anyhow::anyhow!("unconfirmed final receipt"));
+        }
+        Ok(entry.acknowledged)
+    }
+
     /// Wait for the helper to release its keys, file locks and live stream.
     pub async fn stop(self) -> Result<()> {
         let reply = match self.call(Request::Lock).await {
