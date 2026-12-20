@@ -8,7 +8,7 @@ const paths = new Set<string>(JSON.parse("SILLOK_STATIC_FILES") as string[]);
 scope.addEventListener("install", event => {
   event.waitUntil(caches.open(version).then(cache =>
     cache.addAll([...paths].map(path => new Request(path, {
-      credentials: "omit", cache: "reload", redirect: "error",
+      credentials: "omit", cache: path.startsWith("/assets/") ? "default" : "reload", redirect: "error",
     })))));
   // Updates wait until the last previous client closes, including an unlocked writer.
 });

@@ -1,3 +1,4 @@
+import { compression } from "./compression.ts";
 import { defineConfig } from "vite";
 import solid from "@solidjs/vite-plugin";
 
@@ -6,7 +7,7 @@ export default defineConfig({
   root: "signin",
   base: "/signin/",
   publicDir: false,
-  plugins: [solid()],
+  plugins: [solid(), compression()],
   build: {
     outDir: "../dist/signin",
     emptyOutDir: true,

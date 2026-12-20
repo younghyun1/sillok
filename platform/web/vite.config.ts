@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { compression } from "./compression.ts";
 import { createHash } from "node:crypto";
 import { defineConfig, type Plugin } from "vite";
 import solid from "@solidjs/vite-plugin";
@@ -14,8 +16,16 @@ function inventory(): Plugin {
         if (!script || script.type !== "chunk") this.error("Missing service worker");
         const files = ["/", "/sillok.webmanifest",
           ...[32, 64, 192, 512].map(n => "/brand/sillok-" + n + ".png"),
-          ...Object.keys(bundle).filter(path => path.startsWith("assets/")).sort().map(path => "/" + path)];
-        const digest = createHash("sha256").update(JSON.stringify(files)).update(script.code).digest("hex");
+          ...Object.keys(bundle).filter(path => path.startsWith("assets/") && !/\.(?:br|gz)$/.test(path)).sort().map(path => "/" + path)];
+        // Non-hashed paths can change without changing the JS or WASM entry points.
+        const index = bundle["index.html"];
+        if (!index || index.type !== "asset") this.error("Missing index");
+        const hash = createHash("sha256").update(JSON.stringify(files)).update(script.code).update(index.source);
+        for (const path of files) {
+          if (path !== "/" && !path.startsWith("/assets/"))
+            hash.update(readFileSync(new URL("./public" + path, import.meta.url)));
+        }
+        const digest = hash.digest("hex");
         // Rolldown can fold the version into its prefix and choose any JavaScript string delimiter.
         if (!script.code.includes("SILLOK_ASSET_VERSION") || !script.code.includes("SILLOK_STATIC_FILES"))
           this.error("Missing service worker manifest markers");
@@ -30,7 +40,7 @@ function inventory(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [solid(), ...(mode === "demo" ? [] : [inventory()])],
+  plugins: [solid(), ...(mode === "demo" ? [] : [inventory()]), compression()],
   worker: { format: "es" },
   build: {
     outDir: mode === "demo" ? "demo" : "dist",

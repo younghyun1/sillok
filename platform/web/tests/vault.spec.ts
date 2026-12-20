@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { inspectBundle, reopen } from "./offline.ts";
 import { enroll, manage } from "./signin.ts";
 import { readFile } from "node:fs/promises";
 
@@ -31,12 +32,11 @@ test("an offline change survives reload, recovery, export and read-only opening"
   test.skip(demo);
   const recovery = await create(page);
   await capture(page);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await inspectBundle(page);
   await context.setOffline(true);
-  await page.reload();
-  await page.getByLabel("Local password", { exact: true }).fill(secret);
-  await action(page, "Unlock").click();
-  await expect(page.getByText(marker, { exact: true }).first()).toBeVisible();
+  const samples = Number(process.env["SILLOK_SAMPLES"] ?? "1");
+  if (!Number.isSafeInteger(samples) || samples < 1 || samples > 100) throw new Error("Use 1 to 100 samples");
+  for (let index = 0; index < samples; index++) await reopen(page, secret, marker);
   await context.setOffline(false);
   await action(page, "Lock Vault").click();
   await action(page, "Use recovery kit").click();

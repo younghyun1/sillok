@@ -96,23 +96,7 @@ fn tree(from: &Path, to: &Path) -> io::Result<()> {
                 Ok(_) => {}
                 Err(error) => return Err(error),
             }
-        } else if kind.is_file()
-            && matches!(
-                target.extension().and_then(|v| v.to_str()),
-                Some(
-                    "png"
-                        | "svg"
-                        | "woff2"
-                        | "js"
-                        | "css"
-                        | "wasm"
-                        | "webmanifest"
-                        | "html"
-                        | "ico"
-                        | "json"
-                )
-            )
-        {
+        } else if kind.is_file() && allowed(&target) {
             match copy(entry.path(), target) {
                 Ok(_) => {}
                 Err(error) => return Err(error),
@@ -122,4 +106,50 @@ fn tree(from: &Path, to: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Only hashed CSS, script and WASM assets receive compressed representations.
+fn allowed(path: &Path) -> bool {
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some("gz" | "br") => {
+            let base = path.with_extension("");
+            matches!(
+                base.extension().and_then(|ext| ext.to_str()),
+                Some("js" | "css" | "wasm")
+            ) && path
+                .parent()
+                .is_some_and(|folder| folder.ends_with("assets"))
+        }
+        Some(
+            "png" | "svg" | "woff2" | "js" | "css" | "wasm" | "webmanifest" | "html" | "ico"
+            | "json",
+        ) => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Path, allowed};
+
+    #[test]
+    fn compression_does_not_admit_arbitrary_archives_or_source_maps() {
+        for name in [
+            "assets/main-x.js.gz",
+            "assets/core-x.wasm.br",
+            "signin/assets/app-x.css.br",
+            "service.js",
+        ] {
+            assert!(allowed(Path::new(name)), "{name}");
+        }
+        for name in [
+            "assets/app-x.js.map.gz",
+            "index.html.br",
+            "service.js.gz",
+            "assets/export.gz",
+            "assets/vault.js.br.gz",
+        ] {
+            assert!(!allowed(Path::new(name)), "{name}");
+        }
+    }
 }

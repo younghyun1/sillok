@@ -65,7 +65,8 @@ pub fn build(app: App, assets: Option<PathBuf>) -> Router {
         .route("/health/ready", get(ready))
         .route("/health/events", get(status));
     if let Some(path) = assets {
-        router = router.fallback_service(ServeDir::new(path));
+        router =
+            router.fallback_service(ServeDir::new(path).precompressed_br().precompressed_gzip());
     }
     router
         .layer(TimeoutLayer::with_status_code(
@@ -119,13 +120,21 @@ async fn admit(State(app): State<App>, request: Request, next: Next) -> Result<R
 
 /// Never cache credential or archive responses. Restrict scripts and background workers to this origin.
 async fn harden(request: Request, next: Next) -> Response {
+    // The bundle uses content hashes under /assets/. Keep entry points and sign-in pages fresh.
+    let hashed = request.uri().path().starts_with("/assets/");
     let sign_in = request.uri().path().starts_with("/signin/");
     let private =
         sign_in || request.uri().path().starts_with("/v2/") || request.uri().query().is_some();
     let mut response = super::observe::serve(request, next).await;
+    let immutable = hashed && response.status() == StatusCode::OK;
     let headers = response.headers_mut();
     if private {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    } else if immutable {
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
     }
     headers.insert(
         "x-content-type-options",

@@ -38,6 +38,12 @@ Supply `first-enrollment` to the initial administrator through a protected chann
 
 The [PostgreSQL overlay](../../../deployment/compose.postgres.yaml) starts a pinned PostgreSQL 19 server with checksums, SCRAM authentication and no network interface. Only the private socket volume is shared with clients. The named data volume is persistent. Never remove it during an upgrade. The base setup uses a bounded process-local page cache. For an independent socket-only cache, append `-f deployment/compose.valkey.yaml` to the array before running Compose. See [backend selection, memory limits and failure behavior](repositories.md). Start Valkey with the database or let the relay dependency start it. No cached data is required for recovery.
 
+## Serving web assets
+
+The packager optimizes the WASM development build, strips symbol and producer sections, and creates Brotli and gzip variants of hashed JS, CSS and WASM. Deploy the complete directory atomically. The relay uses [ServeDir negotiation](https://docs.rs/tower-http/latest/tower_http/services/struct.ServeDir.html#method.precompressed_br) to select a file. If a static host serves these files, serve the canonical URL with its original MIME type, `Vary: Accept-Encoding` and the appropriate `Content-Encoding`. Retain an identity representation. Only content-hashed assets under `/assets/` get a long immutable lifetime. Keep `/signin/`, API responses and URLs containing a query out of shared caches.
+
+The offline manifest uses canonical URLs. Changes to the entry document, icons, install manifest, bundled code or service worker produce a fresh cache. Each worker completes its installation before activation and waits for older clients to close. A failed installation leaves the previous working version available. The standalone example has its own build output. Keep it on a separate origin from personal data.
+
 ## Network and service operation
 
 - **Ingress** defaults to `127.0.0.1:8443` on TCP and UDP. Set `SILLOK_BIND` and `SILLOK_PORT` before all Compose commands for a different binding. Use direct TLS or pass through the encrypted connection to preserve server-side group enforcement. Retain the original authority. The relay checks the canonical host and browser origin and rate-limits the actual peer. A proxy that changes the source address shares that limit across users. Public access needs a deliberate firewall and routing decision.
