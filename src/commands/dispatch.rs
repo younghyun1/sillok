@@ -2,14 +2,14 @@
 
 use crate::cli::args::record::ObjectiveCommand;
 use crate::cli::args::root::{Cli, Command};
-use crate::cli::output::outcome::Outcome;
+use crate::cli::output::outcome::{Mode, Outcome};
 use crate::commands::ctx::Ctx;
 use crate::commands::{admin, hook, import, read, record, skill, status};
 use crate::error::SillokError;
 use crate::sync::service;
 
 /// Runs one command.
-pub fn execute(cli: Cli) -> Result<Outcome, SillokError> {
+pub fn execute(cli: Cli, mode: Mode) -> Result<Outcome, SillokError> {
     // Neither command reads the store, so neither resolves one.
     let command = match cli.command {
         Command::Guide => return Ok(admin::guide()),
@@ -17,10 +17,11 @@ pub fn execute(cli: Cli) -> Result<Outcome, SillokError> {
         Command::Hook => return Ok(hook::run(cli.store, cli.tz)),
         other => other,
     };
-    let ctx = match Ctx::new(cli.store, cli.tz, cli.at, cli.full) {
+    let mut ctx = match Ctx::new(cli.store, cli.tz, cli.at, cli.full) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    ctx.mode = mode;
     if let Command::Vault(args) = command {
         return super::vault::dispatch(ctx, args.command, cli.password_stdin, cli.standalone);
     }

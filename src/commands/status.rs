@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::cli::args::read::StatusArgs;
 use crate::cli::human::records as human;
-use crate::cli::output::outcome::Outcome;
+use crate::cli::output::outcome::{Mode, Outcome};
 use crate::cli::output::views;
 use crate::commands::ctx::Ctx;
 use crate::context::capture;
@@ -85,12 +85,18 @@ pub fn status(ctx: &mut Ctx, args: StatusArgs) -> Result<Outcome, SillokError> {
         ),
         Err(error) => return Err(error),
     }
+    drop(store);
     objectives.sort_by_key(|record| (record.created_at, record.id));
-    let human_text = format!(
-        "{}\n\n{}",
-        human::list("Open objectives", &objectives, &ctx.zone),
-        human::list("Recent", &recent, &ctx.zone)
-    );
+    if ctx.mode == Mode::Human {
+        let human_text = format!(
+            "{}\n\n{}",
+            human::list("Open objectives", &objectives, &ctx.zone),
+            human::list("Recent", &recent, &ctx.zone)
+        );
+        return Ok(Outcome::read("status", Value::Null)
+            .with_human(human_text)
+            .with_warnings(std::mem::take(&mut ctx.warnings)));
+    }
     Ok(Outcome::read(
         "status",
         status_data(
@@ -100,7 +106,6 @@ pub fn status(ctx: &mut Ctx, args: StatusArgs) -> Result<Outcome, SillokError> {
             views::records(&recent, ctx.full),
         ),
     )
-    .with_human(human_text)
     .with_warnings(std::mem::take(&mut ctx.warnings)))
 }
 

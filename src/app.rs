@@ -19,7 +19,7 @@ pub fn run_from_env() -> i32 {
     };
     let command = cli.command.name();
     let mode = Mode::resolve(cli.json, cli.human);
-    match execute(cli) {
+    match execute(cli, mode) {
         Ok(outcome) => match print_success(outcome, mode) {
             Ok(()) => 0,
             Err(error) => {

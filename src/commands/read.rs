@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use crate::cli::args::read::{DayArgs, QueryArgs, TreeArgs};
 use crate::cli::args::record::ObjectiveListArgs;
 use crate::cli::human::records as human;
-use crate::cli::output::outcome::Outcome;
-use crate::cli::output::views;
+use crate::cli::output::outcome::{Mode, Outcome};
+use crate::cli::output::{rows, views};
 use crate::commands::ctx::Ctx;
-use crate::domain::record::{Record, RecordKind};
+use crate::domain::record::RecordKind;
 use crate::domain::text;
 use crate::domain::time::Timestamp;
 use crate::domain::tree::build_forest;
@@ -23,6 +23,7 @@ pub fn show(ctx: &mut Ctx, id: &str) -> Result<Outcome, SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let human_only = ctx.mode == Mode::Human;
     let store = match ctx.open() {
         Ok(Some(value)) => value,
         Ok(None) => return Err(SillokError::RecordNotFound(id.to_string())),
@@ -37,10 +38,17 @@ pub fn show(ctx: &mut Ctx, id: &str) -> Result<Outcome, SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    if human_only {
+        drop(store);
+        return Ok(Outcome::read("show", Value::Null)
+            .with_human(human::show(&record, &events, &ctx.zone))
+            .with_warnings(std::mem::take(&mut ctx.warnings)));
+    }
     let children = match store.children(&[record_id]) {
         Ok(value) => value.into_iter().map(|child| child.id).collect::<Vec<_>>(),
         Err(error) => return Err(error),
     };
+    drop(store);
     let raw: Vec<Value> = events
         .iter()
         .map(|event| match serde_json::from_str::<Value>(&event.raw) {
@@ -48,7 +56,6 @@ pub fn show(ctx: &mut Ctx, id: &str) -> Result<Outcome, SillokError> {
             Err(_) => Value::String(event.raw.clone()),
         })
         .collect();
-    let human_text = human::show(&record, &events, &ctx.zone);
     Ok(Outcome::read(
         "show",
         views::object([
@@ -57,7 +64,6 @@ pub fn show(ctx: &mut Ctx, id: &str) -> Result<Outcome, SillokError> {
             ("events", Value::Array(raw)),
         ]),
     )
-    .with_human(human_text)
     .with_warnings(std::mem::take(&mut ctx.warnings)))
 }
 
@@ -80,18 +86,17 @@ pub fn day(ctx: &mut Ctx, args: DayArgs) -> Result<Outcome, SillokError> {
         Err(error) => return Err(error),
     };
     let forest = build_forest(records, activity);
-    let title = format!("{date} ({})", ctx.zone.name());
-    let human_text = human::forest(&title, &forest, &ctx.zone);
-    Ok(Outcome::read(
+    rows::result(
         "day",
-        views::object([
-            ("date", date.to_string().into()),
-            ("tz", ctx.zone.name().into()),
-            ("records", views::forest(&forest, ctx.full)),
-        ]),
+        ctx.mode,
+        std::mem::take(&mut ctx.warnings),
+        &rows::Day {
+            date,
+            tz: ctx.zone.name(),
+            records: rows::Forest(&forest, ctx.full),
+        },
+        || human::forest(&format!("{date} ({})", ctx.zone.name()), &forest, &ctx.zone),
     )
-    .with_human(human_text)
-    .with_warnings(std::mem::take(&mut ctx.warnings)))
 }
 
 /// `tree`.
@@ -109,33 +114,28 @@ pub fn tree(ctx: &mut Ctx, args: TreeArgs) -> Result<Outcome, SillokError> {
         Ok(None) => return Err(SillokError::RecordNotFound(raw)),
         Err(error) => return Err(error),
     };
-    let root = match store.record(record_id) {
+    let mut root = match store.record(record_id) {
         Ok(Some(value)) => value,
         Ok(None) => return Err(SillokError::RecordNotFound(raw)),
         Err(error) => return Err(error),
     };
+    // Keep the selected root even if its parent is outside the projection.
+    root.parent = None;
     let records = match store.subtree(root) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    // The root may have a parent outside the subtree; clear it so it roots the forest.
-    let records: Vec<Record> = records
-        .into_iter()
-        .map(|mut record| {
-            if record.id == record_id {
-                record.parent = None;
-            }
-            record
-        })
-        .collect();
+    drop(store);
     let forest = build_forest(records, HashMap::new());
-    let human_text = human::forest(&format!("Tree {record_id}"), &forest, &ctx.zone);
-    Ok(Outcome::read(
+    rows::result(
         "tree",
-        views::object([("records", views::forest(&forest, ctx.full))]),
+        ctx.mode,
+        std::mem::take(&mut ctx.warnings),
+        &rows::Rows {
+            records: rows::Forest(&forest, ctx.full),
+        },
+        || human::forest(&format!("Tree {record_id}"), &forest, &ctx.zone),
     )
-    .with_human(human_text)
-    .with_warnings(std::mem::take(&mut ctx.warnings)))
 }
 
 /// `query`.
@@ -215,11 +215,13 @@ fn list(
         Ok(None) => Vec::new(),
         Err(error) => return Err(error),
     };
-    let human_text = human::list(title, &records, &ctx.zone);
-    Ok(Outcome::read(
+    rows::result(
         command,
-        views::object([("records", views::records(&records, ctx.full))]),
+        ctx.mode,
+        std::mem::take(&mut ctx.warnings),
+        &rows::Rows {
+            records: rows::List(&records, ctx.full),
+        },
+        || human::list(title, &records, &ctx.zone),
     )
-    .with_human(human_text)
-    .with_warnings(std::mem::take(&mut ctx.warnings)))
 }

@@ -5,7 +5,10 @@ use super::{
     channel,
 };
 use crate::{
-    cli::{args::root::Command, output::outcome::Outcome},
+    cli::{
+        args::root::Command,
+        output::outcome::{Mode, Outcome},
+    },
     commands::{batch, ctx::Ctx, dispatch},
     context::capture,
     domain::{event::context::Scope, time::Timestamp},
@@ -31,6 +34,8 @@ pub struct Invocation {
     source: Source,
     command: Command,
     full: bool,
+    #[serde(default, skip_serializing_if = "Mode::compact")]
+    mode: Mode,
     at: Option<Timestamp>,
     zone: String,
     warnings: Vec<String>,
@@ -113,6 +118,7 @@ pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
         source,
         command,
         full: ctx.full,
+        mode: ctx.mode,
         at: ctx.at,
         zone: ctx.zone.name().into(),
         warnings: ctx.warnings,
@@ -146,5 +152,6 @@ pub(crate) fn run(vault: &mut Vault, invocation: Invocation) -> Result<Outcome, 
     ctx.source = Some(invocation.source);
     ctx.warnings = invocation.warnings;
     ctx.at = invocation.at;
+    ctx.mode = invocation.mode;
     dispatch::route(ctx, invocation.command)
 }

@@ -4,21 +4,36 @@ use crate::domain::event::envelope::Event;
 use crate::domain::record::Record;
 use crate::domain::tree::TreeNode;
 use crate::domain::zone::Zone;
+use std::fmt::Write;
 
 /// One-line summary: `[status kind] text  (id, local time)`.
 pub fn line(record: &Record, zone: &Zone) -> String {
-    let mut out = format!(
+    let mut out = String::with_capacity(record.text.len() + 88);
+    push_line(&mut out, record, zone);
+    out
+}
+
+/// Append directly to the list or tree buffer so a long day allocates no temporary lines.
+fn push_line(out: &mut String, record: &Record, zone: &Zone) {
+    match write!(
+        out,
         "[{} {}] {}  ({}, {})",
         record.status.as_str(),
         record.kind.as_str(),
         record.text,
         record.id,
         zone.format_human(record.created_at)
-    );
-    if !record.tags.is_empty() {
-        out.push_str(&format!("  #{}", record.tags.join(" #")));
+    ) {
+        Ok(_) => {}
+        Err(error) => tracing::warn!(error=%error,"Cannot format record summary"),
     }
-    out
+    if !record.tags.is_empty() {
+        out.push(' ');
+        for tag in &record.tags {
+            out.push_str(" #");
+            out.push_str(tag);
+        }
+    }
 }
 
 /// Indented forest; activity follows each touched record.
@@ -38,7 +53,8 @@ pub fn forest(title: &str, nodes: &[TreeNode], zone: &Zone) -> String {
 pub fn list(title: &str, records: &[Record], zone: &Zone) -> String {
     let mut out = format!("{title} ({})\n", records.len());
     for record in records {
-        out.push_str(&format!("- {}", line(record, zone)));
+        out.push_str("- ");
+        push_line(&mut out, record, zone);
         out.push('\n');
     }
     trim(out)
@@ -83,10 +99,19 @@ pub fn show(record: &Record, events: &[Event], zone: &Zone) -> String {
 }
 
 fn push_node(out: &mut String, node: &TreeNode, depth: usize, zone: &Zone) {
-    let indent = "  ".repeat(depth);
-    out.push_str(&format!("{indent}- {}", line(&node.record, zone)));
-    if !node.activity.is_empty() {
-        out.push_str(&format!("  <{}>", node.activity.join(", ")));
+    for _ in 0..depth {
+        out.push_str("  ");
+    }
+    out.push_str("- ");
+    push_line(out, &node.record, zone);
+    if let Some((first, rest)) = node.activity.split_first() {
+        out.push_str("  <");
+        out.push_str(first);
+        for label in rest {
+            out.push_str(", ");
+            out.push_str(label);
+        }
+        out.push('>');
     }
     out.push('\n');
     for child in &node.children {

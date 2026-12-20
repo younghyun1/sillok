@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::cli::args::record::{NoteArgs, StatusArg};
-use crate::cli::output::outcome::Outcome;
+use crate::cli::output::outcome::{Mode, Outcome};
 use crate::cli::output::views;
 use crate::commands::ctx::Ctx;
 use crate::commands::record::writable_status;
@@ -95,11 +95,15 @@ pub fn notes(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    drop(store);
     let ids: Vec<String> = records.iter().map(|record| record.id.to_string()).collect();
-    let data = views::object([
-        ("ids", json!(ids)),
-        ("records", views::records(&records, ctx.full)),
-    ]);
+    let data = match ctx.mode {
+        Mode::Compact => serde_json::Value::Null,
+        Mode::Json | Mode::Human => views::object([
+            ("ids", json!(ids)),
+            ("records", views::records(&records, ctx.full)),
+        ]),
+    };
     Ok(Outcome::write("note", ids, data).with_warnings(std::mem::take(&mut ctx.warnings)))
 }
 

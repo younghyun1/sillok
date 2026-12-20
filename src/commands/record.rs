@@ -7,7 +7,7 @@ use crate::cli::args::record::{
     AmendArgs, MoveArgs, NoteArgs, ObjectiveAddArgs, ObjectiveCompleteArgs, RetractArgs, StatusArg,
 };
 use crate::cli::human::records as human;
-use crate::cli::output::outcome::Outcome;
+use crate::cli::output::outcome::{Mode, Outcome};
 use crate::cli::output::views;
 use crate::commands::batch;
 use crate::commands::ctx::Ctx;
@@ -245,16 +245,18 @@ fn append(ctx: &mut Ctx, command: &'static str, kind: EventKind) -> Result<Outco
 }
 
 fn written(ctx: &mut Ctx, command: &'static str, record: &Record) -> Outcome {
-    Outcome::write(
-        command,
-        vec![record.id.to_string()],
-        views::object([
+    let data = match ctx.mode {
+        Mode::Json => views::object([
             ("id", json!(record.id)),
             ("record", views::record(record, ctx.full)),
         ]),
-    )
-    .with_human(human::line(record, &ctx.zone))
-    .with_warnings(std::mem::take(&mut ctx.warnings))
+        Mode::Compact | Mode::Human => serde_json::Value::Null,
+    };
+    let mut outcome = Outcome::write(command, vec![record.id.to_string()], data);
+    if ctx.mode == Mode::Human {
+        outcome.human = Some(human::line(record, &ctx.zone));
+    }
+    outcome.with_warnings(std::mem::take(&mut ctx.warnings))
 }
 
 /// Writes may not set `retracted`; that goes through `retract` so a reason is kept.

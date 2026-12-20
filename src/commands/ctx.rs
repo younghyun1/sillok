@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use jiff::civil::Date;
 
+use crate::cli::output::outcome::Mode;
 use crate::context::capture;
 use crate::domain::id::RecordId;
 use crate::domain::time::Timestamp;
@@ -27,6 +28,7 @@ pub struct Ctx<'a> {
     pub at: Option<Timestamp>,
     pub now: Timestamp,
     pub full: bool,
+    pub mode: Mode,
     pub warnings: Vec<String>,
 }
 
@@ -71,6 +73,7 @@ impl<'a> Ctx<'a> {
             at,
             now: Timestamp::now(),
             full,
+            mode: Mode::Compact,
             warnings,
         })
     }

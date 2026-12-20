@@ -9,6 +9,8 @@ pub enum Shape {
     Ids(Vec<String>),
     /// A read: print `data` as one line of JSON.
     Data,
+    /// Fully formatted JSON for a specific caller. No second object graph crosses IPC.
+    Serialized(String),
     /// Plain text (for example `guide`).
     Text(String),
     /// The command already streamed its output (for example `export`).
@@ -71,6 +73,17 @@ impl Outcome {
         }
     }
 
+    /// A record list borrows the projection until serialization, then owns a single result string.
+    pub(crate) fn serialized(command: &'static str, text: String) -> Self {
+        Self {
+            command: command.into(),
+            shape: Shape::Serialized(text),
+            data: Value::Null,
+            human: None,
+            warnings: Vec::new(),
+        }
+    }
+
     /// Adds readable text for `--human`.
     pub fn with_human(mut self, text: String) -> Self {
         self.human = Some(text);
@@ -85,9 +98,11 @@ impl Outcome {
 }
 
 /// Output mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Token-lean default for agents.
+    #[default]
     Compact,
     /// Full envelope.
     Json,
@@ -96,6 +111,11 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// Omit the default preference from ordinary local requests.
+    pub(crate) fn compact(&self) -> bool {
+        *self == Self::Compact
+    }
+
     /// Flags win; otherwise `SILLOK_OUTPUT`; otherwise compact.
     pub fn resolve(json: bool, human: bool) -> Self {
         if json {

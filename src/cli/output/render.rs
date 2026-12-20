@@ -5,11 +5,41 @@
 
 use std::io::{ErrorKind, Write};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::cli::output::outcome::{Mode, Outcome, Shape};
 use crate::domain::time::Timestamp;
 use crate::error::SillokError;
+
+#[derive(Serialize)]
+struct Envelope<'a, T> {
+    ok: bool,
+    command: &'a str,
+    generated_at: Timestamp,
+    data: &'a T,
+    warnings: &'a [String],
+}
+
+/// Borrow the payload until encoding, including large forests and optional warnings.
+pub(super) fn envelope(
+    command: &str,
+    data: &impl Serialize,
+    warnings: &[String],
+) -> Result<String, SillokError> {
+    let envelope = Envelope {
+        ok: true,
+        command,
+        generated_at: Timestamp::now(),
+        data,
+        warnings,
+    };
+    let text = match serde_json::to_string(&envelope) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    Ok(text)
+}
 
 /// Prints a successful result.
 pub fn print_success(outcome: Outcome, mode: Mode) -> Result<(), SillokError> {
@@ -20,58 +50,43 @@ pub fn print_success(outcome: Outcome, mode: Mode) -> Result<(), SillokError> {
         human,
         warnings,
     } = outcome;
-    let stdout_text = match mode {
-        Mode::Compact => match shape {
-            Shape::Ids(ids) => {
-                print_warnings(&warnings, mode);
-                if ids.is_empty() {
-                    None
-                } else {
-                    Some(ids.join("\n"))
-                }
-            }
-            Shape::Data => {
-                if !warnings.is_empty()
-                    && let Value::Object(map) = &mut data
-                {
-                    map.insert("warnings".to_string(), json!(warnings));
-                }
-                match serde_json::to_string(&data) {
-                    Ok(text) => Some(text),
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            Shape::Text(text) => {
-                print_warnings(&warnings, mode);
-                Some(text)
-            }
-            Shape::Streamed => {
-                print_warnings(&warnings, mode);
-                None
-            }
-        },
-        Mode::Json => {
-            if matches!(shape, Shape::Streamed) {
-                print_warnings(&warnings, mode);
+    let stdout_text = match (mode, shape) {
+        (_, Shape::Serialized(text)) => Some(text),
+        (Mode::Compact, Shape::Ids(ids)) => {
+            print_warnings(&warnings, mode);
+            if ids.is_empty() {
                 None
             } else {
-                let envelope = super::views::object([
-                    ("ok", true.into()),
-                    ("command", command.into_owned().into()),
-                    ("generated_at", json!(Timestamp::now())),
-                    ("data", data),
-                    (
-                        "warnings",
-                        Value::Array(warnings.into_iter().map(Value::String).collect()),
-                    ),
-                ]);
-                match serde_json::to_string(&envelope) {
-                    Ok(text) => Some(text),
-                    Err(error) => return Err(error.into()),
-                }
+                Some(ids.join("\n"))
             }
         }
-        Mode::Human => {
+        (Mode::Compact, Shape::Data) => {
+            if !warnings.is_empty()
+                && let Value::Object(map) = &mut data
+            {
+                map.insert("warnings".to_string(), json!(warnings));
+            }
+            match serde_json::to_string(&data) {
+                Ok(text) => Some(text),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        (Mode::Compact, Shape::Text(text)) => {
+            print_warnings(&warnings, mode);
+            Some(text)
+        }
+        (Mode::Compact | Mode::Json, Shape::Streamed) => {
+            print_warnings(&warnings, mode);
+            None
+        }
+        (Mode::Json, _) => {
+            let text = match envelope(&command, &data, &warnings) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            Some(text)
+        }
+        (Mode::Human, shape) => {
             print_warnings(&warnings, mode);
             match (human, shape) {
                 (Some(text), _) => Some(text),
