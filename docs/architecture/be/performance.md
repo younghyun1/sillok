@@ -169,3 +169,24 @@ The [offline reload test](../../../platform/web/tests/offline.ts) waits until th
 | WebKit | 282 | 284 | 202 |
 
 Use `SILLOK_SAMPLES=30` for the [Playwright scenario](../../../platform/web/tests/vault.spec.ts) after staging web assets. WebKit used the compatible local test endpoint. Chromium and Firefox used the strict relay. The test exercises a browser engine and a small saved profile on Linux. Repeat on physical mobile devices, installed browsers and the actual deployment origin.
+
+### Opening a large archive
+
+The [paired import test](../../../platform/web/tests/archive.spec.ts) runs a disposable PostgreSQL relay, a native sender and a browser. Build `sillok-lab` and stage the web and sign-in bundles in `platform/web/dist` first. Run this from the repository root with the Playwright browsers installed. Optionally set `SILLOK_PREVIOUS_WEB` to the absolute directory of the previous web release. With that setting the test signs in on the older build and accepts both pending invitations after upgrading the same vault.
+
+```sh
+export SILLOK_ARCHIVE_LAB="$PWD/target/debug/sillok-lab"
+export SILLOK_ARCHIVE_ROWS=14737
+cd platform/web
+npm run browser
+```
+
+With a 14,737-item Work fixture, the old signed-in profile retained its device identity. Chromium, Firefox and WebKit each stored a roughly 149 MiB SQLite image as encrypted blocks and acknowledged the final cursor. The checks cover early page numbers, a direct jump to the single-item last page, reopening, encrypted export and restoration into a clean profile. The three engines ran concurrently on a Linux workstation with a loopback TLS listener and compatible transport enabled for testing. These single runs exclude fixture generation from the sync time.
+
+| Browser | Accept Work through final receipt | Unlock through visible History control | Encrypted export |
+| --- | ---: | ---: | ---: |
+| Chromium | 32.84 s | 3.34 s | 199.8 MiB |
+| Firefox | 39.98 s | 3.92 s | 199.8 MiB |
+| WebKit | 38.04 s | 3.87 s | 199.8 MiB |
+
+The timing test blocks service workers to select the starting build deterministically. The offline reload test above checks the worker separately. For a regression check, compare measurements at the same row count and concurrency. Browser storage quota, hardware and relay distance affect the result.

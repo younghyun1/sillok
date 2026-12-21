@@ -6,12 +6,12 @@ import { isAbsolute, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const exe = process.env["SILLOK_ARCHIVE_LAB"];
+const previous = process.env["SILLOK_PREVIOUS_WEB"];
 const count = Number(process.env["SILLOK_ARCHIVE_ROWS"] ?? "14729");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const password = "Synthetic local browser archive test only";
 
 async function setup(page: Page, origin: string, login: () => Promise<[string, string, string]>) {
-  const previous = process.env["SILLOK_PREVIOUS_WEB"];
   if (previous) {
     await page.context().route(origin + "/**", route => {
       const path = new URL(route.request().url()).pathname;
@@ -28,14 +28,6 @@ async function setup(page: Page, origin: string, login: () => Promise<[string, s
   await expect(kit).toHaveText(/^[A-Z2-7]{52}$/);
   await page.getByLabel("Final eight characters").fill((await kit.innerText()).slice(-8));
   await button(page, "Create vault").click();
-  if (previous) {
-    await expect(button(page, "Settings")).toBeVisible();
-    await button(page, "Lock Vault").click();
-    await page.context().unrouteAll({ behavior: "wait" });
-    await page.reload();
-    await page.getByLabel("Local password", { exact: true }).fill(password);
-    await button(page, "Unlock").click();
-  }
   await button(page, "Settings").click();
   await button(page, "Sign in to sync").click();
   const popup = page.context().waitForEvent("page");
@@ -52,7 +44,7 @@ async function setup(page: Page, origin: string, login: () => Promise<[string, s
   await button(other, "Sign in").click();
   await page.bringToFront();
   await expect(button(page, "Verify again")).toBeVisible();
-  return page.locator("#this-device code").innerText();
+  return page.locator("code").filter({ hasText: /^sillok2\/device\// }).innerText();
 }
 
 async function accept(page: Page, proof: string, destination: "work" | "personal") {
@@ -146,6 +138,18 @@ test("pair two private archives, receive a large history, reopen and restore its
     lab.stdin.write(device + "\n");
     const [work, personal] = await receive<[string, string]>();
     await button(page, "Sync now").click();
+    if (previous) {
+      // Upgrade an already signed-in device with both grants waiting. Never issue a new address.
+      await expect(page.getByLabel("Approval code")).toHaveCount(2);
+      await button(page, "Lock Vault").click();
+      await context.unrouteAll({ behavior: "wait" });
+      await page.reload();
+      await page.getByLabel("Local password", { exact: true }).fill(password);
+      await button(page, "Unlock").click();
+      await button(page, "Settings").click();
+      await expect(button(page, "Verify again")).toBeVisible();
+      await expect(page.locator("#this-device code")).toHaveText(device);
+    }
     await expect(page.locator("#invitations")).toContainText("2 pending");
     await page.getByLabel("Approval code").fill(device);
     await expect(page.getByText(/No matching invitation/)).toBeVisible();

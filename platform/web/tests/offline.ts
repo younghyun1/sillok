@@ -39,6 +39,12 @@ export async function inspectBundle(page: Page): Promise<void> {
     expect(module.cache).toContain("immutable");
   }
   console.log(JSON.stringify({ offlineBundle: result.bytes, wasm: result.wasm, lengthUnavailable: result.unknown }));
+  // An installed worker must let a release link fetch the current shell. The next reload is offline.
+  const fresh = await page.goto("/?update=latest");
+  expect(fresh?.status()).toBe(200);
+  expect(fresh?.fromServiceWorker()).toBe(false);
+  await expect(page.getByLabel("Local password", { exact: true })).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
 }
 
 /** Measure a complete offline reload through the first actionable item, including form entry. */

@@ -168,4 +168,8 @@ Use the one-time enrollment token, set up a passkey or password and authenticato
 
 Verify a restorable encrypted PostgreSQL backup and the independent account key before changing versions. Retain the old bundle. Stop the publisher, install the new binary and matching assets in a fresh location, migrate and reapply the matching grants. Update `SILLOK_ASSETS`, restart and verify readiness and a signed edit. Skip setup, role creation and bootstrap. A rollback after a schema change may require restoring a matching database backup and reconciling device state. Never point an older binary at an incompatible schema.
 
+After a web upgrade, keep the previous content-hashed assets available for open tabs. The offline worker waits for its previous clients to close. To bypass a cached entry page while online, visit `/?update=latest` on the same HTTPS origin. The app removes the query before the next offline reload. Allow the new worker to finish installing and close all tabs and installed app windows before testing an offline restart. Preserve site data, which holds the browser's keys and any unsynced edits.
+
+Check [browser vault compatibility](sqlite-store.md) before reverting the web client. Releases with the original 32 MiB vault limit cannot open a version 2 vault or its export. Keep a compatible client available for recovery.
+
 For removal, suspend the backup scheduler, stop and disable the service, remove its supervisor configuration and retire the executable and web tree. Preserve the database, account key, device recovery material and backups unless separately authorized to destroy them.

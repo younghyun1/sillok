@@ -24,6 +24,8 @@ The [sample profile](../../../crates/lab/src/local.rs) includes six weeks of che
 )
 ```
 
+For a long history, add `--archive-rows 14729` to the `sillok-lab demo` command. In **History → All items**, jump to the last page, change the page size and try an interior number. Check that the arrows stay in place as the number of rows changes.
+
 Open **Insights**, choose **Take a walk outside**, then try **Last gap**. Inspect the timeline, go back and choose **Open today**. Finish one scheduled time and try Undo. Choose **Lock vault** before closing the sample. The temporary directory printed by the command contains the sample and can then be discarded.
 
 ## Information and actions
@@ -43,6 +45,8 @@ Use [day and history semantics](../../architecture/be/day-views.md) when a chart
 ## Opening an existing archive in a browser
 
 Unlock the browser vault and choose **Settings → Sign in to sync**. Account sign-in identifies the browser. The sending device still needs to grant access to each encrypted archive. Under **This device**, copy the browser code. On desktop, open **Accounts and archives → Archives**, select the source and choose **Add my other device**. Verify the fingerprint and confirm the invitation. For sensitive actions, choose **Account → Verify again** on the acting device if more than five minutes have passed.
+
+If you already signed in and the sender already invited this browser, keep that browser profile. Close all open Sillok tabs after an update, reopen the app and unlock the same vault. In desktop **Settings → Accounts and archives → Archives**, choose the source archive and **Copy verification code**. That button reappears on the device that issued a pending invitation once its local membership is current. Use the code for the matching archive on the receiving device.
 
 In browser Settings, choose **Sync now** and paste the verification code under **Invitations**. The matching invitation shows the permitted history. The sender identifies the archive by name over the trusted channel. Choose the corresponding empty destination or a separate private list to retain existing local data. Confirm and keep the tab open for the initial download. Use **History → All items** to include completed work. **Publish encrypted archive** uploads a local archive.
 
@@ -79,6 +83,8 @@ The overview places up to 14 recent days beside each title and names the period 
 ![One chore over 13 weeks with a link to its last gap, the number of returns and the current day outlined](chore-linux.png)
 
 Read the [desktop calendar](../../../crates/desktop/src/view/calendar.rs) and [browser calendar](../../../platform/web/src/heatmap.tsx) from Monday through Sunday across the page. Each week starts a new row. Numbered dates and marks share a cell. The desktop Sunday-first preference also applies to date entry. For long ranges, switch to **Heatmap** for a compact week-by-week comparison. Keep **Open today** and **Last gap** available for acting on a gap.
+
+A hover outline follows the exact cell under the pointer. Clear it over the heading, blank alignment cells and outside the grid. Keep today's outline and keyboard focus distinct. The [desktop canvas](../../../crates/desktop/src/view/heatmap.rs) requests a redraw only as the hovered date changes. Adjacent dates all use the same pointer icon.
 
 The strip is one large control. Provide exact dates and text in the full calendar or daily list. Follow [WCAG on use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [unobscured keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html). Keep these details usable in high contrast, with motion disabled and at 200% text size.
 
