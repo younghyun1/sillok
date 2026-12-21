@@ -92,7 +92,7 @@ fun Insights(screen: Screen) {
                 if (report.moreChores) item { Caption("Some chores are hidden. Narrow your search or shorten the range.") }
                 item {
                     Panel {
-                        Heading(if (row != null) "Check-ins by week" else if (focused) "One task" else "All scheduled times")
+                        Heading(if (row != null) "Chore calendar" else if (focused) "One task" else "All scheduled times")
                         if (row == null) Caption("Darker cells show a larger share completed.")
                         CalendarGrid(report.days, row) { screen.showReportDay(it.date) }
                         if (row != null) ChoreKey()

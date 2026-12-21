@@ -60,6 +60,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
     var coverage by mutableStateOf(Coverage())
     private var lastDate = LocalDate.now()
     var query by mutableStateOf(initial())
+    var pages by mutableStateOf(PagePath<String>())
+    var pageSize by mutableIntStateOf(48)
     var dayCount by mutableIntStateOf(35)
     var editor by mutableStateOf<Composer?>(null)
     var activity by mutableStateOf<ItemRef?>(null)
@@ -151,6 +153,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
         val follow = query.date == lastDate.toString() && query.section in setOf(PaneKind.TODAY, PaneKind.INSIGHTS)
         val zone = ZoneId.systemDefault().id
         val date = if (follow) today.toString() else query.date
+        if (date != query.date || zone != query.zone) pages = PagePath()
         query = query.copy(zone = zone, date = date, cursor = if (date == query.date && zone == query.zone) query.cursor else null)
         lastDate = today
         load()
@@ -173,6 +176,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
                 library = current
                 account = core.account()
                 if (query.archive.isNotEmpty() && current.archives.none { it.archive == query.archive }) {
+                    pages = PagePath()
                     query = initial()
                     editor = null
                     delayChoice = null
@@ -191,7 +195,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun navigate(next: Browse, debounce: Boolean = false) {
+    fun navigate(next: Browse, debounce: Boolean = false, turning: Boolean = false) {
+        if (!turning) pages = PagePath()
         selected = emptyList()
         if (next.section != query.section || next.cursor != query.cursor || next.date != query.date ||
             next.only != query.only || next.archive != query.archive) page = null
@@ -227,8 +232,12 @@ class Screen(application: Application) : AndroidViewModel(application) {
                 stats = result
                 result.refreshMs
             } else {
-                val result = core.agenda(snapshot)
+                val result = core.agendaPage(snapshot, pageSize.toUShort())
                 if (!isActive || query != snapshot) return@execute
+                if (snapshot.cursor != null && result.cursor == null && result.rows.isEmpty() && result.timeline.isEmpty()) {
+                    navigate(snapshot.copy(cursor = null))
+                    return@execute
+                }
                 page = result
                 result.refreshMs
             }
@@ -241,6 +250,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
             val follow = snapshot.section in setOf(PaneKind.TODAY, PaneKind.INSIGHTS) && snapshot.date == lastDate.toString()
             val date = if (follow) day.toString() else snapshot.date
             if (snapshot.zone != zone || snapshot.date != date) {
+                pages = PagePath()
                 query = snapshot.copy(date = date, zone = zone, cursor = null)
             }
             lastDate = day
@@ -257,6 +267,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
         stats = null
         reportReturn = null
         reportArchive = null
+        pages = PagePath()
         query = initial()
         editor = null
         delayChoice = null

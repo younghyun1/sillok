@@ -36,7 +36,7 @@ struct PageView: View {
                     model.update { $0.area = area }
                 })) {
                     Text("Summary").tag(SearchScope.summary)
-                    Text("+ Notes").tag(SearchScope.notes)
+                    Text("+ Body").tag(SearchScope.notes)
                     Text("+ History").tag(SearchScope.history)
                 }.pickerStyle(.segmented).padding(.horizontal)
             }
@@ -165,8 +165,7 @@ struct PageView: View {
                 }
             }
             if page.condensed { Text("Limited timeline. Narrow your filters for more detail.").font(.footnote) }
-            if let next = page.cursor { Button("Next page") { model.update { $0.cursor = next } } }
-            if model.query.cursor != nil { Button("First page") { model.update { $0.cursor = nil } } }
+            ListPager(model: model, page: page)
         }
         .listStyle(.insetGrouped).contentMargins(.top, 6, for: .scrollContent)
     }

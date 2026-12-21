@@ -11,10 +11,19 @@ use sillok_core::schedule::clock::millis;
 impl Mobile {
     /// One FFI round trip per page, including the adjacent timeline.
     pub async fn agenda(&self, browse: Browse) -> Result<Agenda> {
-        let query = match browse.query() {
+        self.agenda_page(browse, 48).await
+    }
+
+    /// Size is a local presentation preference. Preserve the existing agenda method for older callers.
+    pub async fn agenda_page(&self, browse: Browse, limit: u16) -> Result<Agenda> {
+        if !(1..=128).contains(&limit) {
+            return Err("Choose a page size from 1 to 128.".into());
+        }
+        let mut query = match browse.query() {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        query.limit = limit;
         let reply = match self.request(Request::Page(query)).await {
             Ok(value) => value,
             Err(error) => return Err(error),

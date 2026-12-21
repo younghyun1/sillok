@@ -131,15 +131,26 @@ struct ChoreButton: View {
     }
 }
 
-/// Keep weekday labels visible while scrolling. Empty first and last week slots are never actionable.
+/// Use Monday-first month rows by default and retain the optional full-range heatmap.
 struct ReportCalendar: View {
     let days: [Daily]
     let chore: ChoreRow?
     let select: (String) -> Void
     @Environment(\.calendar) private var calendar
+    @State private var heatmap = false
+    @State private var shown: String?
 
     var body: some View {
-        if let first = days.first {
+        if days.count > 31 {
+            Picker("Calendar layout", selection: $heatmap) {
+                Text("Months").tag(false)
+                Text("Heatmap").tag(true)
+            }
+            .pickerStyle(.segmented)
+        }
+        if !heatmap || days.count <= 31 {
+            monthGrid
+        } else if let first = days.first {
             let date = readDay(first.date)
             let leading = (calendar.component(.weekday, from: date) - calendar.firstWeekday + 7) % 7
             let count = (leading + days.count + 6) / 7
@@ -172,7 +183,39 @@ struct ReportCalendar: View {
         }
     }
 
-    private func cell(_ index: Int) -> some View {
+    /// An index into the original report pairs the date with its corresponding check-in.
+    @ViewBuilder private var monthGrid: some View {
+        let months = Dictionary(grouping: days.indices, by: { String(days[$0].date.prefix(7)) })
+        let keys = months.keys.sorted()
+        if let last = keys.last {
+            let active = shown.flatMap { months[$0] == nil ? nil : $0 } ?? last
+            if let position = keys.firstIndex(of: active), let indices = months[active], let first = indices.first {
+                let date = readDay(days[first].date)
+                let leading = (calendar.component(.weekday, from: date) + 5) % 7
+                HStack {
+                    Button("Previous", systemImage: "chevron.left") {
+                        if position > 0 { shown = keys[position - 1] }
+                    }.disabled(position == 0)
+                    Spacer()
+                    Text(date.formatted(.dateTime.month(.wide).year())).font(.headline)
+                    Spacer()
+                    Button("Next", systemImage: "chevron.right") {
+                        if position + 1 < keys.count { shown = keys[position + 1] }
+                    }.disabled(position + 1 == keys.count)
+                }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 2), count: 7), spacing: 3) {
+                    ForEach(0..<7, id: \.self) { index in
+                        Text(calendar.shortStandaloneWeekdaySymbols[(index + 1) % 7])
+                            .font(.caption2).lineLimit(1).minimumScaleFactor(0.7).accessibilityHidden(true)
+                    }
+                    ForEach(0..<leading, id: \.self) { _ in Color.clear.frame(height: 46) }
+                    ForEach(indices, id: \.self) { index in cell(index, fixed: false) }
+                }
+            }
+        }
+    }
+
+    private func cell(_ index: Int, fixed: Bool = true) -> some View {
         let day = days[index]
         let mark = chore?.marks[index]
         let date = readDay(day.date)
@@ -181,10 +224,10 @@ struct ReportCalendar: View {
             select(day.date)
         } label: {
             VStack(spacing: 1) {
-                Tile(mark: mark, percent: day.percent).frame(width: 40, height: 23)
+                Tile(mark: mark, percent: day.percent).frame(maxWidth: 40).frame(height: 23)
                 Text(date.formatted(.dateTime.day())).font(.caption.monospacedDigit())
             }
-            .frame(width: 44, height: 46).contentShape(Rectangle())
+            .frame(maxWidth: .infinity).frame(width: fixed ? 44 : nil, height: 46).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(date.formatted(date: .complete, time: .omitted) + ", " + label)

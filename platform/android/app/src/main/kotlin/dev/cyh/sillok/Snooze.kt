@@ -55,6 +55,7 @@ fun Snooze(screen: Screen, choice: SnoozeChoice) {
         }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
         date.datePicker.minDate = bounds.afterMs
         date.datePicker.maxDate = bounds.throughMs
+        date.datePicker.firstDayOfWeek = java.util.Calendar.MONDAY
         date.show()
     }
     AlertDialog(onDismissRequest = ::cancel, title = { Text("Snooze this reminder") }, text = {

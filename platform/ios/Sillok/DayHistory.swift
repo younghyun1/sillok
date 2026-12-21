@@ -47,8 +47,7 @@ struct DayHistory: View {
             if !page.timeline.isEmpty {
                 Text("Showing current titles. Tap an item to review its changes.").font(.footnote)
             }
-            if let next = page.cursor { Button("Earlier") { model.update { $0.cursor = next } } }
-            if model.query.cursor != nil { Button("Most recent") { model.update { $0.cursor = nil } } }
+            ListPager(model: model, page: page)
         }
         .listStyle(.insetGrouped)
         .contentMargins(.top, 6, for: .scrollContent)

@@ -74,13 +74,7 @@ fun TaskList(screen: Screen, page: Agenda) {
         }
         item {
             if (page.condensed) Caption("Showing a limited timeline. Narrow the archive or filter.")
-            Row {
-                if (screen.query.cursor != null) TextButton(
-                    onClick = { screen.navigate(screen.query.copy(cursor = null)) }) { Text("First page") }
-                page.cursor?.let { cursor ->
-                    TextButton(onClick = { screen.navigate(screen.query.copy(cursor = cursor)) }) { Text("Next page") }
-                }
-            }
+            ListPager(screen, page)
         }
     }
 }
@@ -215,13 +209,7 @@ fun DayHistory(screen: Screen, library: LibraryState, page: Agenda) {
         }
         item {
             if (page.timeline.isNotEmpty()) Caption("Showing current titles. Tap an item to review its changes.")
-            Row {
-                if (screen.query.cursor != null) TextButton(
-                    onClick = { screen.navigate(screen.query.copy(cursor = null)) }) { Text("Most recent") }
-                page.cursor?.let { cursor ->
-                    TextButton(onClick = { screen.navigate(screen.query.copy(cursor = cursor)) }) { Text("Earlier") }
-                }
-            }
+            ListPager(screen, page)
         }
     }
 }

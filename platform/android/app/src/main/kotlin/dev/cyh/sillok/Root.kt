@@ -121,7 +121,7 @@ private fun Home(screen: Screen, library: LibraryState) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((scope, name) in listOf(SearchScope.SUMMARY to "Summary",
-                            SearchScope.NOTES to "+ Notes", SearchScope.HISTORY to "+ History")) {
+                            SearchScope.NOTES to "+ Body", SearchScope.HISTORY to "+ History")) {
                             FilterChip(selected = query.area == scope, onClick = {
                                 screen.navigate(query.copy(area = scope, cursor = null))
                             }, label = { Text(name) })

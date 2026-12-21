@@ -17,6 +17,21 @@ final class NativeTests: XCTestCase {
         XCTAssertEqual(instant(1_000).timeIntervalSince1970, 1)
     }
 
+    func testCursorHistoryBoundAndReturnToFirstPage() {
+        var path = PagePath<Int>()
+        for i in 1...1030 { path.go(1, next: i) }
+        XCTAssertEqual(path.prior.count, 1024)
+        XCTAssertEqual(path.number, 1031)
+        path.go(-1, next: nil)
+        XCTAssertEqual(path.current, 1029)
+        path.go(0, next: nil)
+        path.go(1, next: 7)
+        path.go(-1, next: nil)
+        XCTAssertNil(path.current)
+        XCTAssertEqual(path.number, 1)
+        XCTAssertTrue(path.prior.isEmpty)
+    }
+
     func testOfflineColdAccessAndLock() async throws {
         let phone = try profile()
         let kit = try phone.newKit()
@@ -26,10 +41,20 @@ final class NativeTests: XCTestCase {
         let catalog = try await phone.library()
         var form = try await phone.compose(archive: catalog.personal, item: "", date: "2027-01-01", zone: "UTC", time: "08:30")
         form.title = "Example"
+        form.note = "Line one\n\n다음 📆"
         try await phone.save(draft: form)
-        let page = try await phone.agenda(browse: Browse.initial())
+        let page = try await phone.agendaPage(browse: Browse.initial(), limit: 16)
         XCTAssertEqual(page.rows.first?.title, "Example")
         let item = try XCTUnwrap(page.rows.first)
+        let edit = try await phone.compose(archive: catalog.personal, item: item.identity.item, date: "2027-01-01", zone: "UTC", time: "08:30")
+        XCTAssertEqual(edit.note, form.note)
+        var filter = ParentFilter(archive: catalog.personal, excluding: "", chosen: "", text: item.identity.item,
+                                  completed: false, exactTask: true, after: nil)
+        let found = try await phone.findParents(filter: filter)
+        XCTAssertEqual(found.rows.first?.title, "Example")
+        filter.excluding = item.identity.item
+        let excluded = try await phone.findParents(filter: filter)
+        XCTAssertTrue(excluded.rows.isEmpty)
         let closed = try await phone.patch(rows: [item.identity], change: .complete, value: "")
         let finished = try await phone.agenda(browse: Browse.initial())
         XCTAssertEqual(finished.empty?.title, "No open items")

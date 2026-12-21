@@ -108,17 +108,31 @@ class NativeTests {
     }
 
     @Test
+    fun boundedCursorHistory() {
+        var pages = PagePath<Int>()
+        for (i in 1..1030) pages = pages.advance(i)
+        assertEquals(1031, pages.number)
+        assertEquals(1024, pages.prior.size)
+        assertEquals(1030, pages.back().number)
+        assertEquals(PagePath<Int>(), PagePath<Int>().advance(null).back())
+    }
+
+    @Test
     fun concurrentEditAndHistory() = runBlocking {
         phone.unlock(password, phone.newKit(), null, false)
         val library = phone.library()
-        val draft = phone.compose(library.work, "", query.date, query.zone, "13:00").copy(title = "Read offline")
+        val draft = phone.compose(library.work, "", query.date, query.zone, "13:00").copy(title = "Read offline", note = "Line one\n\n다음 📆")
         phone.save(draft)
         val generation = withTimeout(10_000) { phone.changed(library.generation) }
         assertTrue(generation > library.generation)
-        val row = phone.agenda(query).rows.single()
+        val row = phone.agendaPage(query, 16u).rows.single()
+        val filter = ParentFilter(library.work, "", "", row.identity.item, false, true, null)
+        assertEquals(draft.title, phone.findParents(filter).rows.single().title)
+        assertTrue(phone.findParents(filter.copy(excluding = row.identity.item)).rows.isEmpty())
         assertEquals(library.work, row.identity.archive)
         val pending = phone.compose(library.work, row.identity.item, query.date, query.zone, "13:00")
             .copy(title = "Read offline again")
+        assertEquals(draft.note, pending.note)
         phone.keepDraft(pending)
         phone.patch(listOf(row.identity), EditBatch.ACTIVATE, "")
         val stale = phone.resumeDraft(library.work, pending.slot)

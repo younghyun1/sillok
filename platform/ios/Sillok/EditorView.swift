@@ -24,6 +24,10 @@ struct EditorView: View {
             Form {
                 Section(library.archives.first(where: { $0.archive == draft.identity.archive })?.name ?? "Task") {
                     TextField("Title", text: $draft.title, axis: .vertical)
+                    TextField("Body", text: $draft.note, axis: .vertical).lineLimit(3...12)
+                    if draft.note.unicodeScalars.count >= 1536 {
+                        Text("\(draft.note.unicodeScalars.count) / 2,048 characters").font(.caption).foregroundStyle(.secondary)
+                    }
                     if draft.kind == "Chore" && draft.identity.version.isEmpty {
                         Text("Link a small action to a routine, like stretching after breakfast.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -53,7 +57,7 @@ struct EditorView: View {
                             shared: library.archives.first(where: { $0.archive == draft.identity.archive })?.kind == "shared")
                 }
                 Section("Organize") {
-                    NavigationLink("Parent objective") { ParentPicker(model: model, archive: draft.identity.archive, excluding: draft.identity.item, parent: $draft.parent) }
+                    NavigationLink("Parent objective") { ParentPicker(model: model, archive: draft.identity.archive, excluding: draft.identity.item, parent: $draft.parent, exactTask: draft.kind != "Objective") }
                     ForEach(library.categories.filter { $0.archive == draft.identity.archive }, id: \.key) { group in
                         Toggle(group.name, isOn: Binding(get: { draft.categories.contains(group.key) }, set: { selected in
                             draft.categories.removeAll { $0 == group.key }
@@ -66,7 +70,6 @@ struct EditorView: View {
                 }
                 Section("Details") {
                     TextField("Purpose", text: $draft.purpose, axis: .vertical)
-                    TextField("Notes", text: $draft.note, axis: .vertical).lineLimit(3...12)
                 }
             }
             .navigationTitle(draft.identity.version.isEmpty ? "Add item" : "Edit")
@@ -136,43 +139,6 @@ struct OptionalDay: View {
         Toggle(label, isOn: Binding(get: { !value.isEmpty }, set: { value = $0 ? dayString(Date()) : "" }))
         if !value.isEmpty {
             DatePicker(label, selection: Binding(get: { readDay(value) }, set: { value = dayString($0) }), displayedComponents: .date)
-        }
-    }
-}
-
-struct ParentPicker: View {
-    let model: Model
-    let archive: String
-    let excluding: String
-    @Binding var parent: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var search = ""
-    @State private var rows: [TaskRow] = []
-
-    var body: some View {
-        List {
-            Button("No parent") { parent = ""; dismiss() }
-            ForEach(rows, id: \.identity) { row in
-                Button { parent = row.identity.item; dismiss() } label: {
-                    HStack {
-                        Text(row.title)
-                        if row.identity.item == parent { Image(systemName: "checkmark") }
-                    }
-                }
-            }
-        }
-        .navigationTitle("Parent objective")
-        .searchable(text: $search)
-        .task(id: search) {
-            do {
-                try await Task.sleep(for: .milliseconds(160))
-                var query = Browse.initial()
-                query.archive = archive
-                query.section = .all
-                query.search = search
-                rows = try await model.core.agenda(browse: query).rows.filter { $0.objective && $0.identity.item != excluding }
-            } catch is CancellationError { return }
-            catch { model.report(error) }
         }
     }
 }

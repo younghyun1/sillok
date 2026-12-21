@@ -7,9 +7,17 @@ struct SillokApp: App {
     @Environment(\.scenePhase) private var scene
     @State private var model = Model.shared
 
+    private var weekCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .autoupdatingCurrent
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
     var body: some Scene {
         WindowGroup {
             Root(model: model)
+                .environment(\.calendar, weekCalendar)
                 .tint(.sillokBlue)
                 .privacySensitive()
                 .overlay {

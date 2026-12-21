@@ -28,6 +28,8 @@ final class Model {
     var reportReturn: Browse?
     var reportArchive: String?
     var coverage = Coverage()
+    var pages = PagePath<String>()
+    var pageSize: UInt16 = 48
     var query = Browse.initial()
     var dayCount = 35
     var editor: Composer?
@@ -176,6 +178,7 @@ final class Model {
                 account = connection
                 if !query.archive.isEmpty && !catalog.archives.contains(where: { $0.archive == query.archive }) {
                     editor = nil
+                    pages = PagePath()
                     query = Browse.initial()
                 }
                 load()
@@ -210,6 +213,7 @@ final class Model {
         stats = nil
         reportReturn = nil
         reportArchive = nil
+        pages = PagePath()
         query = Browse.initial()
         history = nil
         selected.removeAll()

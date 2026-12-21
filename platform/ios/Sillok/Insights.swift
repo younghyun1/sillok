@@ -32,7 +32,7 @@ struct Insights: View {
                 if report.moreChores {
                     Text("Some chores are hidden. Narrow your search or shorten the range.").font(.footnote)
                 }
-                Section(row == nil ? "Scheduled times" : "Check-ins by week") {
+                Section(row == nil ? "Scheduled times" : "Chore calendar") {
                     ReportCalendar(days: report.days, chore: row, select: model.showReportDay)
                     if row == nil {
                         Text("Darker cells show a greater share completed.").font(.footnote).foregroundStyle(.secondary)

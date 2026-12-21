@@ -17,6 +17,7 @@ pub mod inventory;
 pub mod library;
 pub mod manage;
 pub mod notification;
+pub mod parents;
 pub mod report;
 pub mod reviews;
 pub mod search;

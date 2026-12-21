@@ -22,7 +22,7 @@ import dev.cyh.sillok.nativecore.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
+import java.time.DayOfWeek
 import kotlin.math.min
 
 internal val ChoreMark.description: String get() = when (this) {
@@ -142,7 +142,16 @@ internal fun ChoreKey() {
 internal fun CalendarGrid(days: List<Daily>, row: ChoreRow?, select: (Daily) -> Unit) {
     val first = days.firstOrNull() ?: return
     val locale = LocalConfiguration.current.locales[0]
-    val weekStart = WeekFields.of(locale).firstDayOfWeek
+    val weekStart = DayOfWeek.MONDAY
+    var compact by remember { mutableStateOf(false) }
+    if (days.size > 31) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!compact, { compact = false }, label = { Text("Months") })
+        FilterChip(compact, { compact = true }, label = { Text("Heatmap") })
+    }
+    if (!compact || days.size <= 31) {
+        MonthGrid(days, row, select)
+        return
+    }
     val date = LocalDate.parse(first.date)
     val leading = (date.dayOfWeek.value - weekStart.value + 7) % 7
     val weeks = (leading + days.size + 6) / 7
@@ -181,6 +190,54 @@ internal fun CalendarGrid(days: List<Daily>, row: ChoreRow?, select: (Daily) -> 
                                     Caption(day.date.takeLast(2))
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Keep the exact day index for selecting a mark, even on the two partial months of a report. */
+@Composable
+private fun MonthGrid(days: List<Daily>, row: ChoreRow?, select: (Daily) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    val slices = remember(days) { days.indices.groupBy { days[it].date.take(7) }.values.toList() }
+    var position by remember(days.first().date, days.last().date) { mutableIntStateOf(slices.lastIndex) }
+    val indices = slices.getOrNull(position) ?: return
+    val first = LocalDate.parse(days[indices.first()].date)
+    val leading = first.dayOfWeek.value - 1
+    val title = remember(locale) { DateTimeFormatter.ofPattern("LLLL yyyy", locale) }
+    val spoken = remember(locale) { DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", locale) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        TextButton(enabled = position > 0, onClick = { position-- }) { Text("Previous") }
+        Text(first.format(title), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        TextButton(enabled = position < slices.lastIndex, onClick = { position++ }) { Text("Next") }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        for (day in DayOfWeek.values()) {
+            Text(day.getDisplayName(TextStyle.SHORT, locale), Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
+        }
+    }
+    repeat((indices.size + leading + 6) / 7) { week ->
+        Row(Modifier.fillMaxWidth()) {
+            repeat(7) { col ->
+                val index = indices.getOrNull(week * 7 + col - leading)
+                if (index == null) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    val day = days[index]
+                    val mark = row?.marks?.getOrNull(index)
+                    val date = first.plusDays((index - indices.first()).toLong())
+                    val label = date.format(spoken) + ", " +
+                        (mark?.description ?: day.percent?.let { "$it%" } ?: "No target")
+                    Surface(onClick = { select(day) }, modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(6.dp)) {
+                        Column(Modifier.clearAndSetSemantics { contentDescription = label },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Tile(mark, Modifier.fillMaxWidth().height(24.dp).padding(2.dp), day.percent)
+                            Caption(date.dayOfMonth.toString())
                         }
                     }
                 }

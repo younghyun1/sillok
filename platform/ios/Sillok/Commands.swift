@@ -1,7 +1,8 @@
 import Foundation
 
 extension Model {
-    func update(debounce: Bool = false, _ apply: (inout Browse) -> Void) {
+    func update(debounce: Bool = false, turning: Bool = false, _ apply: (inout Browse) -> Void) {
+        if !turning { pages = PagePath() }
         selected.removeAll()
         let prior = query
         query.cursor = nil
@@ -44,8 +45,12 @@ extension Model {
                 stats = values
                 boundary = values.refreshMs
             } else {
-                let result = try await core.agenda(browse: source)
+                let result = try await core.agendaPage(browse: source, limit: pageSize)
                 try Task.checkCancellation()
+                if source.cursor != nil && result.cursor == nil && result.rows.isEmpty && result.timeline.isEmpty {
+                    update { $0.cursor = nil }
+                    return
+                }
                 page = result
                 boundary = result.refreshMs
             }
@@ -68,6 +73,7 @@ extension Model {
         let date = follow ? day : query.date
         let zone = TimeZone.current.identifier
         if query.zone != zone || query.date != date {
+            pages = PagePath()
             query.cursor = nil
             query.date = date
             query.zone = zone

@@ -20,8 +20,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 
 @Composable
 fun EditorScreen(screen: Screen, library: LibraryState, draft: Composer) {
@@ -70,6 +68,8 @@ fun EditorScreen(screen: Screen, library: LibraryState, draft: Composer) {
                 }
             }
             Field("Title", draft.title) { apply(draft.copy(title = it)) }
+            Field("Body", draft.note, multi = true) { apply(draft.copy(note = it)) }
+            if (draft.note.length >= 1536) Caption("${draft.note.codePointCount(0, draft.note.length)} / 2,048 characters")
             if (draft.kind == "Chore") {
                 if (draft.identity.version.isEmpty()) {
                     Caption("Link a small action to a routine, like stretching after breakfast.")
@@ -83,7 +83,7 @@ fun EditorScreen(screen: Screen, library: LibraryState, draft: Composer) {
                 if (draft.kind != "Log") Menu("Status · ${draft.status}", states) {
                     apply(draft.copy(status = states[it]))
                 }
-                ParentChoice(screen, draft.identity.archive, draft.identity.item, draft.parent) { apply(draft.copy(parent = it)) }
+                ParentChoice(screen, draft.identity.archive, draft.identity.item, draft.parent, draft.kind != "Objective") { apply(draft.copy(parent = it)) }
                 val groups = library.categories.filter { it.archive == draft.identity.archive }
                 if (groups.isNotEmpty()) {
                     Caption("Categories")
@@ -98,7 +98,6 @@ fun EditorScreen(screen: Screen, library: LibraryState, draft: Composer) {
                 }
                 Field("Tags, comma separated", draft.tags) { apply(draft.copy(tags = it)) }
                 Field("Purpose", draft.purpose) { apply(draft.copy(purpose = it)) }
-                Field("Notes", draft.note, multi = true) { apply(draft.copy(note = it)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Field("Icon", draft.icon, Modifier.weight(1f)) { apply(draft.copy(icon = it)) }
                     Field("Accent #RRGGBB", draft.accent, Modifier.weight(2f)) { apply(draft.copy(accent = it)) }
@@ -124,7 +123,9 @@ fun DateControl(label: String, value: String, optional: Boolean = false, set: (S
             val date = try { LocalDate.parse(value) } catch (_: DateTimeParseException) { LocalDate.now() }
             DatePickerDialog(context, { _, year, month, day ->
                 set(LocalDate.of(year, month + 1, day).toString())
-            }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+            }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
+                datePicker.firstDayOfWeek = java.util.Calendar.MONDAY
+            }.show()
         }) { Text("$label · " + value.ifEmpty { "Choose date" }) }
         if (optional && value.isNotEmpty()) TextButton(onClick = { set("") }) { Text("Clear") }
     }
@@ -139,35 +140,4 @@ fun TimeControl(label: String, value: String, set: (String) -> Unit) {
             set(LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("HH:mm")))
         }, time.hour, time.minute, android.text.format.DateFormat.is24HourFormat(context)).show()
     }) { Text("$label · " + value.ifEmpty { "Choose time" }) }
-}
-
-@Composable
-fun ParentChoice(screen: Screen, archive: String, excluding: String, parent: String, select: (String) -> Unit) {
-    var active by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    var choices by remember { mutableStateOf(emptyList<TaskRow>()) }
-    LaunchedEffect(active, search, archive, excluding) {
-        if (!active) return@LaunchedEffect
-        delay(150)
-        try {
-            val request = Browse(PaneKind.ALL, screen.query.date, screen.query.zone, search, SearchScope.SUMMARY,
-                archive, "", "", "", "", "", null)
-            choices = screen.core.agenda(request).rows.filter { it.objective && it.identity.item != excluding }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            screen.issue = describe(error)
-        }
-    }
-    TextButton(onClick = { active = !active }) {
-        val selected = choices.find { it.identity.item == parent }?.title
-        Text(if (parent.isBlank()) "Choose parent" else "Parent · " + (selected ?: parent.take(8)))
-    }
-    if (active) {
-        Field("Find objective", search) { search = it }
-        Menu("Choose objective", listOf("No parent") + choices.map { it.title }) {
-            select(choices.getOrNull(it - 1)?.identity?.item.orEmpty())
-            active = false
-        }
-    }
 }
