@@ -175,3 +175,76 @@ impl Receipts {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Clock, Duration, Error, Event, Instant};
+    use crate::queue;
+    use sillok_link::Error as Link;
+    use tokio::time::{advance, timeout};
+
+    /// Repeated connection failures must neither delay fallback nor start a periodic Git poll.
+    #[tokio::test(start_paused = true)]
+    async fn git_fallback_keeps_the_first_deadline_and_rearms_on_edits() {
+        let (sender, mut receiver) = queue::channel();
+        let mut clock = Clock::default();
+        let offline = Error::Link(Link::Offline);
+        let start = Instant::now();
+        clock.failed(&offline);
+        let mut live = None;
+        let mut login = None;
+        let first = timeout(Duration::from_secs(61), async {
+            loop {
+                match clock.next(&mut receiver, &mut live, &mut login, true).await {
+                    Event::Drive => clock.failed(&offline),
+                    event => return event,
+                }
+            }
+        })
+        .await;
+        assert!(matches!(first, Ok(Event::Git)));
+        assert!(start.elapsed() >= Duration::from_secs(60));
+        assert!(start.elapsed() < Duration::from_secs(61));
+        assert!(clock.failures > 1);
+
+        // The worker consumes the deadline when it hands the job to the Git queue.
+        clock.fallback = None;
+        clock.failed(&offline);
+        assert!(clock.fallback.is_none());
+        sender.dirty(false);
+        let edit = timeout(
+            Duration::from_millis(50),
+            clock.next(&mut receiver, &mut live, &mut login, true),
+        )
+        .await;
+        assert!(matches!(edit, Ok(Event::Git)));
+    }
+
+    /// An earlier outage cannot authorize a mirror exchange after the service responds.
+    #[tokio::test(start_paused = true)]
+    async fn git_fallback_cancels_on_trust_authentication_or_service_errors() {
+        for failure in [
+            Error::Link(Link::Trust),
+            Error::Link(Link::Authentication),
+            Error::Link(Link::Revoked),
+            Error::Link(Link::Integrity),
+            Error::Link(Link::Rejected(429)),
+            Error::Link(Link::Rejected(503)),
+            Error::Integrity,
+            Error::Login,
+        ] {
+            let mut clock = Clock::default();
+            clock.failed(&Error::Link(Link::Offline));
+            advance(Duration::from_secs(59)).await;
+            assert!(clock.fallback.is_some());
+            clock.failed(&failure);
+            assert!(clock.offline.is_none());
+            assert!(clock.fallback.is_none());
+            clock.failed(&Error::Link(Link::Offline));
+            assert_eq!(
+                clock.fallback,
+                Some(Instant::now() + Duration::from_secs(60))
+            );
+        }
+    }
+}
