@@ -76,16 +76,55 @@ async fn invite(app: &Installation, archive: Uuid, target: &Recipient<'_>) -> Re
         role: Role::Owner,
         history: History::Full,
     };
-    match app.control(grant).await {
-        Ok(Response::Published { scope, pin }) => Ok(Approval {
-            stream: scope.stream,
-            issuer: &app.fingerprint,
-            pin: &pin,
-        }
-        .code()),
-        Ok(_) => Err(anyhow::anyhow!("missing invitation")),
-        Err(error) => Err(error),
+    let (scope, pin) = match app.control(grant).await {
+        Ok(Response::Published { scope, pin }) => (scope, pin),
+        Ok(_) => return Err(anyhow::anyhow!("missing invitation")),
+        Err(error) => return Err(error),
+    };
+    // The directory commit can reach the sender after the relay publishes its receipt.
+    if let Err(error) = app.caught_up(archive, scope.epoch, 0).await {
+        return Err(error);
     }
+    // An owner reopening Settings must be able to reproduce the grant from local metadata.
+    let stored = app
+        .client
+        .store
+        .call(move |vault| {
+            let connections = match vault.connections() {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+            match vault.peers(archive) {
+                Ok(peers) => Ok((connections, peers)),
+                Err(error) => Err(error),
+            }
+        })
+        .await;
+    let (info, peers) = match stored {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let Some(dest) = info.archives.iter().find(|a| a.scope == scope) else {
+        return Err(anyhow::anyhow!("missing local archive"));
+    };
+    if dest.service.is_none()
+        || dest.devices >= peers.len() as i64
+        || !peers
+            .iter()
+            .any(|p| p.issued == Some(scope.epoch) && p.fingerprint == info.fingerprint)
+        || dest.pin != pin
+        || info.fingerprint != app.fingerprint
+    {
+        return Err(anyhow::anyhow!(
+            "local verification code cannot be recovered"
+        ));
+    }
+    Ok(Approval {
+        stream: dest.scope.stream,
+        issuer: &info.fingerprint,
+        pin: &dest.pin,
+    }
+    .code())
 }
 
 async fn run(lab: &Lab, app: &Installation, rows: u32) -> Result<()> {
