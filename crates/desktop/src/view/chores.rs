@@ -1,5 +1,5 @@
 //! One target per chore, with a compact, non-interactive history inside it.
-use super::{heatmap, library};
+use super::{library, marks};
 use crate::{
     access::widgets::button,
     app::{events::Ui, model::App, paging::CHORES},
@@ -44,7 +44,7 @@ impl canvas::Program<Ui> for Strip<'_> {
                 width: pitch,
                 height: bounds.height,
             };
-            heatmap::paint(&mut frame, ink, cell, *mark, None);
+            marks::paint(&mut frame, ink, cell, *mark, None);
         }
         vec![frame.into_geometry()]
     }

@@ -18,6 +18,7 @@ pub mod insights;
 pub mod invitations;
 pub mod journal;
 pub mod library;
+mod marks;
 pub mod organizer;
 pub mod pager;
 pub mod parents;
