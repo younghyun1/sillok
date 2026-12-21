@@ -11,6 +11,7 @@ pub mod audit_schedule;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod branch_tests;
 mod briefing;
+pub mod browser_limits;
 #[cfg(not(target_arch = "wasm32"))]
 mod bundle;
 #[cfg(all(test, not(target_arch = "wasm32")))]

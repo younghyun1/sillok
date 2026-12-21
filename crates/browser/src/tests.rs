@@ -1,7 +1,9 @@
 //! Verify multipart storage without a browser or a plaintext SQLite file.
 use crate::{
-    blocks::{Index, Reader, Root},
+    blocks::Index,
     error::{Error, Result},
+    reader::Reader,
+    snapshot::Root,
 };
 use sillok_wire::local::Kit;
 
@@ -39,8 +41,15 @@ fn authenticate_each_block_and_commit_only_the_changed_one() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    assert!(reader.append(0, &first.blocks[1].1).is_err());
-    for (pos, packet) in first.blocks {
+    assert_eq!(first.blocks, [0, 1, 2]);
+    assert!(store.published(id).is_err());
+    assert!(store.packet(&data, 1).is_err());
+    for pos in 0..3 {
+        let packet = match store.packet(&data, pos) {
+            Ok(packet) => packet,
+            Err(error) => return Err(error),
+        };
+        assert!(reader.append(pos + 1, &packet).is_err());
         match reader.append(pos, &packet) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -67,7 +76,7 @@ fn authenticate_each_block_and_commit_only_the_changed_one() -> Result<()> {
     };
     assert_eq!(delta.base, Some(id));
     assert_eq!(delta.blocks.len(), 1);
-    assert_eq!(delta.blocks.first().map(|v| v.0), Some(1));
+    assert_eq!(delta.blocks, [1]);
     assert!(store.stage(&data).is_err());
     Ok(())
 }
@@ -109,11 +118,17 @@ fn recovery_reencrypts_all_blocks_and_replaces_the_kit() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    for (at, packet) in &first.blocks {
-        match reader.append(*at, packet) {
+    let mut original = Vec::new();
+    for at in 0..2 {
+        let packet = match index.packet(&bytes, at) {
+            Ok(packet) => packet,
+            Err(error) => return Err(error),
+        };
+        match reader.append(at, &packet) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
+        original.push(packet);
     }
     assert!(reader.complete());
     let changed = match reader.index.stage(&reader.image) {
@@ -124,7 +139,6 @@ fn recovery_reencrypts_all_blocks_and_replaces_the_kit() -> Result<()> {
         return Err(Error::Invalid);
     };
     assert_eq!(changed.blocks.len(), 2);
-    assert_ne!(changed.blocks, first.blocks);
     assert!(changed.root.header.recover(&kit).is_err());
     assert!(changed.root.header.recover(&new).is_ok());
     let encoded = match serde_json::to_vec(&changed.root) {
@@ -135,18 +149,66 @@ fn recovery_reencrypts_all_blocks_and_replaces_the_kit() -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let mut reader = match Reader::new(root, "a new secure browser password", None) {
+    let mut recovered = match Reader::new(root, "a new secure browser password", None) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    assert!(reader.append(0, &first.blocks[0].1).is_err());
-    for (at, packet) in &changed.blocks {
-        match reader.append(*at, packet) {
+    for (at, old) in original.iter().enumerate() {
+        assert!(recovered.append(at, old).is_err());
+        let packet = match reader.index.packet(&reader.image, at) {
+            Ok(packet) => packet,
+            Err(error) => return Err(error),
+        };
+        assert_ne!(old, &packet);
+        match recovered.append(at, &packet) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
     }
-    assert!(reader.complete());
-    assert_eq!(reader.image.as_slice(), bytes);
+    assert!(recovered.complete());
+    assert_eq!(recovered.image.as_slice(), bytes);
+    recovered.index.imported();
+    let full = match recovered.index.stage(&recovered.image) {
+        Ok(Some(data)) => data,
+        Ok(None) => return Err(Error::Invalid),
+        Err(error) => return Err(error),
+    };
+    assert!(full.base.is_none());
+    assert_eq!(full.blocks, [0, 1]);
+    Ok(())
+}
+
+#[test]
+fn packed_manifest_preserves_the_full_image_and_rejects_invalid_lengths() -> Result<()> {
+    use crate::snapshot::{Manifest, ORIGINAL_MAX, PACKED, PACKED_LIMIT, ROOT_LIMIT, VERSION};
+    use sillok::vault::browser_limits::{BLOCK_BYTES, MAX_IMAGE, PAGE_BYTES};
+    for len in [ORIGINAL_MAX, ORIGINAL_MAX + PAGE_BYTES, MAX_IMAGE] {
+        let digest = [255; 32];
+        let source = Manifest {
+            len,
+            hashes: vec![digest; len.div_ceil(BLOCK_BYTES)],
+        };
+        let (version, mut bytes) = match source.encode() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(version, if len == ORIGINAL_MAX { VERSION } else { PACKED });
+        assert!(bytes.len() <= PACKED_LIMIT);
+        assert!((bytes.len() + 16).div_ceil(3) * 4 + 4096 < ROOT_LIMIT);
+        let restored = match Manifest::decode(version, &bytes) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(restored.len, len);
+        assert_eq!(restored.hashes, source.hashes);
+        assert!(Manifest::decode(0, &bytes).is_err());
+        bytes.pop();
+        assert!(Manifest::decode(version, &bytes).is_err());
+    }
+    let mut bytes = (MAX_IMAGE as u32 + PAGE_BYTES as u32)
+        .to_le_bytes()
+        .to_vec();
+    bytes.resize(PACKED_LIMIT + 32, 1);
+    assert!(Manifest::decode(PACKED, &bytes).is_err());
     Ok(())
 }

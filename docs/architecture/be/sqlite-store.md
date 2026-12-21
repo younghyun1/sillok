@@ -28,7 +28,11 @@ The [live WAL policy](../../../src/vault/cipher.rs) starts a passive checkpoint 
 | `destination`, `credential`, `sealed`, `outbox`, `receipt`, `membership`, `mirror_head` | Replication, durable retries, grant boundaries and independently tracked destinations. |
 | `search_term`, `search_delta`, `search_budget` | Disposable trigram shortlist plus pending writes. The literal predicate always checks candidates. On budget exhaustion the full literal path remains available. |
 
-[Additive upgrades](../../../src/vault/accelerators.rs) install missing derived columns, indexes and triggers transactionally. The [search index](../../../src/vault/search_index.rs) flushes pending rows in batches of 32. Native postings have a 124 MiB page budget on disk. The browser has a smaller index and a 32 MiB ceiling on its entire [in-memory SQLite image](../../../src/vault/volatile.rs). The WASM worker persists authenticated encrypted blocks. It does not load a native SQLCipher file directly.
+[Additive upgrades](../../../src/vault/accelerators.rs) install missing derived columns, indexes and triggers transactionally. The [search index](../../../src/vault/search_index.rs) flushes pending rows in batches of 32. Native postings have a 124 MiB page budget on disk. The browser uses a smaller search index. Its [in-memory SQLite image](../../../src/vault/volatile.rs) grows on demand to a maximum of 512 MiB. The browser also needs enough working memory and storage quota for that image, encrypted records and transaction overhead.
+
+The [web vault](../../../crates/browser/src/blocks.rs) seals 16 KiB blocks independently. Existing vaults and exports up to 32 MiB retain the original encrypted JSON manifest. A larger image switches to [manifest version 2](../../../crates/browser/src/snapshot.rs), a little-endian byte length and one 32-byte digest for each block. The header and revision authenticate the format. Unchanged blocks keep their original encryption context. Opening a larger image requires an updated client.
+
+The worker sends at most 32 encrypted records at a time to [IndexedDB](../../../platform/web/src/worker/database.ts). One strict transaction checks the base revision, writes all changes and replaces the root. A failed write keeps the previous root and its complete block set. Sync acknowledges a cursor only after the transaction commits. Recovery and import rewrite every block and clear service credentials before publication. Browser exports are independent of native SQLCipher files.
 
 ## Migrating an earlier installation
 

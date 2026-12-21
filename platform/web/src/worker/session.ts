@@ -40,7 +40,7 @@ async function resume(db: IDBDatabase, args: Identify): Promise<Browser> {
   const root = await disk.metadata(db);
   if (args.file) {
     if (root) throw new Error("already_exists");
-    return fromFile(args, args.file, db);
+    return fromFile(args, args.file, true);
   }
   if (!root) {
     if (!args.recovery || args.previous) throw new Error("vault_unavailable");
@@ -56,39 +56,28 @@ async function resume(db: IDBDatabase, args: Identify): Promise<Browser> {
     unlock.free();
     throw error;
   }
-  return unlock.finish();
+  return unlock.finish(false);
 }
 
 /** Validate all blocks before importing. Read-only recovery never creates a new browser database. */
-async function fromFile(args: Identify, file: Blob, db?: IDBDatabase): Promise<Browser> {
+async function fromFile(args: Identify, file: Blob, importing = false): Promise<Browser> {
   const parts = records(file);
   const first = await parts.next();
   if (first.done) throw new Error("storage_integrity");
-  const root = parseRoot(first.value);
+  parseRoot(first.value);
   const unlock = new Unlock(first.value, args.password, "", "");
-  const blocks: Delta["blocks"] = [];
   let at = 0;
   try {
     for await (const raw of parts) {
       unlock.load(at, raw);
-      if (db) blocks.push([at, JSON.parse(raw) as unknown]);
       at++;
     }
   } catch (error) {
     unlock.free();
     throw error;
   }
-  const vault = unlock.finish();
-  if (db) {
-    try {
-      await disk.publish(db, { base: null, root, total: at, blocks });
-      vault.dispatch("forget", "");
-    } catch (error) {
-      vault.free();
-      throw error;
-    }
-  }
-  return vault;
+  // A durable import clears the old session before its first atomic checkpoint.
+  return unlock.finish(importing);
 }
 
 export class Session {
@@ -134,7 +123,7 @@ export class Session {
       const delta = this.vault.stage();
       if (delta === undefined) return;
       const change = JSON.parse(delta) as Delta;
-      await disk.publish(this.#db, change);
+      await disk.publish(this.#db, change, slot => this.vault.packet(slot));
       this.vault.published(change.root.revision);
     } catch (error) {
       this.failed = true;

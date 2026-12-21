@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { rate, shift, week } from "../src/calendar.ts";
 import { Lines, notice } from "../src/worker/notices.ts";
-import { records, signature } from "../src/worker/files.ts";
+import { limit, records, rootBytes, signature } from "../src/worker/files.ts";
 import { Serial } from "../src/worker/serial.ts";
 
 test("calendar navigation uses civil days across leap years and clock transitions", () => {
@@ -34,6 +34,11 @@ test("backup imports require a complete record and enforce size limits", async (
   assert.deepEqual(await collect(signature + "\nhead\nblock\n"), ["head", "block"]);
   await assert.rejects(collect(signature + "\nhead\nblock"));
   await assert.rejects(collect(signature + "\nhead\n" + "a".repeat(25 * 1024) + "\n"));
+  const packed = "m".repeat(rootBytes);
+  const many = await collect(signature + "\n" + packed + "\n" + "b\n".repeat(limit));
+  assert.equal(many.length, limit + 1);
+  await assert.rejects(collect(signature + "\n" + packed + "z\nb\n"));
+  await assert.rejects(collect(signature + "\nhead\n" + "b\n".repeat(limit + 1)));
   await assert.rejects(collect("unknown\nhead\nblock\n"));
 });
 

@@ -1,45 +1,17 @@
 //! One instance per dedicated worker. The main thread never receives a raw SQLite page or a key.
 use crate::{
-    blocks::{Index, Reader},
+    blocks::Index,
     error::{Error, Result},
     flow::Flow,
+    reader::Reader,
+    snapshot::ROOT_LIMIT,
 };
 use sillok::vault::profile::Vault;
-use sillok_wire::{
-    local::Kit,
-    pairing::{Approval, Recipient},
-};
+use sillok_wire::local::Kit;
 use uuid::Uuid;
 use wasm_bindgen::prelude::*;
 
 type Export<T> = std::result::Result<T, JsError>;
-
-/// Generate an independent recovery credential before the user confirms enrollment.
-#[wasm_bindgen]
-pub fn recovery_kit() -> Export<String> {
-    let kit = match Kit::generate() {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    Ok(kit.reveal().to_string())
-}
-
-/// Generate a bit matrix only for syntactically valid public pairing material.
-#[wasm_bindgen]
-pub fn pairing(code: &str) -> Export<Vec<u8>> {
-    if code.len() > 256 || (Recipient::parse(code).is_err() && Approval::parse(code).is_err()) {
-        return Err(Error::Invalid.into());
-    }
-    let matrix = match qrcode::QrCode::new(code) {
-        Ok(value) => value,
-        Err(_) => return Err(Error::Invalid.into()),
-    };
-    Ok(matrix
-        .into_colors()
-        .into_iter()
-        .map(|v| u8::from(v == qrcode::Color::Dark))
-        .collect())
-}
 
 /// Hold a partially decrypted vault until every expected block is present.
 #[wasm_bindgen]
@@ -50,7 +22,7 @@ impl Unlock {
     /// Supply both recovery codes to rotate the password and recovery kit together.
     #[wasm_bindgen(constructor)]
     pub fn new(root: &str, password: &str, previous: &str, fresh: &str) -> Export<Self> {
-        if root.len() > 768 * 1024 || previous.is_empty() != fresh.is_empty() {
+        if root.len() > ROOT_LIMIT || previous.is_empty() != fresh.is_empty() {
             return Err(Error::Invalid.into());
         }
         let replace = (!previous.is_empty()).then_some((previous, fresh));
@@ -87,7 +59,7 @@ impl Unlock {
     }
 
     /// The new password header is committed before the first request after recovery.
-    pub fn finish(self) -> Export<Browser> {
+    pub fn finish(mut self, importing: bool) -> Export<Browser> {
         if !self.0.complete() {
             return Err(Error::Storage.into());
         }
@@ -95,11 +67,15 @@ impl Unlock {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
+        drop(self.0.image);
+        if importing {
+            self.0.index.imported();
+        }
         match doctor(&vault) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }
-        if self.0.prior.is_some() {
+        if importing || self.0.prior.is_some() {
             match vault.forget_session() {
                 Ok(()) => {}
                 Err(error) => return Err(Error::Vault(error).into()),
@@ -198,6 +174,25 @@ impl Browser {
             Err(error) => return Err(error.into()),
         };
         Ok(delta)
+    }
+
+    /// Export a single sealed record so full imports and rekeys fit within JS string limits.
+    pub fn packet(&mut self, position: usize) -> Export<String> {
+        let Some(index) = self.index.as_mut() else {
+            return Err(Error::Invalid.into());
+        };
+        let bytes = match self.vault.image() {
+            Ok(value) => value,
+            Err(error) => return Err(Error::Vault(error).into()),
+        };
+        let packet = match index.packet(&bytes, position) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        match serde_json::to_string(&packet) {
+            Ok(value) => Ok(value),
+            Err(error) => Err(Error::Json(error).into()),
+        }
     }
 
     /// Acknowledge only a completed durable IndexedDB transaction.

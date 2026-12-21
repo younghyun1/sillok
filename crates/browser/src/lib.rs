@@ -16,6 +16,8 @@ mod error;
 mod flow;
 #[cfg(target_arch = "wasm32")]
 mod local;
+#[cfg(any(target_arch = "wasm32", test))]
+mod reader;
 #[cfg(target_arch = "wasm32")]
 mod round;
 #[cfg(target_arch = "wasm32")]
@@ -24,3 +26,5 @@ mod service;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+#[cfg(target_arch = "wasm32")]
+mod utilities;

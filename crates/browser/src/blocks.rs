@@ -1,7 +1,7 @@
 //! A commit authenticates the exact ordered block list. Only changed ciphertext goes to IndexedDB.
 use crate::error::{Error, Result};
-pub(crate) use crate::snapshot::Root;
-use crate::snapshot::{BLOCK, Delta, Descriptor, MAX, Manifest, VERSION};
+use crate::snapshot::{Delta, Descriptor, Manifest, VERSION};
+use sillok::vault::browser_limits::{BLOCK_BYTES as BLOCK, MAX_IMAGE, PAGE_BYTES};
 use sillok_wire::{
     box_key::{Ciphertext, Cost, Key},
     local::{Header, Kit},
@@ -15,149 +15,19 @@ pub(crate) struct Index {
     key: Key,
     saved: Option<Uuid>,
     manifest: Manifest,
-    pending: Option<(Uuid, Manifest)>,
+    pending: Option<Pending>,
     rotating: bool,
 }
 
-/// Authenticate the root before allocating for any blocks, even when importing a backup.
-pub(crate) struct Reader {
-    pub index: Index,
-    pub image: Zeroizing<Vec<u8>>,
-    next: usize,
-    // Only retained until the final block authenticates.
-    pub prior: Option<Key>,
+/// Only one revision may be in flight. The worker must consume each scheduled slot exactly once.
+struct Pending {
+    revision: Uuid,
+    manifest: Manifest,
+    positions: Vec<usize>,
+    emitted: usize,
 }
 
-impl Reader {
-    pub fn new(root: Root, password: &str, recovery: Option<(&str, &str)>) -> Result<Self> {
-        if root.version != VERSION
-            || root.header.cost != Cost::PORTABLE
-            || root.header.profile.is_nil()
-            || root.revision.is_nil()
-            || root.sealed.data.len() > 512 * 1024
-        {
-            return Err(Error::Storage);
-        }
-        let mut header = root.header;
-        let key = match recovery {
-            Some((previous, _)) => {
-                let kit = match Kit::parse(previous) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                match header.recover(&kit) {
-                    Ok(key) => key,
-                    Err(_) => return Err(Error::Locked),
-                }
-            }
-            None => match header.unlock(password) {
-                Ok(key) => key,
-                Err(_) => return Err(Error::Locked),
-            },
-        };
-        let context =
-            match serde_json::to_vec(&("sillok-browser-manifest", VERSION, root.revision, &header))
-            {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-        let bytes = match key.open(&context, &root.sealed) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let manifest: Manifest = match serde_json::from_slice(&bytes) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        drop(bytes);
-        if manifest.len > MAX
-            || manifest.len == 0
-            || !manifest.len.is_multiple_of(4096)
-            || manifest.hashes.len() != manifest.len.div_ceil(BLOCK)
-        {
-            return Err(Error::Limit);
-        }
-        let image = Zeroizing::new(Vec::with_capacity(manifest.len));
-        let mut prior = None;
-        let mut active = key;
-        if let Some((_, fresh)) = recovery {
-            let kit = match Kit::parse(fresh) {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            if header.recover(&kit).is_ok() {
-                return Err(Error::Invalid);
-            }
-            prior = Some(active);
-            active = match Key::random() {
-                Ok(value) => value,
-                Err(error) => return Err(error.into()),
-            };
-            let updated =
-                match Header::create(header.profile, password, &kit, &active, Cost::PORTABLE) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-            header = updated;
-        }
-        let index = Index {
-            header,
-            key: active,
-            saved: Some(root.revision),
-            manifest,
-            pending: None,
-            rotating: recovery.is_some(),
-        };
-        Ok(Self {
-            index,
-            image,
-            next: 0,
-            prior,
-        })
-    }
-
-    pub fn total(&self) -> usize {
-        self.index.manifest.hashes.len()
-    }
-
-    pub fn append(&mut self, position: usize, packet: &Ciphertext) -> Result<()> {
-        if position != self.next {
-            return Err(Error::Storage);
-        }
-        let manifest = &self.index.manifest;
-        let Some(digest) = manifest.hashes.get(position) else {
-            return Err(Error::Storage);
-        };
-        let expected = BLOCK.min(manifest.len.saturating_sub(self.image.len()));
-        if packet.data.len() != expected + 16 {
-            return Err(Error::Storage);
-        }
-        let context = match context(self.index.profile(), position, digest) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let key = match &self.prior {
-            Some(previous) => previous,
-            None => &self.index.key,
-        };
-        let data = match key.open(&context, packet) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        if blake3::hash(&data).as_bytes() != digest {
-            return Err(Error::Storage);
-        }
-        self.image.extend_from_slice(&data);
-        self.next += 1;
-        Ok(())
-    }
-
-    pub fn complete(&self) -> bool {
-        self.next == self.total() && self.image.len() == self.index.manifest.len
-    }
-}
-
-fn context(profile: Uuid, slot: usize, hash: &[u8; 32]) -> Result<Vec<u8>> {
+pub(super) fn context(profile: Uuid, slot: usize, hash: &[u8; 32]) -> Result<Vec<u8>> {
     let bytes = match serde_json::to_vec(&("sillok-browser-block", VERSION, profile, slot, hash)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -166,6 +36,32 @@ fn context(profile: Uuid, slot: usize, hash: &[u8; 32]) -> Result<Vec<u8>> {
 }
 
 impl Index {
+    /// The reader has authenticated the entire descriptor. No block is eligible to publish yet.
+    pub(super) fn opened(
+        header: Header,
+        key: Key,
+        revision: Uuid,
+        manifest: Manifest,
+        rotating: bool,
+    ) -> Self {
+        Self {
+            header,
+            key,
+            saved: Some(revision),
+            manifest,
+            pending: None,
+            rotating,
+        }
+    }
+
+    pub(super) fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    pub(super) fn key(&self) -> &Key {
+        &self.key
+    }
+
     pub fn create(password: &str, kit: &Kit) -> Result<Self> {
         let key = match Key::random() {
             Ok(value) => value,
@@ -196,16 +92,26 @@ impl Index {
         self.pending.is_none()
     }
 
+    /// Imports have no base revision on this device. Re-seal from the verified in-memory image.
+    pub fn imported(&mut self) {
+        self.saved = None;
+        self.rotating = true;
+    }
+
     /// Complete only after the strict-durability transaction succeeds. A failed write forces a lock.
     pub fn published(&mut self, revision: Uuid) -> Result<()> {
-        if self.pending.as_ref().is_none_or(|(id, _)| *id != revision) {
+        if self
+            .pending
+            .as_ref()
+            .is_none_or(|p| p.revision != revision || p.emitted != p.positions.len())
+        {
             return Err(Error::Pending);
         }
-        let Some((id, manifest)) = self.pending.take() else {
+        let Some(commit) = self.pending.take() else {
             return Err(Error::Pending);
         };
-        self.manifest = manifest;
-        self.saved = Some(id);
+        self.manifest = commit.manifest;
+        self.saved = Some(revision);
         self.rotating = false;
         Ok(())
     }
@@ -215,7 +121,7 @@ impl Index {
         if !self.ready() {
             return Err(Error::Pending);
         }
-        if bytes.len() > MAX || bytes.is_empty() || !bytes.len().is_multiple_of(4096) {
+        if bytes.len() > MAX_IMAGE || bytes.is_empty() || !bytes.len().is_multiple_of(PAGE_BYTES) {
             return Err(Error::Limit);
         }
         let total = bytes.len().div_ceil(BLOCK);
@@ -224,15 +130,7 @@ impl Index {
         for (position, part) in bytes.chunks(BLOCK).enumerate() {
             let hash = *blake3::hash(part).as_bytes();
             if self.rotating || self.manifest.hashes.get(position) != Some(&hash) {
-                let context = match context(self.profile(), position, &hash) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error),
-                };
-                let packet = match self.key.seal(&context, part) {
-                    Ok(value) => value,
-                    Err(error) => return Err(error.into()),
-                };
-                blocks.push((position, packet));
+                blocks.push(position);
             }
             hashes.push(hash);
         }
@@ -244,32 +142,66 @@ impl Index {
             hashes,
         };
         let revision = Uuid::new_v4();
+        let (version, bytes) = match manifest.encode() {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         let context =
-            match serde_json::to_vec(&("sillok-browser-manifest", VERSION, revision, &self.header))
+            match serde_json::to_vec(&("sillok-browser-manifest", version, revision, &self.header))
             {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
-        let bytes = match serde_json::to_vec(&manifest) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let sealed = match self.key.seal(&context, &bytes) {
+        let sealed = match self.key.seal(&context, &Zeroizing::new(bytes)) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
         let root = Descriptor {
-            version: VERSION,
+            version,
             revision,
             header: &self.header,
             sealed,
         };
-        self.pending = Some((revision, manifest));
+        let pending = self.pending.insert(Pending {
+            revision,
+            manifest,
+            positions: blocks,
+            emitted: 0,
+        });
         Ok(Some(Delta {
             base: self.saved,
             root,
             total,
-            blocks,
+            blocks: &pending.positions,
         }))
+    }
+
+    /// Seal only the next requested block. The writer rejects edits while this revision is pending.
+    pub fn packet(&mut self, bytes: &[u8], position: usize) -> Result<Ciphertext> {
+        let Some(commit) = self.pending.as_mut() else {
+            return Err(Error::Pending);
+        };
+        if commit.positions.get(commit.emitted) != Some(&position)
+            || bytes.len() != commit.manifest.len
+        {
+            return Err(Error::Pending);
+        }
+        let Some(hash) = commit.manifest.hashes.get(position) else {
+            return Err(Error::Storage);
+        };
+        let part = &bytes[position * BLOCK..bytes.len().min((position + 1) * BLOCK)];
+        if blake3::hash(part).as_bytes() != hash {
+            return Err(Error::Storage);
+        }
+        let context = match context(self.header.profile, position, hash) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let packet = match self.key.seal(&context, part) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        commit.emitted += 1;
+        Ok(packet)
     }
 }

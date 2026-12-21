@@ -1,5 +1,8 @@
 //! The worker owns one bounded in-memory SQLite image. Only authenticated blocks leave WASM.
-use super::{credentials, schema};
+use super::{
+    browser_limits::{MAX_IMAGE, PAGE_BYTES},
+    credentials, schema,
+};
 use crate::{
     domain::{id::ArchiveId, time::Timestamp},
     error::SillokError as Error,
@@ -21,8 +24,35 @@ pub struct Vault {
     profile: Uuid,
 }
 
-/// 8192 SQLite pages. The limit is checked before allocating an import and again before sealing it.
-pub const MAX_IMAGE: usize = 32 * 1024 * 1024;
+/// Deserialization reopens the main database, so configure the growth limit on the final pager.
+fn configure(conn: &Connection) -> Result<(), Error> {
+    match conn.execute_batch("PRAGMA page_size=4096; PRAGMA journal_mode=MEMORY;
+        PRAGMA temp_store=MEMORY; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
+        PRAGMA cache_size=-1024; PRAGMA mmap_size=0;") {
+        Ok(()) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let pages = (MAX_IMAGE / PAGE_BYTES) as i64;
+    match conn.pragma_update_and_check(None, "max_page_count", pages, |row| row.get::<_, i64>(0)) {
+        Ok(bound) if bound == pages => Ok(()),
+        Ok(_) => Err(sillok_core::Error::Limit.into()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// A new :memory: database uses separate pages. Move it into SQLite's resizable memory VFS
+/// once, while it is still small, so sealing each changed block can borrow the same buffer.
+fn make_contiguous(conn: &mut Connection) -> Result<(), Error> {
+    let image = match conn.serialize("main") {
+        Ok(Data::Owned(image)) => image,
+        Ok(Data::Shared(_)) => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    match conn.deserialize("main", image, false) {
+        Ok(()) => configure(conn),
+        Err(error) => Err(error.into()),
+    }
+}
 
 impl Vault {
     /// Accept only an image authenticated by the caller. No filesystem, network or OS identity access.
@@ -32,7 +62,7 @@ impl Vault {
             Err(error) => return Err(error.into()),
         };
         if let Some(data) = image {
-            if data.len() > MAX_IMAGE || data.is_empty() || !data.len().is_multiple_of(4096) {
+            if data.len() > MAX_IMAGE || data.is_empty() || !data.len().is_multiple_of(PAGE_BYTES) {
                 return Err(sillok_core::Error::Limit.into());
             }
             match conn.deserialize_read_exact("main", data, data.len(), false) {
@@ -40,12 +70,9 @@ impl Vault {
                 Err(error) => return Err(error.into()),
             }
         }
-        let settings="PRAGMA page_size=4096; PRAGMA max_page_count=8192; PRAGMA journal_mode=MEMORY;
-            PRAGMA temp_store=MEMORY; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;
-            PRAGMA cache_size=-1024; PRAGMA mmap_size=0;";
-        match conn.execute_batch(settings) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
+        match configure(&conn) {
+            Ok(()) => {}
+            Err(error) => return Err(error),
         }
         conn.set_prepared_statement_cache_capacity(32);
         if image.is_none() {
@@ -72,6 +99,10 @@ impl Vault {
             match tx.commit() {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
+            }
+            match make_contiguous(&mut conn) {
+                Ok(()) => {}
+                Err(error) => return Err(error),
             }
         }
         match super::accelerators::open(&mut conn, profile) {
