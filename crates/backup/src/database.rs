@@ -1,11 +1,12 @@
 //! A single custom-format pg_dump provides one MVCC snapshot including forced-RLS tables.
 use crate::{
     binding::Check,
-    envelope::{self, MAX_PLAIN, tool},
+    chunk,
+    envelope::{self, tool},
     error::{Error, Result},
+    framing::Layout,
     options::Source,
 };
-use fastcdc::v2020::FastCDC;
 use tokio::{
     io::AsyncReadExt,
     process::{Child, ChildStdout},
@@ -84,16 +85,17 @@ pub struct Dump {
     bytes: Zeroizing<Vec<u8>>,
     start: usize,
     end: usize,
+    pending: usize,
     eof: bool,
 }
 
 impl Dump {
     /// Force the backup role and database. Never import ambient libpq settings or enable row filtering.
-    pub async fn open(source: &Source) -> Result<(Self, [u8; PREFIX])> {
+    pub async fn open(source: &Source) -> Result<(Self, Layout)> {
         let mut cmd = tool("pg_dump");
         cmd.args([
             "--format=custom",
-            "--compress=zstd:1",
+            "--compress=none",
             "--no-password",
             "--no-privileges",
             "--no-tablespaces",
@@ -129,37 +131,32 @@ impl Dump {
             check,
             child,
             stream,
-            bytes: Zeroizing::new(vec![0; MAX_PLAIN * 2]),
+            bytes: Zeroizing::new(vec![0; chunk::MAX * 4]),
             start: 0,
             end: 0,
+            pending: 0,
             eof: false,
         };
-        match dump.fill().await {
+        match dump.read_raw().await {
             Ok(()) => {}
             Err(error) => return Err(error),
         }
         let data = &dump.bytes[..dump.end];
-        if !header(data) {
+        if !header(data) || data[11] != 0 {
             return Err(Error::Database);
         }
         match catalog(data).await {
             Ok(()) => {}
             Err(error) => return Err(error),
         }
-        let mut prefix = [0; PREFIX];
-        prefix.copy_from_slice(&data[..PREFIX]);
+        let mut layout = Layout::new(&data[..PREFIX]);
+        dump.compact(&mut layout, PREFIX);
         dump.start = PREFIX;
-        Ok((dump, prefix))
+        Ok((dump, layout))
     }
 
-    /// Supply a full lookahead so pipe read boundaries do not influence block reuse.
-    async fn fill(&mut self) -> Result<()> {
-        if self.eof || self.end - self.start >= MAX_PLAIN {
-            return Ok(());
-        }
-        self.bytes.copy_within(self.start..self.end, 0);
-        self.end -= self.start;
-        self.start = 0;
+    /// The binding check always receives the original pg_dump stream.
+    async fn read_raw(&mut self) -> Result<()> {
         while self.end < self.bytes.len() {
             match self.stream.read(&mut self.bytes[self.end..]).await {
                 Ok(0) => {
@@ -176,25 +173,36 @@ impl Dump {
         Ok(())
     }
 
+    /// Only compact previously undecided bytes plus newly read input.
+    fn compact(&mut self, layout: &mut Layout, start: usize) {
+        let (count, pending) = layout.compact(&mut self.bytes[start..self.end], self.eof);
+        self.end = start + count;
+        self.pending = pending;
+    }
+
     /// Content-defined boundaries let an insert near the front reuse later sealed blocks.
-    pub async fn next(&mut self) -> Result<Option<&[u8]>> {
-        match self.fill().await {
-            Ok(()) => {}
-            Err(error) => return Err(error),
+    pub async fn next(&mut self, layout: &mut Layout) -> Result<Option<&[u8]>> {
+        if !self.eof && self.end - self.start < chunk::MAX {
+            self.bytes
+                .copy_within(self.start..self.end + self.pending, 0);
+            let fresh = self.end - self.start;
+            self.end = fresh + self.pending;
+            self.start = 0;
+            match self.read_raw().await {
+                Ok(()) => self.compact(layout, fresh),
+                Err(error) => return Err(error),
+            }
         }
         let data = &self.bytes[self.start..self.end];
         if data.is_empty() {
             return Ok(None);
         }
-        let mut cdc = FastCDC::new(data, 128 * 1024, 512 * 1024, MAX_PLAIN);
-        let Some(chunk) = cdc.next() else {
-            return Err(Error::Database);
+        let length = match chunk::cut(data) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
         };
-        if chunk.length == 0 || chunk.length > data.len() {
-            return Err(Error::Database);
-        }
-        self.start += chunk.length;
-        Ok(Some(&data[..chunk.length]))
+        self.start += length;
+        Ok(Some(&data[..length]))
     }
 
     /// A partial stream with an otherwise plausible catalog is still a failed dump.

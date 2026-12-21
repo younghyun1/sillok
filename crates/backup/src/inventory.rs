@@ -16,6 +16,8 @@ pub const REFERENCE: &str = "refs/heads/sillok-server-v1";
 pub const MAX_BLOCKS: usize = 8192;
 pub const MAX_MANIFEST: usize = 3 * 1024 * 1024;
 pub const MAX_TOTAL: u64 = 1536 * 1024 * 1024;
+/// Version one stores slices of an already compressed dump. Version two compresses each slice.
+pub const CURRENT: u8 = 2;
 
 /// The keyed tag permits reuse without publishing plaintext hashes. The digest authenticates ciphertext.
 #[derive(Serialize, Deserialize)]
@@ -59,7 +61,7 @@ impl Inventory {
 
     /// Recheck all bounds even when loading a trusted, previously published revision.
     pub fn validate(&self) -> Result<()> {
-        if self.version != 1
+        if !matches!(self.version, 1 | CURRENT)
             || self.branch != BRANCH
             || self.body.is_empty()
             || self.body.len() > MAX_BLOCKS

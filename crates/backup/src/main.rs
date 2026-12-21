@@ -2,11 +2,15 @@
 #![forbid(unsafe_code)]
 mod binding;
 mod capture;
+mod chunk;
 mod config;
 mod database;
 mod envelope;
 mod error;
 mod files;
+mod framing;
+#[cfg(test)]
+mod framing_tests;
 mod inventory;
 mod objects;
 mod options;

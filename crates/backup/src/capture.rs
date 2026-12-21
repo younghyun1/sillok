@@ -1,18 +1,19 @@
 //! Reuse ciphertext by keyed content tags without storing a plaintext dump or a public plaintext hash.
 use crate::{
+    chunk,
     config::{Publisher, secret},
-    database::Dump,
+    database::{Dump, PREFIX},
     envelope,
     error::{Error, Result},
     files,
-    inventory::{BRANCH, Block, Inventory, MAX_BLOCKS, MAX_TOTAL},
+    inventory::{BRANCH, Block, CURRENT, Inventory, MAX_BLOCKS, MAX_TOTAL},
     objects,
 };
 use jiff::Timestamp;
 use sillok_git::process::Repo;
 use std::collections::HashMap;
 
-/// Equal compressed ranges can repeat. Consume each occurrence in its original order.
+/// Equal ranges can repeat. Consume each occurrence in its original order.
 type Prior = HashMap<String, Vec<(usize, Block)>>;
 
 fn index(blocks: Vec<Block>) -> Prior {
@@ -65,14 +66,18 @@ impl Builder<'_> {
     /// Move the previous object description on a hit. A changed ordinal still requires a new inventory.
     async fn data(&mut self, index: usize, data: &[u8], prior: &mut Prior) -> Result<Block> {
         let recipient = self.publisher.config.recipient.as_str();
-        let tag = self.tag(b"data", recipient, data);
+        let tag = self.tag(b"data-zstd-v2", recipient, data);
         if let Some((old, mut part)) = prior.get_mut(&tag).and_then(Vec::pop) {
             self.unchanged &= old == index;
             self.reused += 1;
             part.tag = tag;
             return Ok(part);
         }
-        self.fresh(tag, recipient, data).await
+        let frame = match chunk::compress(data).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        self.fresh(tag, recipient, &frame).await
     }
 
     /// Escrow identity material separately, including on otherwise unchanged snapshots.
@@ -102,26 +107,30 @@ pub async fn capture(
         publisher,
         total: 0,
         reused: 0,
-        unchanged: previous.is_some(),
+        unchanged: previous.as_ref().is_some_and(|old| old.version == CURRENT),
     };
     let (old_header, old_account, old_push, mut prior) = match previous {
         Some(old) => (
             Some(old.header),
             Some(old.account),
             old.push,
-            index(old.body),
+            if old.version == CURRENT {
+                index(old.body)
+            } else {
+                Prior::new()
+            },
         ),
         None => (None, None, None, Prior::new()),
     };
     let settings = &publisher.config;
     let source = &settings.source;
-    let (mut dump, prefix) = match Dump::open(source).await {
+    let (mut dump, mut layout) = match Dump::open(source).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
     let mut body = Vec::new();
     loop {
-        let data = match dump.next().await {
+        let data = match dump.next(&mut layout).await {
             Ok(Some(bytes)) => bytes,
             Ok(None) => break,
             Err(error) => return Err(error),
@@ -170,7 +179,8 @@ pub async fn capture(
         }
         None => None,
     };
-    let tag = builder.tag(b"header", &settings.recipient, &prefix[..12]);
+    let prefix = layout.finish();
+    let tag = builder.tag(b"header-v2", &settings.recipient, &prefix[PREFIX..]);
     if builder.unchanged && old_header.is_some_and(|part| part.tag == tag) {
         return Ok(None);
     }
@@ -185,7 +195,7 @@ pub async fn capture(
         "Prepared encrypted database snapshot"
     );
     Ok(Some(Inventory {
-        version: 1,
+        version: CURRENT,
         branch: BRANCH.to_owned(),
         parent: parent.map(str::to_owned),
         created,

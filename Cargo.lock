@@ -6955,6 +6955,7 @@ dependencies = [
  "fastcdc",
  "getrandom 0.4.4",
  "jiff 1.1.1",
+ "memchr",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -6967,6 +6968,7 @@ dependencies = [
  "tracing",
  "url",
  "zeroize",
+ "zstd",
 ]
 
 [[package]]

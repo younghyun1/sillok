@@ -53,6 +53,7 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "proc
 sillok-wire = { path = "crates/wire", version = "2.0.0-alpha.1" }
 getrandom = { version = "0.4.4", default-features = false, features = ["std"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc", "derive"] }
+zstd = { version = "0.14.5", default-features = false }
 data-encoding = { version = "2.11.1", default-features = false, features = ["std"] }
 totp-rs = { version = "6.0.0", default-features = false, features = ["std", "otpauth", "zeroize"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
@@ -157,7 +158,7 @@ clap = { version = "4.6.10", default-features = false, features = ["std", "deriv
 directories = "6.0.0"
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled-sqlcipher", "cache", "uuid", "limits", "functions", "backup"] }
 sillok-logging.workspace = true
-zstd = { version = "0.14.5", default-features = false }
+zstd.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 jiff = { workspace = true, features = ["js"] }

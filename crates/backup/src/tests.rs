@@ -168,6 +168,16 @@ fn ordered_manifest_requires_both_keys_and_authorized_parent() -> Result<()> {
         Err(error) => return Err(error),
     };
     assert!(Inventory::read(&bytes, &pin).is_ok());
+    let mut current = sample();
+    current.version = crate::inventory::CURRENT;
+    let (_, framed) = match current.sign(&signer, &pin) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert!(Inventory::read(&framed, &pin).is_ok());
+    let mut unknown = sample();
+    unknown.version = 3;
+    assert!(unknown.validate().is_err());
     for n in [0, 32] {
         let mut key = [1; 64];
         key[n] = 5;
@@ -181,6 +191,9 @@ fn ordered_manifest_requires_both_keys_and_authorized_parent() -> Result<()> {
         Ok(value) => value,
         Err(_) => return Err(Error::Integrity),
     };
+    document.inventory.version = crate::inventory::CURRENT;
+    assert!(pin.check(&document.inventory, &document.proof).is_err());
+    document.inventory.version = 1;
     document.inventory.body.swap(0, 1);
     assert!(pin.check(&document.inventory, &document.proof).is_err());
     document.inventory.body.swap(0, 1);

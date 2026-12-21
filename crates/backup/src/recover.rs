@@ -1,9 +1,12 @@
 //! Offline inspection never writes to PostgreSQL. Recovery is explicit, isolated and fenced separately.
 use crate::{
-    config, envelope,
+    chunk, config,
+    database::PREFIX,
+    envelope,
     error::{Error, Result},
     files,
-    inventory::{Block, Inventory},
+    framing::Restore,
+    inventory::{Block, CURRENT, Inventory},
     objects,
     options::{Revision, destination},
 };
@@ -14,6 +17,7 @@ use std::{
     process::Stdio,
 };
 use tokio::{fs::File, io::AsyncWriteExt};
+use zeroize::Zeroizing;
 
 pub struct Export {
     pub identity: PathBuf,
@@ -42,12 +46,18 @@ fn stage(export: Export) -> Result<(Export, tempfile::TempDir)> {
     }
 }
 
-async fn write(repo: &Repo, file: &mut File, key: &Path, part: &Block) -> Result<()> {
+/// Check the signed ciphertext digest before opening even a single envelope.
+async fn read(repo: &Repo, key: &Path, part: &Block) -> Result<Zeroizing<Vec<u8>>> {
     let sealed = match objects::ciphertext(repo, part).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let plain = match envelope::decrypt(key, &sealed).await {
+    envelope::decrypt(key, &sealed).await
+}
+
+/// The preview's raw dump blocks and both versions of escrow are byte-for-byte copies.
+async fn write(repo: &Repo, file: &mut File, key: &Path, part: &Block) -> Result<()> {
+    let plain = match read(repo, key, part).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -55,6 +65,52 @@ async fn write(repo: &Repo, file: &mut File, key: &Path, part: &Block) -> Result
         Ok(()) => Ok(()),
         Err(error) => Err(error.into()),
     }
+}
+
+/// Use only the signed version to choose a decoder. Never retry a rejected frame as raw bytes.
+async fn database(repo: &Repo, db: &mut File, key: &Path, inventory: &Inventory) -> Result<()> {
+    match inventory.version {
+        1 => {
+            for part in std::iter::once(&inventory.header).chain(&inventory.body) {
+                if let Err(error) = write(repo, db, key, part).await {
+                    return Err(error);
+                }
+            }
+            return Ok(());
+        }
+        CURRENT => {}
+        _ => return Err(Error::Integrity),
+    }
+    let header = match read(repo, key, &inventory.header).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let mut restore = match Restore::new(&header) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = db.write_all(&header[..PREFIX]).await {
+        return Err(error.into());
+    }
+    let mut output = Zeroizing::new(Vec::with_capacity(chunk::MAX + 2048));
+    for part in &inventory.body {
+        let frame = match read(repo, key, part).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let data = match files::blocking(move || chunk::decompress(&frame)).await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if let Err(error) = restore.expand(&data, &mut output) {
+            return Err(error);
+        }
+        drop(data);
+        if let Err(error) = db.write_all(&output).await {
+            return Err(error.into());
+        }
+    }
+    restore.finish()
 }
 
 async fn open(path: PathBuf) -> Result<File> {
@@ -85,11 +141,8 @@ async fn export(repo: &Repo, inventory: &Inventory, output: Export) -> Result<()
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    for part in std::iter::once(&inventory.header).chain(&inventory.body) {
-        match write(repo, &mut db, &keys.identity, part).await {
-            Ok(()) => {}
-            Err(error) => return Err(error),
-        }
+    if let Err(error) = database(repo, &mut db, &keys.identity, inventory).await {
+        return Err(error);
     }
     match flush(db).await {
         Ok(()) => {}

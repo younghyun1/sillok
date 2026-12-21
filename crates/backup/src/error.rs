@@ -25,6 +25,8 @@ pub enum Error {
     Signature(#[from] sillok_wire::Error),
     #[error("snapshot exceeds the publication bound")]
     Limit,
+    #[error("database block compression failed")]
+    Compression,
     #[error("pg_dump failed, check the backup role, PostgreSQL version and socket")]
     Database,
     #[error("pg_restore could not confirm a complete Sillok catalog")]
