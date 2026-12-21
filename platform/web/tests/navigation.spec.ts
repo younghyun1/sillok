@@ -32,8 +32,10 @@ test("archive-wide parent search is short and a body survives reopening and sear
   const candidates = page.locator(".parent-matches button");
   await expect(candidates).toHaveCount(6);
   const pager = page.getByRole("navigation", { name: "Parent pages" });
-  await pager.getByLabel("Next page").click();
+  const position = await pager.boundingBox();
+  await pager.getByRole("button", { name: "Page 2", exact: true }).click();
   await expect(pager).toContainText("Page 2");
+  expect(await pager.boundingBox()).toEqual(position);
   await expect(candidates.first()).toBeVisible();
   await expect(candidates).not.toHaveCount(0);
   await page.getByLabel("Find a parent").fill("Objective number 1");
@@ -68,10 +70,18 @@ test("paging retains its place after searching and resets after a page size chan
   await expect(rows).toHaveCount(16);
   const first = await rows.allTextContents();
   await expect(pager.getByLabel("Previous page")).toBeDisabled();
+  const at = async () => pager.getByLabel("Next page").evaluate(el => {
+    const bounds = el.getBoundingClientRect();
+    return [bounds.x, bounds.y, bounds.width, bounds.height].map(Math.round);
+  });
+  const before = await at();
   await pager.getByLabel("Next page").click();
   await expect(pager).toContainText("Page 2");
   await expect(rows.first()).toBeFocused();
+  expect(await at()).toEqual(before);
+  await expect(pager.getByLabel("Page 2", { exact: true })).toHaveAttribute("aria-current", "page");
   const later = await rows.allTextContents();
+  await expect(page.locator(".group-title .count")).toHaveText(`17–${first.length + later.length} of ${first.length + later.length}`);
   expect(later.every(text => !first.includes(text))).toBe(true);
   await page.keyboard.press("Control+k");
   await page.getByLabel("Search tasks").fill("Impossible example 2348");
@@ -87,6 +97,20 @@ test("paging retains its place after searching and resets after a page size chan
   await page.keyboard.press("PageDown");
   await expect(pager).toContainText("Page 2");
   await expect(rows).toHaveText(later);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(pager.getByLabel("Go to page")).toBeVisible();
+  await expect.poll(() => pager.evaluate(item => item.scrollWidth - item.clientWidth)).toBeLessThanOrEqual(1);
+  const compact = await at();
+  await pager.getByLabel("First page").click();
+  await expect(rows).toHaveText(first);
+  expect(await at()).toEqual(compact);
+  const jump = pager.getByLabel("Go to page");
+  await jump.fill("2");
+  await jump.press("Enter");
+  await expect(rows).toHaveText(later);
+  expect(await at()).toEqual(compact);
+  if (shots) await page.screenshot({ path: shots + "/web-page-narrow.png" });
+  await page.setViewportSize({ width: 1360, height: 900 });
   if (shots) await page.screenshot({ path: shots + "/web-page.png" });
   await size.selectOption("32");
   await expect(pager).toContainText("Page 1");
@@ -101,6 +125,18 @@ test("a compact week and the date picker both run Monday to Sunday, then down", 
   await button(page, "Go to date").click();
   const grid = page.locator(".date-grid");
   await expect(grid.locator("button:focus")).toHaveCount(1);
+  const active = await grid.locator("button:focus").getAttribute("aria-label");
+  const hovered = grid.locator("button:hover");
+  for (const i of [0, 7, 10, 11, 12, 19]) {
+    const day = grid.locator("button").nth(i);
+    await day.hover();
+    await expect(hovered).toHaveCount(1);
+    await expect(hovered).toHaveAttribute("aria-label", await day.getAttribute("aria-label") ?? "");
+    await expect(hovered).toHaveCSS("outline-width", "2px");
+  }
+  await page.mouse.move(2, 2);
+  await expect(hovered).toHaveCount(0);
+  await expect(grid.locator("button:focus")).toHaveAttribute("aria-label", active ?? "");
   const columns = await grid.locator("button").evaluateAll(days => days.map(day => {
     const rect = day.getBoundingClientRect();
     return { col: (new Date(day.getAttribute("aria-label") + "T12:00:00").getDay() + 6) % 7,

@@ -32,7 +32,7 @@ export function DayHistory() {
         </div>}>
         <ol class="task-list journal-list">
           <For each={entries()} keyed={tick => tick.key.archive + "/" + tick.activity?.operation}>{row =>
-            <li><button class="tick-item" onClick={() => void app.open(row().key)}>
+            <li><button id={"entry-" + row().activity?.operation} class="tick-item" onClick={() => void app.open(row().key)}>
               <time datetime={row().when}>{displayClock(row().when)}</time>
               <span>{row().label}
                 <small>{names().get(row().key.archive)} · {row().activity?.author === app.state().account ? "You" : "Member"}

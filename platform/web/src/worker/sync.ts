@@ -1,4 +1,4 @@
-import { demo, type Callback, type Event } from "../messages.ts";
+import { demo, type Callback, type Download, type Event } from "../messages.ts";
 import type { Control, Result } from "../model.ts";
 import { request, type Command } from "./http.ts";
 import { listen } from "./live.ts";
@@ -6,7 +6,7 @@ import type { Hint } from "./notices.ts";
 import { Serial } from "./serial.ts";
 import type { Session } from "./session.ts";
 
-type Step = Command | { value: Result; more: boolean };
+type Step = (Command & { progress?: Download }) | { value: Result; more: boolean };
 type Send = (event: Event) => void;
 type Trigger = "control" | "begin" | "exchange";
 type Mode = "sync" | "catch_up";
@@ -21,6 +21,7 @@ export class Sync {
   #retry: number | undefined;
   #wake: number | undefined;
   #round = false;
+  #downloading = false;
   #ready = false;
   #pending: Mode | undefined;
   #delay = 500;
@@ -46,6 +47,7 @@ export class Sync {
   }
 
   #disconnect(): void {
+    this.#clearProgress();
     this.#feed?.abort();
     this.#feed = undefined;
     this.#ready = false;
@@ -65,12 +67,12 @@ export class Sync {
   }
 
   #failed(error: unknown): void {
+    const reason = error instanceof Error ? error.message : "";
     if (this.#session.failed) {
-      this.#send({ event: "sealed", code: "save_failed" });
+      this.#send({ event: "sealed", code: reason === "quota" ? "quota" : "save_failed" });
       return;
     }
     if (!this.#online()) return;
-    const reason = error instanceof Error ? error.message : "";
     if (reason === "sign_in_required" || reason === "unsupported_transport") {
       this.#paused = true;
       this.#disconnect();
@@ -131,12 +133,26 @@ export class Sync {
     });
     try {
       let next = await step(action, JSON.stringify(body ?? null));
-      while ("path" in next) next = await step("reply", await request(next));
+      while ("path" in next) {
+        if (next.progress) {
+          this.#downloading = true;
+          this.#send({ event: "progress", value: next.progress });
+        }
+        next = await step("reply", await request(next));
+      }
+      if (!next.more && this.#downloading && action === "control" && body && typeof body === "object" &&
+          "action" in body && (body.action === "sync" || body.action === "catch_up")) this.#clearProgress();
       return next;
     } catch (error) {
+      this.#clearProgress();
       if (!this.#session.failed) await step("cancel", "");
       throw error;
     }
+  }
+
+  #clearProgress(): void {
+    if (this.#downloading) this.#send({ event: "progress", value: null });
+    this.#downloading = false;
   }
 
   async #credentials(): Promise<[number, boolean] | null> {

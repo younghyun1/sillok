@@ -1,20 +1,15 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { monthDays, moveMonth, offset, shift, splitMonths, startDay, week } from "../src/calendar.ts";
-import { advance, back, firstPage } from "../src/paging.ts";
+import { pageWindow } from "../src/paging.ts";
 
-test("keep the absolute page when old cursors are evicted, including an empty first cursor", () => {
-  const first = firstPage<string>();
-  let trail = advance(first, null);
-  assert.deepEqual(back(trail), first);
-  for (let i = 1; i <= 1100; i++) trail = advance(trail, String(i));
-  assert.equal(trail.number, 1102);
-  assert.equal(trail.previous.length, 1024);
-  assert.equal(trail.previous.at(-1), "1100");
-  for (let i = 0; i < 1024; i++) trail = back(trail);
-  assert.deepEqual(trail, { number: 78, previous: [] });
-  assert.deepEqual(back(trail), first);
-  assert.equal(first.previous.length, 0);
+test("numbered pages keep a fixed button count at both ends and the current page in view", () => {
+  assert.deepEqual(pageWindow(1, 921, 5), [1, 2, 3, 4, 5]);
+  assert.deepEqual(pageWindow(920, 921, 5), [917, 918, 919, 920, 921]);
+  assert.deepEqual(pageWindow(100, 921, 3), [99, 100, 101]);
+  assert.deepEqual(pageWindow(2, 2, 5), [1, 2]);
+  assert.deepEqual(pageWindow(1, 0, 3), [1]);
+  assert.equal(pageWindow(14_729, 100_000_000, 999).length, 7);
 });
 
 test("Monday starts the week, including weeks that cross years and daylight transitions", () => {

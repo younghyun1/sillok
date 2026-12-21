@@ -180,7 +180,7 @@ export function Frame(props: { children: Element }) {
         </button>
         <div class="separator" />
         <button class="nav-item account" onClick={() => { setDrawer(false); void navigate("/settings"); }}>
-          <span class="state-light" data-state={app.session()}></span><span class="ellipsis">{labels[app.session()] ?? "Local"}</span>
+          <span class="state-light" data-state={app.session()}></span><span class="ellipsis">{app.sync.summary() || (labels[app.session()] ?? "Local")}</span>
           <Icon name={ChevronRight} size={14} />
         </button>
       </div>
@@ -192,7 +192,10 @@ export function Frame(props: { children: Element }) {
         <Show when={demo}><span class="tag" title="Example data resets on reload">Example<span class="tag-detail">· resets on reload</span></span></Show>
         <Show when={app.readonly}><span class="tag">Read-only export</span></Show>
         <Show when={!demo && !app.readonly}>
-          <span class="sync-label">{app.page()?.pending ? app.page()?.pending + " queued" : labels[app.session()]}</span>
+          <button type="button" class="sync-label ellipsis" title="Account and sync settings"
+            onClick={() => void navigate("/settings")}>
+            {app.sync.summary() || (app.page()?.pending ? app.page()?.pending + " queued" : labels[app.session()])}
+          </button>
         </Show>
         <div class="push" />
         <Show when={selected() !== "settings"}>

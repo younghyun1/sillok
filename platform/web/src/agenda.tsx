@@ -48,6 +48,13 @@ export function Agenda() {
     ].filter(group => group.items.length > 0);
     return cards.length ? [{ title: app.query().pane === "trash" ? "Retracted items" : "Items", items: cards }] : [];
   });
+  function count(group: Section): string {
+    const page = app.page()?.pagination;
+    if (!page || page.pages < 2 || dayView() || groups().length !== 1 || group.items[0]?.section)
+      return String(group.items.length);
+    const offset = (page.number - 1) * app.query().limit;
+    return (offset + 1) + "–" + (offset + group.items.length) + " of " + page.total;
+  }
   const finished = createMemo(() =>
     (app.page()?.timeline ?? []).filter(tick => tick.finished).reverse());
   const heading = createMemo(() => {
@@ -137,9 +144,9 @@ export function Agenda() {
               <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add chore</button>
             </Show>
           </div>}>
-          <For each={groups()} keyed={g => g.title + '/' + (g.items[0] ? identity(g.items[0]) : '')}>{group =>
+          <For each={groups()} keyed={g => g.title}>{group =>
             <section class="task-group">
-              <div class="group-title"><h2>{group().title}</h2><span class="count">{group().items.length}</span>
+              <div class="group-title"><h2>{group().title}</h2><span class="count">{count(group())}</span>
                 <div class="push" />
                 <Show when={!app.readonly && app.query().pane !== "trash"}>
                   <button class="quiet" aria-pressed={app.selecting() ? "true" : "false"} onClick={() => app.choose(!app.selecting())}>

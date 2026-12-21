@@ -1,38 +1,22 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { initial, rate, shift, today, weekday } from "./calendar.ts";
-import type { Entry, Ref, Report } from "./model.ts";
+import type { Entry, Pagination, Ref, Report } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { explain } from "./ui.tsx";
 import { Pager } from "./pager.tsx";
-import { advance, back, firstPage, type Turn } from "./paging.ts";
 import { labels, MarkIcon } from "./chores.tsx";
 
 export function History(props: { item: Ref }) {
   const app = useWorkspace();
   const [entries, setEntries] = createSignal<[number, Entry][]>([]);
-  const [before, setBefore] = createSignal<number | null>(null);
-  const [trail, setTrail] = createSignal(firstPage<number>());
+  const [number, setNumber] = createSignal(1);
+  const [position, setPosition] = createSignal<Pagination>({ number: 1, pages: 1, total: 0 });
   const [size, setSize] = createSignal(16);
   const [busy, setBusy] = createSignal(false);
   const [visible, setVisible] = createSignal(false);
   const [week, setWeek] = createSignal<Report>();
   const [error, setError] = createSignal("");
 
-  function turn(action: Turn): void {
-    if (busy()) return;
-    const current = trail();
-    if (action === "next" && entries().length > size()) {
-      setTrail(advance(current, before()));
-      setBefore(entries()[size() - 1]?.[0] ?? null);
-    } else if (action === "previous") {
-      setTrail(back(current));
-      setBefore(current.previous.at(-1) ?? null);
-    } else {
-      if (typeof action === "number") setSize(action);
-      setTrail(firstPage<number>());
-      setBefore(null);
-    }
-  }
   createEffect(() => ({ item: props.item, version: app.refresh() }), ({ item }) => {
     let active = true;
     const query = { ...initial(), only: item, pane: "insights" as const, date: shift(today(), -6), limit: 1 };
@@ -40,12 +24,17 @@ export function History(props: { item: Ref }) {
       .catch(reason => { if (active) setError(explain(reason)); });
     return () => { active = false; };
   });
-  createEffect(() => ({ cursor: before(), limit: size() + 1, shown: visible(), key: props.item, version: app.refresh() }), ({ cursor, limit, shown, key }) => {
+  createEffect(() => ({ number: number(), limit: size(), shown: visible(), key: props.item, version: app.refresh() }), ({ number, limit, shown, key }) => {
     if (!shown) return;
     let active = true;
     setBusy(true);
-    void app.client.request("history", { key, before: cursor, limit }).then(value => {
-      if (active) { setEntries(value); setError(""); }
+    void app.client.request("history_page", { key, number, limit }).then(value => {
+      if (active) {
+        setEntries(value.rows);
+        setPosition(value.pagination);
+        setNumber(value.pagination.number);
+        setError("");
+      }
     }).catch(reason => { if (active) { setEntries([]); setError(explain(reason)); } })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
@@ -72,12 +61,12 @@ export function History(props: { item: Ref }) {
     </Show>
     <details onToggle={event => setVisible(event.currentTarget.open)}>
       <summary>History</summary>
-      <Show when={trail().number > 1 || entries().length >= 16}>
-        <Pager name="Item activity pages" size={size()} number={trail().number} previous={trail().previous.length > 0}
-          next={entries().length > size()} turn={turn} busy={busy()} />
+      <Show when={position().total >= 16}>
+        <Pager name="Item activity pages" size={size()} number={position().number} pages={position().pages}
+          resize={limit => { setSize(limit); setNumber(1); }} jump={setNumber} busy={busy()} />
       </Show>
       <ol aria-busy={busy() ? "true" : "false"}>
-        <For each={entries().slice(0, size())}>{([, entry]) => <li>
+        <For each={entries()}>{([, entry]) => <li>
           <strong>{entry.label}</strong> {entry.conflict && " · Conflicting edit"}
           <small>{new Date(entry.at).toLocaleString()} · {entry.author === app.state().account ? "You" : entry.author}</small>
         </li>}</For>

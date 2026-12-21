@@ -1,4 +1,4 @@
-import type { Call, Calls, Event, Local } from "./messages.ts";
+import type { Call, Calls, Download, Event, Local } from "./messages.ts";
 import type { Change } from "./model.ts";
 
 type Awaiting = { resolve: (value: unknown) => void; reject: (error: Error) => void };
@@ -9,6 +9,7 @@ export class Client {
   #next = 0;
   #pending = new Map<number, Awaiting>();
   #active = true;
+  progress: (value: Download | null) => void = () => {};
   update: () => void = () => {};
   status: (value: string) => void = () => {};
 
@@ -22,6 +23,7 @@ export class Client {
     this.#worker.addEventListener("message", (event: MessageEvent<Event>) => {
       const item = event.data;
       switch (item.event) {
+        case "progress": return this.progress(item.value);
         case "session": return this.status(item.status);
         case "update": return this.update();
         case "sealed": return fail(item.code);

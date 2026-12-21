@@ -53,13 +53,12 @@ export function ParentCategory(props: { choices: Group[]; current: Group | undef
           value={term()} maxlength={96} onInput={event => { setTerm(event.currentTarget.value); setNumber(1); }}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
         <button type="button" class="parent-label" onClick={() => select("")}>Top level</button>
+        <Show when={count() > 1}>
+          <Pager name="Category pages" number={page()} pages={count()} jump={setNumber} />
+        </Show>
         <For each={matches().slice((page() - 1) * size, page() * size)}>{group =>
           <button type="button" class="parent-label" onClick={() => select(group.id)}><span>{group.name}</span></button>
         }</For>
-        <Show when={count() > 1}>
-          <Pager name="Category pages" number={page()} pages={count()} next={page() < count()} previous={page() > 1}
-            turn={action => setNumber(action === "first" ? 1 : page() + (action === "next" ? 1 : -1))} />
-        </Show>
       </div>
     </Show>
   </div>;

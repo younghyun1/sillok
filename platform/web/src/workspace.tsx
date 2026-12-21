@@ -1,11 +1,12 @@
 import { createContext, createEffect, createSignal, lazy, Loading, onSettled, Show, useContext } from "solid-js";
 import { createRouter, hashHistory } from "@solidjs/router";
 import type { Client } from "./client.ts";
-import { advance, back, firstPage, focusList, sizes, type Trail, type Turn } from "./paging.ts";
-import type { Cursor, Card, Creation, Draft, Occasion, Outcome, Page, Patch, Query, Ref, State } from "./model.ts";
+import { focusList, retainRow, sizes, type Turn } from "./paging.ts";
+import type { Card, Creation, Draft, Occasion, Outcome, Page, Patch, Query, Ref, State } from "./model.ts";
 import { civil, initial, nowTime, today, zone } from "./calendar.ts";
 import { demo } from "./messages.ts";
 import { explain } from "./ui.tsx";
+import { service } from "./sync-summary.ts";
 import { Frame } from "./frame.tsx";
 import { Agenda } from "./agenda.tsx";
 
@@ -55,21 +56,18 @@ function createWorkspace(props: SessionProps) {
     setSelected([]);
     setChoosing(enabled);
   }
-  const [trail, setTrail] = createSignal(firstPage<Cursor>());
   const [chorePage, setChorePage] = createSignal(1);
   let loadedQuery: Query | undefined;
   let moving = false;
-  let recovering = false;
-  type Position = { query: Query; choosing: boolean; trail: Trail<Cursor>; selected: Pick<Card, "key" | "version">[]; scroll: number; focus?: string };
+  type Position = { query: Query; choosing: boolean; selected: Pick<Card, "key" | "version">[]; scroll: number; focus?: string };
   let pending: Position | undefined;
   function bookmark(scroll: number, focus?: string) {
-    const saved: Position = { query: query(), choosing: choosing(), trail: trail(), selected: selected().map(({ key, version }) => ({ key, version })),
+    const saved: Position = { query: query(), choosing: choosing(), selected: selected().map(({ key, version }) => ({ key, version })),
       scroll, ...(focus ? { focus } : {}) };
     return () => {
-      moving = recovering = false;
+      moving = false;
       pending = saved;
       choose(saved.choosing);
-      setTrail(saved.trail);
       setQuery({ ...saved.query });
     };
   }
@@ -81,6 +79,7 @@ function createWorkspace(props: SessionProps) {
   let revision = 0;
   let committing = false;
   let request = 0;
+  const sync = service(client, !demo && !props.readonly, refresh, state, fail);
   const reload = () => setRefresh(value => value + 1);
 
   function say(value: Toast): void {
@@ -92,6 +91,7 @@ function createWorkspace(props: SessionProps) {
 
   async function snapshot(input: Query): Promise<void> {
     const number = ++revision;
+    const origin = document.activeElement;
     setBusy(true);
     try {
       const latest = await client.request("state", undefined);
@@ -106,38 +106,39 @@ function createWorkspace(props: SessionProps) {
         props.restrict(latest);
         return;
       }
-      const view = await client.request("page", input);
+      const view = await client.request("page", { ...input, number: input.number ?? 1 });
       if (number !== revision) return;
       if (latest.generation !== view.generation) { reload(); return; }
       if (input !== query()) return;
-      if (input.after && !view.next && !view.items.length && !view.timeline.length) {
-        // A sync or a local edit removed the final row. Try one page back, then return to the start.
-        const previous = recovering ? null : trail().previous.at(-1) ?? null;
-        setTrail(previous ? back(trail()) : firstPage<Cursor>());
-        recovering = true;
-        setQuery({ ...input, after: previous });
-        return;
-      }
-      recovering = false;
+      const retain = input === loadedQuery && !moving && !pending ? retainRow() : undefined;
       loadedQuery = input;
       setState(latest);
       setPage(view);
+      if (retain) requestAnimationFrame(() => { if (number === revision) retain(); });
+      if (view.pagination && view.pagination.number !== (input.number ?? 1)) {
+        setQuery({ ...input, number: view.pagination.number });
+      }
       if (moving) {
         moving = false;
-        focusList(() => number === revision);
+        focusList(() => number === revision, origin);
       }
       const restore = pending;
       if (restore) {
         pending = undefined;
         setSelected(view.items.filter(row => restore.selected.some(card =>
           row.key.archive === card.key.archive && row.key.item === card.key.item && row.version === card.version)));
-        focusList(() => number === revision, restore);
+        focusList(() => number === revision, origin, restore);
         return;
       }
       setSelected(old => old.filter(card => view.items.some(row =>
         row.key.archive === card.key.archive && row.key.item === card.key.item && row.version === card.version)));
     } catch (error) {
-      if (number === revision) { moving = false; setPage(undefined); fail(error); }
+      if (number === revision) {
+        if (moving && loadedQuery) setQuery(loadedQuery);
+        else setPage(undefined);
+        moving = false;
+        fail(error);
+      }
     } finally {
       if (number === revision) setBusy(false);
     }
@@ -148,25 +149,28 @@ function createWorkspace(props: SessionProps) {
     if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
     if (input.only !== undefined && input.only !== query().only) setPage(undefined);
     choose(false);
-    moving = recovering = false;
-    setTrail(firstPage<Cursor>());
+    moving = false;
     if (input.archive !== undefined || input.text !== undefined || input.category !== undefined ||
         input.view !== undefined || input.parent !== undefined) setChorePage(1);
-    setQuery(old => ({ ...old, ...input, after: null }));
+    setQuery(old => ({ ...old, ...input, after: null, number: 1 }));
+  }
+
+  function jump(number: number, limit = query().limit): boolean {
+    const input = query();
+    const position = page()?.pagination;
+    if (!position || input !== loadedQuery || busy() || selecting() || input.pane === "insights" || form() || moving) return false;
+    if (!Number.isSafeInteger(number) || number < 1 || number > position.pages || !sizes.includes(limit) ||
+        (number === position.number && limit === input.limit)) return false;
+    pending = undefined;
+    moving = true;
+    setQuery({ ...input, after: null, number, limit });
+    return true;
   }
 
   function turn(action: Turn): boolean {
-    const input = query();
-    if (!page() || input !== loadedQuery || busy() || selecting() || input.pane === "insights" || form() || moving) return false;
-    const prior = trail();
-    const after = action === "next" ? page()?.next : action === "previous" ? prior.previous.at(-1) : null;
-    if (after === undefined || (action === "next" && !after)) return false;
-    if (typeof action === "number" && (!sizes.includes(action) || action === input.limit)) return false;
-    pending = undefined;
-    moving = true;
-    setTrail(action === "next" ? advance(prior, input.after) : action === "previous" ? back(prior) : firstPage<Cursor>());
-    setQuery({ ...input, after, limit: typeof action === "number" ? action : input.limit });
-    return true;
+    const current = page()?.pagination?.number ?? 1;
+    if (typeof action === "number") return jump(1, action);
+    return jump(action === "first" ? 1 : current + (action === "next" ? 1 : -1));
   }
 
   async function open(key?: Ref, creation: Creation = "Task", archive?: string): Promise<void> {
@@ -275,9 +279,9 @@ function createWorkspace(props: SessionProps) {
     };
   });
 
-  return { client, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
+  return { client, sync, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
     range, setRange, through, setThrough,
-    query, filter, turn, trail, chorePage, setChorePage, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
+    query, filter, turn, jump, chorePage, setChorePage, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
     act, snooze, setSnooze, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
 

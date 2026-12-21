@@ -1,5 +1,5 @@
 import type { Card, Change, Connections, Control, Detail, Draft, Entry, Occasion, Open, Outcome,
-  Page, ParentLookup, Parents, Patch, Peer, Query, Ref, Relocate, Report, Result, State } from "./model.ts";
+  Page, Pagination, ParentLookup, Parents, Patch, Peer, Query, Ref, Relocate, Report, Result, State } from "./model.ts";
 
 export const demo = import.meta.env.MODE === "demo";
 export type Identify = { password: string; recovery: string; previous: string; file?: Blob; readonly: boolean };
@@ -24,6 +24,7 @@ export interface Local {
   page: [Query, Page];
   parents: [ParentLookup, Parents];
   report: [{ query: Query; days: number }, Report];
+  history_page: [{ key: Ref; number: number; limit: number }, { pagination: Pagination; rows: [number, Entry][] }];
   history: [{ key: Ref; before: number | null; limit: number }, [number, Entry][]];
   detail: [Ref, Detail];
   archive: [{ name: string; shared: boolean }, string];
@@ -63,9 +64,11 @@ export interface Calls {
 }
 
 export type Call = { [K in keyof Calls]: { id: number; kind: K; body: Calls[K][0] } }[keyof Calls];
+export type Download = [archive: string, applied: number, through: number];
 export type Event =
   | { event: "reply"; id: number; value: unknown }
   | { event: "error"; id: number; code: string; fatal: boolean }
+  | { event: "progress"; value: Download | null }
   | { event: "update" }
   | { event: "session"; status: string }
   | { event: "sealed"; code: string };

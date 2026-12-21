@@ -40,9 +40,17 @@ Open **Insights**, choose **Take a walk outside**, then try **Last gap**. Inspec
 
 Use [day and history semantics](../../architecture/be/day-views.md) when a chart and a task appear to disagree. A backfill belongs to the day of the action. The title comes from the current record. A late check-in and an on-time one can close the same planned opportunity.
 
+## Opening an existing archive in a browser
+
+Unlock the browser vault and choose **Settings → Sign in to sync**. Account sign-in identifies the browser. The sending device still needs to grant access to each encrypted archive. Under **This device**, copy the browser code. On desktop, open **Accounts and archives → Archives**, select the source and choose **Add my other device**. Verify the fingerprint and confirm the invitation. For sensitive actions, choose **Account → Verify again** on the acting device if more than five minutes have passed.
+
+In browser Settings, choose **Sync now** and paste the verification code under **Invitations**. The matching invitation shows the permitted history. The sender identifies the archive by name over the trusted channel. Choose the corresponding empty destination or a separate private list to retain existing local data. Confirm and keep the tab open for the initial download. Use **History → All items** to include completed work. **Publish encrypted archive** uploads a local archive.
+
 ## Lists and editors
 
-Use **Previous**, **Next** and **First** to revisit a list. Page numbers count transitions, including sparse pages. A page holds up to 16, 32, 48, 64 or 128 results. Changing its size or the filter starts at the first page. Cursors stay in memory for the last 1,024 steps. The first page stays accessible after that. A short Today view omits the footer. The list and item history have independent cursors. In the chore overview, each page has up to six rows.
+Desktop and browser lists show numbered pages. Choose a number, use the first, previous, next or last controls, or enter a page and press Enter. The active number stays visible. Changing the filter or page size starts at page one. Search remembers the original position. The page size options are 16, 32, 48, 64 and 128. Chores and parent pickers show up to six choices. Activity on a single item pages independently.
+
+Keep rows mounted during each read. Hold navigation in place on short pages, including during background refresh. Reserve space for edge controls while disabled. Page numbers and buttons should use consistent widths. Preserve the first visible item during a refresh when possible. An explicit jump starts at the top of the new page.
 
 **Body** is the multiline text under a title. It uses the original Notes value, including line breaks. A title is enough to save. A new body can contain up to 2,048 Unicode code points. Search can include bodies explicitly. The parent control shows the current choice on one line. Expand to search the archive by objective title or ID. Results come six at a time. Completed objectives require an explicit choice. The current item and its descendants stay out of the results.
 

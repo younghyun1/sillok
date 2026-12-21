@@ -77,8 +77,7 @@ export function ChoreList(props: { report: Report }) {
         </button>}</For>
       </div>
       <Show when={pages() > 1}>
-        <Pager name="Chore pages" number={current()} pages={pages()} previous={current() > 1} next={current() < pages()}
-          turn={action => app.setChorePage(action === "first" ? 1 : current() + (action === "next" ? 1 : -1))} />
+        <Pager name="Chore pages" number={current()} pages={pages()} jump={app.setChorePage} />
       </Show>
       <Legend />
       <p>A gap is a past scheduled day with no check-in. Partial days count as checked in.</p>

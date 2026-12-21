@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { Check, Search, X } from "lucide";
-import type { ParentCursor, Parents } from "./model.ts";
-import { advance, back, firstPage, type Turn } from "./paging.ts";
+import type { Parents } from "./model.ts";
 import { Pager } from "./pager.tsx";
 import { explain, Icon } from "./ui.tsx";
 import { useWorkspace } from "./workspace.tsx";
@@ -19,8 +18,7 @@ export function ParentPicker(props: Props) {
   const [open, setOpen] = createSignal(false);
   const [text, setText] = createSignal("");
   const [completed, setCompleted] = createSignal(false);
-  const [trail, setTrail] = createSignal(firstPage<ParentCursor>());
-  const [after, setAfter] = createSignal<ParentCursor | null>(null);
+  const [number, setNumber] = createSignal(1);
   const [page, setPage] = createSignal(empty);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -34,8 +32,7 @@ export function ParentPicker(props: Props) {
   let list: HTMLDivElement | undefined;
 
   function reset(): void {
-    setAfter(null);
-    setTrail(firstPage<ParentCursor>());
+    setNumber(1);
   }
 
   function close(): void {
@@ -45,25 +42,14 @@ export function ParentPicker(props: Props) {
     onSettled(() => trigger?.focus());
   }
 
-  function turn(action: Turn): void {
-    if (busy()) return;
-    const prior = trail();
-    if (action === "next") {
-      const cursor = page().next;
-      if (!cursor) return;
-      setTrail(advance(prior, after()));
-      setAfter(cursor);
-    } else if (action === "previous") {
-      setAfter(prior.previous.at(-1) ?? null);
-      setTrail(back(prior));
-    } else reset();
-    input?.focus();
+  function jump(target: number): void {
+    if (!busy()) setNumber(target);
   }
 
   createEffect(() => [archive(), exclusion(), task()] as const, () => { reset(); setPage(empty); });
   createEffect(() => ({
     archive: archive(), chosen: chosen(), exclude: exclusion(), text: text(), completed: completed(), exact_task: task(),
-    after: after(), visible: open(), generation: app.state().generation,
+    after: null, number: number(), visible: open(), generation: app.state().generation,
   }), ({ visible, generation: _generation, ...request }) => {
     setError("");
     if (!request.archive || (!visible && !request.chosen)) {
@@ -76,11 +62,14 @@ export function ParentPicker(props: Props) {
     const timer = setTimeout(() => {
       const exclude = request.exclude ? request.exclude.split(",") : [];
       void app.client.request("parents", { ...request, exclude }).then(result => {
-        if (active) setPage(result);
+        if (active) {
+          setPage(result);
+          if (result.pagination) setNumber(result.pagination.number);
+        }
       }).catch(reason => {
         if (active) { setError(explain(reason)); setPage(empty); }
       }).finally(() => { if (active) setBusy(false); });
-    }, request.text && !request.after ? 120 : 0);
+    }, request.text && request.number === 1 ? 120 : 0);
     return () => { active = false; clearTimeout(timer); };
   });
 
@@ -125,10 +114,12 @@ export function ParentPicker(props: Props) {
         <label class="check"><input type="checkbox" checked={completed()} onChange={event => {
           setCompleted(event.currentTarget.checked); reset();
         }} />Include completed</label>
-        <Show when={!busy()} fallback={<small role="status">Searching…</small>}>
-          <div class="parent-matches" ref={el => { list = el; }}>
+        <Show when={(page().pagination?.pages ?? 1) > 1 && page().pagination}>{p =>
+          <Pager name="Parent pages" number={p().number} pages={p().pages} busy={busy()} jump={jump} />
+        }</Show>
+          <div class="parent-matches" aria-busy={busy() ? "true" : "false"} ref={el => { list = el; }}>
             <For each={page().items}>{row =>
-              <button type="button" class="parent-label" aria-pressed={chosen() === row.id ? "true" : "false"}
+              <button type="button" class="parent-label" disabled={busy()} aria-pressed={chosen() === row.id ? "true" : "false"}
                 onClick={() => { setPage({ ...empty, selected: row }); props.change(row.id); close(); }}>
                 <span title={row.title}>{row.title}</span>
                 <Show when={row.completed}><small>Done</small></Show>
@@ -136,11 +127,7 @@ export function ParentPicker(props: Props) {
               </button>
             }</For>
           </div>
-          <Show when={!page().items.length && !error()}><small role="status">No matching objectives in this archive.</small></Show>
-          <Show when={trail().number > 1 || page().next}>
-            <Pager name="Parent pages" number={trail().number} previous={trail().previous.length > 0} next={!!page().next} turn={turn} />
-          </Show>
-        </Show>
+        <Show when={!page().items.length && !error()}><small role="status">{busy() ? "Searching…" : "No matching objectives in this archive."}</small></Show>
       </div>
     </Show>
     <Show when={error()}><small role="alert">{error()}</small></Show>

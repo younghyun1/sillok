@@ -1,8 +1,10 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import type { Access, Archive, Connections, Kind, Offer, Peer, Role } from "./model.ts";
+import type { Access, Archive, Connections, Peer, Role } from "./model.ts";
 import { Devices } from "./devices.tsx";
 import type { ControlAction } from "./account.tsx";
-import { approval, Pairing, recipient } from "./pairing.tsx";
+import { Pairing, recipient } from "./pairing.tsx";
+import { Invitations } from "./invitations.tsx";
+import { explain } from "./ui.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
 type Props = { info: Connections; control: ControlAction };
@@ -16,45 +18,52 @@ export function Sharing(props: Props) {
   const [peers, setPeers] = createSignal<Peer[]>([]);
   const archive = createMemo(() => app.state().archives.find(a => a.scope.archive === selected()));
   const dest = () => props.info.archives.find(a => a.scope.archive === selected());
+  const issued = () => {
+    const d = dest();
+    if (!d?.service || peers().length <= d.devices) return;
+    const signer = peers().find(p => p.issued === d.scope.epoch && p.address.device === app.state().device);
+    return signer ? ["sillok2", "grant", d.scope.stream, signer.fingerprint, d.pin].join("/") : undefined;
+  };
   const code = () => ["sillok2", "device", app.state().account, app.state().device, props.info.fingerprint].join("/");
 
   createEffect(() => ({ key: selected(), epoch: dest()?.scope.epoch, service: !!dest()?.service }), value => {
     let active = true;
-    if (!value.service) { setPeers([]); return; }
+    setPeers([]);
+    if (!value.service) return;
     void app.client.request("members", value.key).then(result => { if (active) setPeers(result); }).catch(app.fail);
     return () => { active = false; };
   });
 
   return <>
-    <section class="panel stack">
+    <Show when={props.info.invitations.length > 0}>
+      <Invitations info={props.info} control={props.control} />
+    </Show>
+    <section class="panel stack" id="this-device">
       <h2>This device</h2>
-      <small>Give this public code to an archive owner in person or through another trusted channel.</small>
+      <small>On your other device, open Accounts and archives, choose Archives, then select the archive and Add my other device. Paste this public code there. Repeat for each archive.</small>
       <Pairing value={code()} />
     </section>
     <Devices control={props.control}/>
-    <Show when={props.info.invitations.length}>
-      <section class="panel stack">
-        <h2>Invitations</h2>
-        <For each={props.info.invitations} keyed={offer => offer.id}>{offer =>
-          <Accept offer={offer()} control={props.control}/>}</For>
-      </section>
-    </Show>
     <section class="panel stack">
       <h2>Archives and access</h2>
       <label>Archive<select value={selected()} onChange={e => setSelected(e.currentTarget.value)}>
         <For each={app.state().archives}>{a => <option value={a.scope.archive}>{a.name} · {a.kind}</option>}</For>
       </select></label>
       <Show when={dest()?.service} fallback={
+        <><small>Publishing uploads this local archive. To bring in an existing archive, use This device and Invitations above.</small>
         <button class="outline" disabled={archive()?.role !== "owner"} onClick={() => void props.control(
           { action: "publish", archive: selected() },
           "Publish the encrypted history of " + archive()?.name + "? The service sees identifiers, timing and sizes."
-        )}>Publish encrypted archive</button>
+        )}>Publish encrypted archive</button></>
       }>
         <Show when={dest()}>{d => <div class="sync-info">
           <span>{d().queued} queued · {d().applied} of {d().devices} devices applied through {d().acknowledged}</span>
           <Show when={d().isolated}><p role="alert">{d().isolated} changes isolated by access changes. Export before removing this device.</p></Show>
-          <Show when={d().error}><p role="alert">Sync held. Verify the current membership before continuing.</p></Show>
+          <Show when={d().error}>{error => <p role="alert">{explain(error())}</p>}</Show>
         </div>}</Show>
+        <Show when={issued()}>{value =>
+          <details><summary>Current invitation code</summary><Pairing value={value()} /></details>
+        }</Show>
         <details><summary>{peers().length} devices</summary>
           <For each={peers()}>{peer => <div class="peer">
             <div class="stack"><strong>{peer.address.device === app.state().device ? "This device" : peer.address.device} · {peer.role}</strong>
@@ -184,28 +193,4 @@ function Invite(props: Props & { archive: Archive }) {
       <Show when={grant()}><p>Give the recipient this approval code through another channel.</p><Pairing value={grant()}/></Show>
     </div>
   </details>;
-}
-
-function Accept(props: { offer: Offer; control: ControlAction }) {
-  const app = useWorkspace();
-  const [proof, setProof] = createSignal("");
-  const [name, setName] = createSignal("");
-  const [kind, setKind] = createSignal<Kind>("shared");
-  const privateOffer = () => props.offer.issuer.account === app.state().account &&
-    props.offer.role === "owner" && props.offer.history === "full";
-  return <div class="stack">
-    <strong>{permission[props.offer.history]} · {props.offer.role}</strong>
-    <small>Compare the issuer fingerprint and paste their independent approval code.</small>
-    <code>{props.offer.fingerprint}</code>
-    <label>Approval code<input value={proof()} maxlength={256} onInput={e => setProof(e.currentTarget.value)} /></label>
-    <label>Name on this device<input value={name()} maxlength={96} onInput={e => setName(e.currentTarget.value)} /></label>
-    <Show when={privateOffer()}><label>Destination<select value={kind()} onChange={e => setKind(e.currentTarget.value as Kind)}>
-      <option value="shared">Shared</option><option value="private">Separate private list</option>
-      <option value="personal">Empty Personal archive</option><option value="work">Empty Work archive</option>
-    </select></label></Show>
-    <button class="primary" disabled={!name().trim() || proof().trim() !== approval(props.offer)} onClick={() =>
-      void props.control({ action: "accept", stream: props.offer.scope.stream, name: name().trim(),
-        pin: props.offer.pin, issuer: props.offer.fingerprint, kind: privateOffer() ? kind() : "shared" },
-      "Accept this membership and open the verified encrypted history?")}>Accept</button>
-  </div>;
 }

@@ -1,11 +1,12 @@
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { ArrowLeft, Download, ShieldCheck } from "lucide";
-import type { Connections, Result } from "./model.ts";
+import type { Result } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { Dialog, download, explain, Icon } from "./ui.tsx";
 import { Account, type ControlAction } from "./account.tsx";
 import { Sharing } from "./sharing.tsx";
+import { vaultMiB } from "./worker/files.ts";
 import { demo, type Local } from "./messages.ts";
 import { today } from "./calendar.ts";
 
@@ -15,7 +16,7 @@ export default function Settings() {
   const app = useWorkspace();
   const navigate = useNavigate();
   const [layers, setLayers] = createSignal<Local["security"][1]>([]);
-  const [connection, setConnection] = createSignal<Connections>();
+  const connection = app.sync.info;
   const [confirm, setConfirm] = createSignal<Prompt>();
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -37,9 +38,16 @@ export default function Settings() {
       if (confirmation && !await ask(confirmation)) return;
       const result = await app.client.call("control", action);
       app.reload();
-      if (result.result === "done") app.say({ text: "Updated" });
+      if (result.result === "done") app.say({ text: action.action === "accept"
+        ? "Archive connected. Keep this tab open while its history downloads." : "Updated" });
       return result;
-    } catch (reason) { setError(explain(reason)); return; }
+    } catch (reason) {
+      if (reason instanceof Error && reason.message === "sign_in_required" && connection()?.signed_in) {
+        setError("Choose Verify again in Account, then retry within five minutes on this device.");
+      } else setError(explain(reason));
+      onSettled(() => document.getElementById("sync-error")?.scrollIntoView({ block: "nearest" }));
+      return;
+    }
     finally { setPending(false); }
   };
 
@@ -47,7 +55,6 @@ export default function Settings() {
     if (demo || app.readonly) return;
     let active = true;
     void app.client.request("security", undefined).then(value => { if (active) setLayers(value); }).catch(app.fail);
-    void app.client.request("connections", undefined).then(value => { if (active) setConnection(value); }).catch(app.fail);
     return () => { active = false; };
   });
 
@@ -79,7 +86,7 @@ export default function Settings() {
       </Show>
     </section>
     <Show when={!demo && !app.readonly} fallback={<p>Account and offline storage are unavailable in this mode.</p>}>
-      <Show when={error()}><div class="notice warning" role="alert">{error()}</div></Show>
+      <Show when={error()}><div id="sync-error" class="notice warning" role="alert">{error()}</div></Show>
       <Show when={connection()}>{info => <>
         <Account info={info()} control={control} />
         <Show when={info().signed_in}><Sharing info={info()} control={control}/></Show>
@@ -134,7 +141,7 @@ function Storage() {
   }
   return <section class="panel stack">
     <h2>Offline storage</h2>
-    <small>This encrypted vault is limited to 32 MiB before encryption. A browser may evict data, especially in private mode. Export changes before clearing site data.</small>
+    <small>This vault grows as needed up to {vaultMiB} MiB before encryption. Browser storage quotas also apply. Export changes before clearing site data.</small>
     <Show when={!offline}><p role="alert">Offline application caching is unavailable.</p></Show>
     <Show when={estimate()}>{value => <p>Origin storage · {size(value().usage ?? 0)} of {size(value().quota ?? 0)}</p>}</Show>
     <Show when={persistent()} fallback={

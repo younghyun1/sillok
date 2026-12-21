@@ -42,7 +42,6 @@
   .day-detail { flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 }
 .calendar-heatmap button.cell { height: 100%; border-radius: .3rem; }
-.calendar-heatmap button.cell[data-current="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
 .calendar-heatmap button.cell:focus-visible { outline: 3px solid var(--text); outline-offset: 1px; }
 .hours button.cell { width: 1.5rem; height: 1.5rem; }
 button.cell:is([data-state="Partial"], [data-state="Complete"], [data-state="Missed"], [data-state="Paused"]) { border-width: 0; }

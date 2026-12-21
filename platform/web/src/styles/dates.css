@@ -28,6 +28,9 @@
 .date-grid [aria-current="date"] { border-color: var(--accent); font-weight: 680; }
 .date-grid [aria-pressed="true"], .date-grid [aria-pressed="true"]:not(:disabled):hover { background: var(--accent); color: var(--primary-text); }
 .date-grid > button:focus-visible { outline-offset: 0; }
+.date-grid > button:enabled:hover, .week-strip .week > button:enabled:hover {
+  outline: 2px solid var(--text); outline-offset: -2px;
+}
 
 .months { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16.5rem, 100%), 1fr)); align-items: stretch; gap: .75rem; }
 .report-month { min-width: 0; container-type: inline-size; }

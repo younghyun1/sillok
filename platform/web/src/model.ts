@@ -24,14 +24,14 @@ export type Cursor = { lane: number; updated: number; key: Ref } | { at: number;
 export type ParentCursor = { updated: number; item: string };
 export type ParentLookup = {
   archive: string; chosen: string | null; exclude: string[]; text: string; completed: boolean;
-  exact_task: boolean; after: ParentCursor | null;
+  exact_task: boolean; after: ParentCursor | null; number?: number;
 };
 type ParentLabel = { id: string; title: string; completed: boolean };
-export type Parents = { selected: ParentLabel | null; items: ParentLabel[]; next: ParentCursor | null };
+export type Parents = { selected: ParentLabel | null; items: ParentLabel[]; next: ParentCursor | null; pagination?: Pagination };
 export type Query = {
   area?: "summary" | "notes" | "history";
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;
-  view: Ref | null; only?: Ref | null; parent: Ref | null; after: Cursor | null; limit: number;
+  view: Ref | null; only?: Ref | null; parent: Ref | null; after: Cursor | null; limit: number; number?: number;
 };
 export type Outcome = { type: "done"; amount: number } | { type: "snooze"; until: string } | { type: "skip" | "undo" };
 export type Occasion = {
@@ -53,7 +53,9 @@ export type Card = {
 export type Activity = { operation: string; author: string; version: string; conflict: boolean };
 export type Tick = { activity?: Activity; can_undo: boolean; finished?: string; key: Ref; when: string; planned: Occasion | null; label: string };
 export type Relocate = { key: Ref; revision: string; zone: string; next_ms: number };
+export type Pagination = { number: number; pages: number; total: number };
 export type Page = {
+  pagination?: Pagination;
   empty?: { title: string; detail: string; offer_creation: boolean };
   compact: boolean | null;
   refresh_ms: number | null;
@@ -110,7 +112,7 @@ export type Change = { type: "trash"; base: string; item: string; reason: string
   | { type: "filter"; base: string | null; view: Filter }
   | { type: "forget"; base: string; view: string };
 export type Address = { account: string; device: string };
-export type Peer = { address: Address; role: Role; fingerprint: string; since: number; after: number };
+export type Peer = { issued?: number; address: Address; role: Role; fingerprint: string; since: number; after: number };
 export type Destination = {
   scope: Scope; pin: string; service: { generation: string; position: number } | null; queued: number;
   isolated: number; acknowledged: number; devices: number; applied: number; last_ms: number | null; error: string | null;
@@ -120,7 +122,7 @@ export type Offer = {
 };
 export type Connections = {
   origin: string | null; signed_in: boolean; online: boolean; quic: boolean; error: string | null;
-  fingerprint: string; archives: Destination[]; invitations: Offer[];
+  fingerprint: string; archives: Destination[]; invitations: Offer[]; empty: string[];
 };
 export type Inventory = {
   devices: { device: string; fingerprint: string; created_ms: number }[];

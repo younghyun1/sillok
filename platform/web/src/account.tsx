@@ -80,7 +80,21 @@ export function Account(props: { info: Connections; control: ControlAction }) {
 
   return <section class="panel stack">
     <div class="section-head"><h2>Account</h2><span>{location.host}</span></div>
-    <p>Sign in with a passkey or an account password and authenticator code. This browser cannot verify hybrid TLS negotiation. Use a native client for strict transport.</p>
+    <Show when={props.info.signed_in} fallback={
+      <p>Sign in to sync this browser. To open encrypted archives from another device, you’ll also need its approval.</p>
+    }>
+      <p>Signed in. Each archive needs a separate invitation. Verify again before sharing or accepting if you signed in over five minutes ago.</p>
+      <button class="outline" onClick={() => document.getElementById(props.info.invitations.length ? "invitations" : "this-device")?.scrollIntoView({ block: "start" })}>
+        {props.info.invitations.length ? "Review invitations (" + props.info.invitations.length + ")" : "Show this device’s code"}
+      </button>
+    </Show>
+    <Show when={app.sync.progress()}>{data => <div class="stack">
+      <label>Downloading encrypted history · {app.sync.summary()}
+        <progress value={data()[1]} max={Math.max(data()[2], 1)}></progress>
+      </label>
+      <small>Keep this tab open for faster sync. You can resume after unlocking.</small>
+    </div>}</Show>
+    <small>This browser cannot verify hybrid TLS negotiation. Use a native client for strict transport.</small>
     <a class="outline external" href="/signin/" target="_blank" rel="noopener noreferrer">Manage sign-in and recovery<Icon name={ExternalLink}/></a>
     <Show when={props.info.signed_in}><div class="actions">
       <button class="outline" onClick={() => void props.control({ action: "catch_up" })}><Icon name={RefreshCw}/>Sync now</button>

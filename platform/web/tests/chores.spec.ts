@@ -30,6 +30,17 @@ test("a single chore reveals gaps and opens only that timeline, including on a p
   await expect(calendar.locator('[data-mark="done"]').first()).toBeVisible();
   await expect(calendar.getByRole("button", { name: /Gap/ }).first()).toBeVisible();
   await expect(calendar.locator('button[tabindex="0"]')).toHaveCount(1);
+  const dates = calendar.getByRole("button");
+  for (const i of [0, 7, 8, 9, 10, 17, 16]) {
+    const date = dates.nth(i);
+    await date.hover();
+    await expect(date).toHaveAttribute("data-current", "true");
+    await expect(date).toHaveCSS("outline-width", "2px");
+    await expect(calendar.locator('button[data-current="true"]')).toHaveCount(1);
+  }
+  await heading.hover();
+  await expect(calendar.locator("button:hover")).toHaveCount(0);
+  await expect(dates.nth(16)).not.toHaveCSS("outline-width", "2px");
   if (shots) await page.screenshot({ path: shots + "/web-chore.png" });
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(heading).toBeVisible();
