@@ -30,12 +30,20 @@ export function ParentPicker(props: Props) {
   let trigger: HTMLButtonElement | undefined;
   let input: HTMLInputElement | undefined;
   let list: HTMLDivElement | undefined;
+  let enter: string | undefined;
 
   function reset(): void {
     setNumber(1);
   }
 
+  function pick(row: Parents["items"][number]): void {
+    setPage({ ...empty, selected: row });
+    props.change(row.id);
+    close();
+  }
+
   function close(): void {
+    enter = undefined;
     setOpen(false);
     setText("");
     reset();
@@ -46,7 +54,7 @@ export function ParentPicker(props: Props) {
     if (!busy()) setNumber(target);
   }
 
-  createEffect(() => [archive(), exclusion(), task()] as const, () => { reset(); setPage(empty); });
+  createEffect(() => [archive(), exclusion(), task()] as const, () => { enter = undefined; reset(); setPage(empty); });
   createEffect(() => ({
     archive: archive(), chosen: chosen(), exclude: exclusion(), text: text(), completed: completed(), exact_task: task(),
     after: null, number: number(), visible: open(), generation: app.state().generation,
@@ -63,11 +71,18 @@ export function ParentPicker(props: Props) {
       const exclude = request.exclude ? request.exclude.split(",") : [];
       void app.client.request("parents", { ...request, exclude }).then(result => {
         if (active) {
+          // Enter can arrive inside the debounce interval. Never accept a previous search's first row.
+          const first = result.items[0];
+          if (first && visible && enter === request.text && input === document.activeElement && input.value === enter) {
+            pick(first);
+            return;
+          }
+          enter = undefined;
           setPage(result);
           if (result.pagination) setNumber(result.pagination.number);
         }
       }).catch(reason => {
-        if (active) { setError(explain(reason)); setPage(empty); }
+        if (active) { enter = undefined; setError(explain(reason)); setPage(empty); }
       }).finally(() => { if (active) setBusy(false); });
     }, request.text && request.number === 1 ? 120 : 0);
     return () => { active = false; clearTimeout(timer); };
@@ -87,7 +102,9 @@ export function ParentPicker(props: Props) {
     if (event.key === "Enter" && event.target === input) {
       event.preventDefault();
       event.stopPropagation();
-      if (!busy()) rows[0]?.click();
+      if (event.repeat || !input) return;
+      if (busy()) enter = input.value;
+      else rows[0]?.click();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       (event.key === "ArrowDown" ? rows[index + 1] : rows[index - 1] ?? input)?.focus();
@@ -110,7 +127,12 @@ export function ParentPicker(props: Props) {
     <Show when={open()}>
       <div class="parent-results">
         <input type="search" aria-label="Find a parent" placeholder={task() ? "Objective title or item ID" : "Objective title or ID"}
-          ref={el => { input = el; }} value={text()} maxlength={128} onInput={event => { setText(event.currentTarget.value); reset(); }} />
+          ref={el => { input = el; }} value={text()} maxlength={128} onBlur={() => { enter = undefined; }}
+          onInput={event => {
+            enter = undefined;
+            const value = event.currentTarget.value;
+            if (value !== text()) { setBusy(true); setText(value); reset(); }
+          }} />
         <label class="check"><input type="checkbox" checked={completed()} onChange={event => {
           setCompleted(event.currentTarget.checked); reset();
         }} />Include completed</label>
@@ -120,7 +142,7 @@ export function ParentPicker(props: Props) {
           <div class="parent-matches" aria-busy={busy() ? "true" : "false"} ref={el => { list = el; }}>
             <For each={page().items}>{row =>
               <button type="button" class="parent-label" disabled={busy()} aria-pressed={chosen() === row.id ? "true" : "false"}
-                onClick={() => { setPage({ ...empty, selected: row }); props.change(row.id); close(); }}>
+                onClick={() => pick(row)}>
                 <span title={row.title}>{row.title}</span>
                 <Show when={row.completed}><small>Done</small></Show>
                 <Show when={row.id === chosen()}><Icon name={Check} size={15} /></Show>
