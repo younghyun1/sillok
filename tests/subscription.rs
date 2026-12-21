@@ -15,6 +15,51 @@ use std::{
 use uuid::Uuid;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
+/// Exercise the actual listener, including the pathname permission step on macOS.
+#[cfg(unix)]
+#[test]
+fn published_helper_endpoint_is_private_and_removed_on_drop() -> Result<()> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+
+    let id = Uuid::new_v4();
+    let (server, registration) = match Server::bind(id) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let marker = match socket::path(id, false) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let session = match files::header::<Session>(&marker) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let endpoint = marker.with_file_name(session.instance.simple().to_string());
+    let directory = match marker.parent() {
+        Some(value) => value,
+        None => return Err("missing session directory".into()),
+    };
+    for path in [directory, &marker, &endpoint] {
+        let metadata = match path.symlink_metadata() {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        assert_eq!(metadata.uid(), rustix::process::geteuid().as_raw());
+        assert_eq!(metadata.mode() & 0o077, 0);
+        if path == endpoint {
+            assert!(metadata.file_type().is_socket());
+            assert_eq!(metadata.mode() & 0o777, 0o600);
+        }
+    }
+    match registration.close() {
+        Ok(()) => {}
+        Err(error) => return Err(error.into()),
+    }
+    drop(server);
+    assert!(!marker.exists() && !endpoint.exists());
+    Ok(())
+}
+
 /// An extra request or a disconnected window can never hold a subscription indefinitely.
 #[test]
 fn closing_a_view_releases_its_generation_slot() -> Result<()> {

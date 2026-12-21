@@ -65,22 +65,57 @@ pub fn path(profile: Uuid, create: bool) -> Result<PathBuf, Error> {
     Ok(root.join(format!("{profile}.session")))
 }
 
-/// Only generated identifiers may form endpoints.
+/// Use exactly the same private directory and random name for bind and permission checks.
 #[cfg(unix)]
-fn name(session: &Session) -> Result<Name<'static>, Error> {
-    use interprocess::local_socket::GenericFilePath;
+fn endpoint_path(session: &Session) -> Result<PathBuf, Error> {
     let root = match directory(false) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let name = match root
-        .join(session.instance.simple().to_string())
-        .to_fs_name::<GenericFilePath>()
-    {
+    Ok(root.join(session.instance.simple().to_string()))
+}
+
+/// Only generated identifiers may form endpoints.
+#[cfg(unix)]
+fn name(session: &Session) -> Result<Name<'static>, Error> {
+    use interprocess::local_socket::GenericFilePath;
+    let path = match endpoint_path(session) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    match path.to_fs_name::<GenericFilePath>() {
+        Ok(value) => Ok(value),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Darwin cannot fchmod the unbound socket. The checked 0700 directory protects the
+/// pathname until chmod completes, before publishing the session or accepting clients.
+#[cfg(target_os = "macos")]
+fn protect_endpoint(session: &Session) -> Result<(), Error> {
+    use rustix::fs::{AtFlags, CWD, Mode, chmodat};
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+
+    let path = match endpoint_path(session) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let meta = match std::fs::symlink_metadata(&path) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    Ok(name)
+    if !meta.file_type().is_socket() || meta.uid() != rustix::process::geteuid().as_raw() {
+        return Err(denied());
+    }
+    match chmodat(
+        CWD,
+        &path,
+        Mode::RUSR | Mode::WUSR,
+        AtFlags::SYMLINK_NOFOLLOW,
+    ) {
+        Ok(()) => Ok(()),
+        Err(error) => Err(std::io::Error::from(error).into()),
+    }
 }
 
 #[cfg(windows)]
@@ -101,7 +136,7 @@ pub fn bind(session: &Session) -> Result<Listener, Error> {
         Err(error) => return Err(error),
     };
     let options = ListenerOptions::new().name(endpoint);
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "macos")))]
     let options = {
         use interprocess::os::unix::local_socket::ListenerOptionsExt;
         options.mode(0o600)
@@ -127,6 +162,10 @@ pub fn bind(session: &Session) -> Result<Listener, Error> {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    #[cfg(target_os = "macos")]
+    if let Err(error) = protect_endpoint(session) {
+        return Err(error);
+    }
     Ok(listener)
 }
 
