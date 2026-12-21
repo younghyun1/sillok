@@ -67,6 +67,10 @@ impl Vault {
                 };
                 Ok(Reply::Changed(generation))
             }
+            Request::Parents(input) => match self.parents(&input) {
+                Ok(page) => Ok(Reply::Parents(page)),
+                Err(error) => Err(error),
+            },
             Request::Page(query) => {
                 let page = match self.page(&query, now) {
                     Ok(value) => value,

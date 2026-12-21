@@ -43,6 +43,7 @@ pub enum Request {
     },
     ForgetDevice,
     Page(Query),
+    Parents(crate::vault::parents::Lookup),
     Travel {
         request: sillok_core::client::Relocate,
         apply: bool,
@@ -149,6 +150,7 @@ pub enum Reply {
     },
     Reminders(Vec<crate::vault::foreground::Prompt>),
     Page(Page),
+    Parents(crate::vault::parents::Matches),
     Report(Report),
     Detail(Box<Detail>),
     Snooze(crate::vault::snooze::Bounds),

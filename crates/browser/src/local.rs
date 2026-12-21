@@ -146,6 +146,7 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 | Request::Connections
                 | Request::Members(_)
                 | Request::Page(_)
+                | Request::Parents(_)
                 | Request::Report { .. }
                 | Request::Detail(_)
                 | Request::History { .. }

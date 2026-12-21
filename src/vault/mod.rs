@@ -64,6 +64,9 @@ pub mod outcomes;
 pub mod page;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod paging_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod parent_tests;
+pub mod parents;
 pub mod patch;
 pub mod plans;
 mod preferences;
