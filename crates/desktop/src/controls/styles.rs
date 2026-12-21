@@ -3,7 +3,7 @@
 use super::palette::colors;
 use iced::{
     Border, Color, Theme,
-    widget::{button as press, container, text_input},
+    widget::{button as press, container, text_editor, text_input},
 };
 
 /// Actions have a stable hit area even while the underlying model is busy.
@@ -84,6 +84,23 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
         placeholder: c.soft,
         value: c.text,
         selection: c.accent.scale_alpha(0.2),
+    }
+}
+
+/// Use the same focus ring and contrast as the adjacent single-line title.
+pub fn body(theme: &Theme, status: text_editor::Status) -> text_editor::Style {
+    let colors = colors(theme);
+    let edge = match status {
+        text_editor::Status::Focused { .. } => border(colors.accent, 2., 8.),
+        text_editor::Status::Hovered => border(colors.soft, 1., 8.),
+        _ => border(colors.soft.scale_alpha(0.68), 1., 8.),
+    };
+    text_editor::Style {
+        background: colors.paper.into(),
+        border: edge,
+        placeholder: colors.soft,
+        value: colors.text,
+        selection: colors.accent.scale_alpha(0.2),
     }
 }
 

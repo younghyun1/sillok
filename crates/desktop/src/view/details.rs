@@ -198,6 +198,7 @@ fn editor<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
             body_label,
             iced::widget::text_editor(&app.body)
                 .id("body")
+                .style(styles::body)
                 .placeholder("Add details, steps or context…")
                 .on_action(Ui::Body)
                 .key_binding(crate::app::body::binding)

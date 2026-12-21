@@ -6,7 +6,7 @@ use crate::controls::{
     styles,
 };
 use iced::{
-    Center, Fill,
+    Center, Fill, Shrink,
     widget::{
         canvas, column, container, responsive, row, scrollable,
         scrollable::{Direction, Scrollbar},
@@ -15,9 +15,9 @@ use iced::{
 };
 
 /// Use the actual inner viewport. Sidebar visibility and zoom change its width independently.
-pub(super) fn view(grid: Grid<'_>, months: bool) -> View<'_> {
+pub(super) fn view(grid: Grid<'_>, months: bool, width: f32) -> View<'_> {
     if months && !grid.short() {
-        return cards(grid);
+        return cards(grid, width);
     }
     let height = grid.size(0.).height;
     let days = responsive(move |viewport| {
@@ -49,9 +49,20 @@ pub(super) fn view(grid: Grid<'_>, months: bool) -> View<'_> {
     row![names, frame].into()
 }
 
+const SPACE: f32 = 10.;
+
+/// Reserve at least 31 logical pixels per date. A typical thirteen-week range fits in one row.
+fn columns(width: f32) -> usize {
+    const MIN: f32 = 7. * 31. + 16.;
+    (((width + SPACE) / (MIN + SPACE)) as usize).max(1)
+}
+
 /// Keep a month's weeks horizontal. Split mark slices at the same offsets as the civil dates.
-fn cards(grid: Grid<'_>) -> View<'_> {
-    let mut months = iced::widget::Row::new().spacing(12);
+fn cards(grid: Grid<'_>, width: f32) -> View<'_> {
+    let mut months = iced::widget::Grid::new()
+        .spacing(SPACE)
+        .height(Shrink)
+        .columns(columns(width));
     let mut start = 0;
     while let Some(first) = grid.rows.get(start) {
         let count = grid.rows[start..]
@@ -65,14 +76,31 @@ fn cards(grid: Grid<'_>) -> View<'_> {
             ..grid
         };
         let title = heading(first.date.strftime("%B %Y").to_string(), 14);
-        let calendar = canvas(part).width(Fill).height(TOP + PITCH * 6.);
+        let calendar = canvas(part).width(Fill).height(part.size(0.).height);
         months = months.push(
             container(column![title, calendar].spacing(7))
-                .width(282)
-                .padding(9)
+                .width(Fill)
+                .padding(8)
                 .style(styles::surface),
         );
         start = end;
     }
-    months.wrap().vertical_spacing(12).into()
+    months.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_fits_the_available_width_as_the_inspector_opens() {
+        assert_eq!(columns(982.), 4);
+        assert_eq!(columns(982. - 378.), 2);
+        assert_eq!(columns(332.), 1);
+        for width in 233..=2400 {
+            let count = columns(width as f32) as f32;
+            let pitch = ((width as f32 - (count - 1.) * SPACE) / count - 16.) / 7.;
+            assert!(pitch >= 31.);
+        }
+    }
 }

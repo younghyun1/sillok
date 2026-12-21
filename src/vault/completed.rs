@@ -30,6 +30,18 @@ WHEN ledger_legacy_id IS NULL THEN json_extract(CAST(ledger_body AS TEXT),'$.cha
 ELSE (SELECT json_extract(event_json,'$.kind.status') FROM event WHERE event_id=ledger_legacy_id)='completed'
 END";
 
+/// Translate legacy event kinds only when displaying them. The signed history keeps its original names.
+pub(super) fn work_label(label: &str) -> Option<&'static str> {
+    match label {
+        "objective_added" | "task_recorded" => Some("Created"),
+        "record_amended" => Some("Edited"),
+        "record_retracted" => Some("Moved to Trash"),
+        "record_restored" => Some("Restored"),
+        "record_moved" => Some("Moved"),
+        _ => None,
+    }
+}
+
 /// An undo updates the summary while preserving the former transition in the timeline.
 pub(super) fn caption(label: &str, before: bool, after: Option<bool>) -> (&str, bool) {
     match (label, before, after) {
@@ -37,11 +49,31 @@ pub(super) fn caption(label: &str, before: bool, after: Option<bool>) -> (&str, 
         ("Done", _, _) => ("Earlier check-in", false),
         (_, false, Some(true)) => ("Completed", true),
         (_, true, Some(false)) => ("Reopened", false),
-        ("objective_added" | "task_recorded", ..) => ("Created", false),
-        ("record_amended", ..) => ("Edited", false),
-        ("record_retracted", ..) => ("Moved to Trash", false),
-        ("record_restored", ..) => ("Restored", false),
-        ("record_moved", ..) => ("Moved", false),
-        _ => (label, false),
+        _ => match work_label(label) {
+            Some(name) => (name, false),
+            None => (label, false),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translated_kinds_do_not_override_a_more_specific_transition() {
+        assert_eq!(work_label("objective_added"), Some("Created"));
+        assert_eq!(work_label("task_recorded"), Some("Created"));
+        assert_eq!(work_label("record_moved"), Some("Moved"));
+        assert_eq!(work_label("Done"), None);
+        assert_eq!(caption("record_amended", false, None), ("Edited", false));
+        assert_eq!(
+            caption("record_amended", false, Some(true)),
+            ("Completed", true)
+        );
+        assert_eq!(
+            caption("record_amended", true, Some(false)),
+            ("Reopened", false)
+        );
     }
 }

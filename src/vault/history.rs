@@ -53,7 +53,7 @@ impl Vault {
         };
         let mut entries = Vec::new();
         for row in rows {
-            let (sequence, id, author, ms, label, conflict) = match row {
+            let (sequence, id, author, ms, mut label, conflict) = match row {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
@@ -61,6 +61,9 @@ impl Vault {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
+            if let Some(name) = super::completed::work_label(&label) {
+                label.replace_range(.., name);
+            }
             entries.push((
                 sequence,
                 Entry {

@@ -19,7 +19,7 @@ use sillok_core::{
 };
 
 /// Display a denominator only after all pages arrive.
-pub fn view(app: &App) -> View<'_> {
+pub fn view(app: &App, width: f32) -> View<'_> {
     let mut ranges = Row::new().spacing(6);
     for (days, label) in [
         (7, "Week"),
@@ -80,7 +80,7 @@ pub fn view(app: &App) -> View<'_> {
         if let Some(chore) = selected {
             body = body.push(chores::focused(app, chore));
             if !app.table {
-                body = body.push(calendar(app, report, selected));
+                body = body.push(calendar(app, report, selected, width));
             }
         } else {
             body = body.push(labelled("Task details", Ui::Open(key), Kind::Outline));
@@ -151,7 +151,7 @@ pub fn view(app: &App) -> View<'_> {
         body = body.push(table(report, selected));
     } else {
         if selected.is_none() {
-            body = body.push(calendar(app, report, None));
+            body = body.push(calendar(app, report, None, width));
         }
         body = body
             .push(heading("By weekday and hour", 16))
@@ -174,6 +174,7 @@ fn calendar<'a>(
     app: &App,
     report: &'a Report,
     selected: Option<&'a sillok_core::chores::Chore>,
+    width: f32,
 ) -> View<'a> {
     let grid = Grid {
         rows: &report.days,
@@ -181,7 +182,8 @@ fn calendar<'a>(
         sunday: app.preferences.sunday,
         today: app.today(),
     };
-    let chart = super::calendar::view(grid, app.months);
+    // Subtract the scroll content's inline padding before selecting the column count.
+    let chart = super::calendar::view(grid, app.months, width - 10.);
     let title = if selected.is_some() {
         "Chore calendar"
     } else {

@@ -170,9 +170,17 @@ pub(crate) fn activity(
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let label: String = match row.get(2) {
-            Ok(value) => value,
+        let label = match row.get_ref(2) {
+            Ok(ValueRef::Text(bytes)) => match std::str::from_utf8(bytes) {
+                Ok(value) => value,
+                Err(_) => return Err(Domain::Reference.into()),
+            },
+            Ok(_) => return Err(Domain::Reference.into()),
             Err(error) => return Err(error.into()),
+        };
+        let caption = match super::completed::work_label(label) {
+            Some(display) => display,
+            None => label,
         };
         recent.push(Tick {
             activity: None,
@@ -181,10 +189,7 @@ pub(crate) fn activity(
             when,
             can_undo: false,
             planned: None,
-            label: format!(
-                "{label} · {}",
-                card.title.chars().take(128).collect::<String>()
-            ),
+            label: format!("{caption} · {:.128}", card.title),
         });
     }
     let condensed = super::journal::merge(timeline, recent);

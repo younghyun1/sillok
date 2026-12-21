@@ -19,6 +19,9 @@ use iced::{
 use sillok_core::client::Pane;
 use sillok_forms::edit::Creation;
 
+const SIDEBAR: u16 = 192;
+const INSPECTOR: u16 = 378;
+
 /// Select only the current screen. Locked views hold no dormant task widgets.
 pub fn view(app: &App) -> View<'_> {
     if app.session.is_none() {
@@ -61,7 +64,7 @@ pub fn view(app: &App) -> View<'_> {
     if app.size.width < 1080. || app.panel == Panel::Menu {
         return main.into();
     }
-    let side = container(library::sidebar(app)).width(192);
+    let side = container(library::sidebar(app)).width(f32::from(SIDEBAR));
     if app.preferences.rtl {
         row![main, side].into()
     } else {
@@ -102,7 +105,13 @@ fn workspace(app: &App) -> View<'_> {
     let pad = if app.size.width < 600. { 12 } else { 24 };
     let insights = app.query.pane == Pane::Insights;
     let middle = if insights {
-        insights::view(app)
+        let nav = if app.size.width >= 1080. { SIDEBAR } else { 0 };
+        let editor = if app.panel == Panel::Editor {
+            INSPECTOR
+        } else {
+            0
+        };
+        insights::view(app, app.size.width - f32::from(nav + editor + pad * 2))
     } else {
         agenda::view(app)
     };
@@ -111,7 +120,7 @@ fn workspace(app: &App) -> View<'_> {
         .height(Fill)
         .width(Fill);
     let side = match app.panel {
-        Panel::Editor => Some(container(details::view(app)).width(378)),
+        Panel::Editor => Some(container(details::view(app)).width(f32::from(INSPECTOR))),
         _ if app.size.width >= 820. && !insights && app.query.pane != Pane::Journal => {
             Some(container(timeline::view(app)).width((app.size.width * 0.24).clamp(264., 360.)))
         }
