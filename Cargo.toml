@@ -173,9 +173,8 @@ uuid = { workspace = true, features = ["js"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["wasm-bindgen", "cache", "uuid", "limits", "functions", "serialize", "modern_sqlite"] }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_vendor = "apple")))'.dependencies]
-openssl-sys = "0.9.119"
-
-[target.'cfg(any(windows,target_os = "android"))'.dependencies]
+# A system AWS-LC can add its own libcrypto.so ahead of OpenSSL. Registry
+# installs do not inherit our workspace environment. Link OpenSSL statically.
 openssl-sys = { version = "0.9.119", features = ["vendored"] }
 
 [target.'cfg(unix)'.dependencies]

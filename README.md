@@ -14,7 +14,7 @@ Open **Insights → Chore check-ins** to see which days went by without a check-
 
 ## Try the desktop
 
-Use a checkout of the `v2.0.0` tag. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl and your platform's development libraries. Linux needs OpenSSL headers and pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
+Use a checkout of the `v2.0.0` tag. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl, Make and your platform's development libraries. Linux needs pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
 
 ### Build for this machine
 
