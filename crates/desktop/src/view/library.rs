@@ -52,7 +52,8 @@ pub fn current(app: &App) -> &str {
             return view.name.as_ref();
         }
     }
-    if app.query.only.is_some() {
+    // A date keeps the selected item for its timeline, even after leaving Insights.
+    if app.query.pane == Pane::Insights && app.query.only.is_some() {
         "Task trend"
     } else if app.query.parent.is_some() {
         "Children"

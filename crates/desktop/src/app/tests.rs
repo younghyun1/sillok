@@ -278,6 +278,12 @@ fn gap_drill_down_keeps_the_selected_window_and_filters() {
     app.query.text = "breakfast".into();
     app.query.date = end;
     drop(app.navigate(Ui::Chore(Some(key))));
+    assert_eq!(crate::view::library::current(&app), "Task trend");
+    drop(app.navigate(Ui::Date(app.today())));
+    assert_eq!(crate::view::library::current(&app), "Today");
+    assert_eq!(app.query.only, Some(key));
+    drop(app.navigate(Ui::Chore(Some(key))));
+    assert_eq!(app.query.date, end);
     drop(app.navigate(Ui::Date(date(2026, 11, 5))));
     assert_eq!(app.query.pane, Pane::Today);
     assert_eq!(app.query.only, Some(key));
