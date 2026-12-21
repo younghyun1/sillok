@@ -145,6 +145,18 @@ impl Vault {
                 return Ok(());
             }
         };
+        match self.empty_slot(slot) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Error::operation(
+                "nonempty_archive",
+                "An existing archive cannot be replaced. Choose a new vault or a separate list.",
+            )),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// An empty-looking list can still have private drafts, history or a remote identity.
+    pub(super) fn empty_slot(&self, slot: uuid::Uuid) -> Result<bool, Error> {
         let used: bool = match self.conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM ledger WHERE ledger_archive_id=?1)
             OR EXISTS(SELECT 1 FROM membership WHERE membership_archive_id=?1)
@@ -156,13 +168,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        if used {
-            return Err(Error::operation(
-                "nonempty_archive",
-                "An existing archive cannot be replaced. Choose a new vault or a separate list.",
-            ));
-        }
-        Ok(())
+        Ok(!used)
     }
 
     /// Subsequent signed rotations follow the invitation epoch before any new events are downloaded.

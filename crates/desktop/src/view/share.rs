@@ -86,7 +86,7 @@ pub fn view(app: &App) -> View<'_> {
         .push(rule::horizontal(1));
     if !form.approval.is_empty() {
         body=body.push(heading("Membership verification",16))
-            .push(small("Pass this code to the new member over a trusted channel. It identifies this specific invitation."))
+            .push(small("Send the code and archive name over a trusted channel. In the receiving browser, open Settings, then Invitations. Paste the code into Approval code."))
             .push(row![labelled("Copy verification code",L(CopyApproval),Kind::Primary),labelled("Dismiss",L(ClearCode),Kind::Quiet)].spacing(6).wrap());
     }
     body.push(match form.tab {
@@ -166,7 +166,7 @@ fn account<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
                 else {"Live on HTTP/2. No idle polling."}));
         }
         body = body.push(small(
-            "Publish each archive separately. Invitations and device access stay independent.",
+            "To connect a browser, choose Archives, then Add my other device for each archive. Verify again before sharing if you signed in over five minutes ago.",
         ));
     }
     if !c.signed_in || c.error.as_deref() == Some("sign_in") {

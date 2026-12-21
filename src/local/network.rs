@@ -128,6 +128,9 @@ pub struct Connections {
     pub fingerprint: String,
     pub archives: Vec<Destination>,
     pub invitations: Vec<Offer>,
+    /// Built-in archives that are still eligible for an incoming invitation.
+    #[serde(default)]
+    pub empty: Vec<Uuid>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -162,6 +165,9 @@ pub struct Offer {
 
 #[derive(Serialize, Deserialize)]
 pub struct Peer {
+    /// Present only for the device that signed the current membership.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued: Option<i64>,
     pub address: Address,
     pub role: Role,
     pub fingerprint: String,

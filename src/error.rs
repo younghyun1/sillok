@@ -113,6 +113,7 @@ impl SillokError {
             Self::RecordNotFound(_) => "record_not_found",
             Self::RecordRetracted(_) => "record_retracted",
             Self::Busy(_) => "store_busy",
+            Self::Sqlite(e) if e.sqlite_error_code() == Some(ErrorCode::DiskFull) => "storage_full",
             Self::Sqlite(_) => "store_error",
             Self::Io(_) => "io_error",
             Self::Json(_) => "json_error",

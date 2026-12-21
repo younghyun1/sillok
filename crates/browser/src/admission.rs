@@ -27,7 +27,7 @@ pub(crate) struct Join {
 pub(crate) enum Grant {
     Find(Join),
     Discover(Head, Option<Join>),
-    Previous(History),
+    Previous(Box<History>),
     Ready(Enrollment),
 }
 
@@ -108,12 +108,12 @@ impl Flow {
                 }
                 self.enroll(
                     vault,
-                    History {
+                    Box::new(History {
                         intro,
                         accept,
                         past: Vec::new(),
                         bytes: 0,
-                    },
+                    }),
                 )
             }
             Grant::Previous(mut history) => {
@@ -147,7 +147,7 @@ impl Flow {
     }
 
     /// Fetch only the authorized epochs, then validate the complete chain before sending acceptance.
-    fn enroll(&mut self, vault: &mut Vault, history: History) -> Result<String> {
+    fn enroll(&mut self, vault: &mut Vault, history: Box<History>) -> Result<String> {
         let head = history.intro.head;
         if history.past.len() < (head.joined - head.since) as usize {
             let epoch = head.since + history.past.len() as i64;

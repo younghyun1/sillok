@@ -90,6 +90,7 @@ pub enum Link {
     Inventory,
     CopyDevice,
     CopyApproval,
+    CopyCurrent,
     ClearCode,
 }
 
@@ -221,6 +222,27 @@ impl Share {
             }
         }
         self.qr = Some(Handle::from_rgba(size as u32, size as u32, rgba));
+    }
+
+    /// Rebuild the public approval only for a pending invitation signed on this device.
+    pub fn current_approval(&self) -> Option<Approval<'_>> {
+        let (Some(info), Some(dest)) = (&self.info, self.destination()) else {
+            return None;
+        };
+        if dest.service.is_none()
+            || dest.devices >= self.peers.len() as i64
+            || !self
+                .peers
+                .iter()
+                .any(|p| p.issued == Some(dest.scope.epoch) && p.fingerprint == info.fingerprint)
+        {
+            return None;
+        }
+        Some(Approval {
+            stream: dest.scope.stream,
+            issuer: &info.fingerprint,
+            pin: &dest.pin,
+        })
     }
 
     /// Resolve the current target from the latest local view.

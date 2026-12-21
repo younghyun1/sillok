@@ -22,6 +22,9 @@ struct Request<'a> {
     method: &'static str,
     body: Option<&'a str>,
     limit: usize,
+    /// Local-only counters from the last committed cursor. No task content crosses the UI boundary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    progress: Option<(uuid::Uuid, i64, i64)>,
 }
 
 #[derive(Serialize)]
@@ -75,7 +78,7 @@ impl Flow {
                 Next::Heads => self.heads(vault, body),
             };
             return match outcome {
-                Err(_) if self.round.active.is_some() => self.hold(vault),
+                Err(error) if self.round.active.is_some() => self.hold(vault, error.hold_code()),
                 other => other,
             };
         }
@@ -123,7 +126,14 @@ impl Flow {
         if limit > SNAPSHOT_LIMIT + 2 * 1024 * 1024 || self.waiting.is_some() {
             return Err(Error::Limit);
         }
+        let progress = match &next {
+            Next::Changes(Page::Receive(pin, through, _)) => {
+                Some((pin.scope.archive, pin.cursor.position, *through))
+            }
+            _ => None,
+        };
         let result = match encode(&Request {
+            progress,
             path,
             method,
             body,

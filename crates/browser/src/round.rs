@@ -24,7 +24,7 @@ pub(crate) struct Round {
     pub blocked: bool,
     pub active: Option<Uuid>,
     remaining: std::vec::IntoIter<Head>,
-    held: bool,
+    held: Option<&'static str>,
 }
 
 impl Round {
@@ -59,12 +59,12 @@ impl Flow {
     }
 
     /// Give unrelated archives progress if a response for this one does not verify.
-    pub fn hold(&mut self, vault: &mut Vault) -> Result<String> {
-        match self.finish_one(vault, Some("verification_failed")) {
+    pub fn hold(&mut self, vault: &mut Vault, code: &'static str) -> Result<String> {
+        match self.finish_one(vault, Some(code)) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        self.round.held = true;
+        self.round.held = Some(code);
         self.next(vault)
     }
 
@@ -99,17 +99,17 @@ impl Flow {
                     Ok(_) => {}
                     Err(error) => return Err(error),
                 },
-                Err(_) => {
-                    match self.finish_one(vault, Some("verification_failed")) {
+                Err(failure) => {
+                    let code = failure.hold_code();
+                    match self.finish_one(vault, Some(code)) {
                         Ok(_) => {}
                         Err(error) => return Err(error),
                     }
-                    self.round.held = true;
+                    self.round.held = Some(code);
                 }
             }
         }
-        let error = self.round.held.then_some("verification_failed");
-        match vault.connected(true, error) {
+        match vault.connected(true, self.round.held) {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
         }

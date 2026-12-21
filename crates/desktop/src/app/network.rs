@@ -204,6 +204,13 @@ impl App {
             }
             Link::Back => {}
             Link::CopyDevice => return iced::clipboard::write(form.device.clone()),
+            Link::CopyCurrent => match form.current_approval() {
+                Some(code) => {
+                    let copy = iced::clipboard::write(code.code());
+                    return Task::batch([copy, self.toast("Verification code copied", None)]);
+                }
+                None => return self.fail("Check the current invitation on the sending device."),
+            },
             Link::CopyApproval => return iced::clipboard::write(form.approval.clone()),
             Link::ClearCode => {
                 form.approval.clear();

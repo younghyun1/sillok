@@ -55,6 +55,11 @@ pub fn view<'a>(app: &'a App, c: &'a Connections) -> View<'a> {
             ));
         if let Some(d) = dest.filter(|d| d.service.is_some()) {
             body = body.push(receipts(app, d));
+            if form.approval.is_empty() && form.current_approval().is_some() {
+                body = body
+                    .push(small("For the latest invitation to this archive, paste this code into Invitations on the receiving device."))
+                    .push(labelled("Copy verification code", L(CopyCurrent), Kind::Outline));
+            }
             for (index, p) in form.peers.iter().enumerate() {
                 let mine = p.address.device == state.device;
                 let label = if mine {

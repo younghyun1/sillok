@@ -31,6 +31,19 @@ pub(crate) enum Error {
     Wire(#[from] sillok_wire::Error),
 }
 
+#[cfg(target_arch = "wasm32")]
+impl Error {
+    /// Capacity failures must never ask the user to re-verify or replace a valid grant.
+    pub(crate) fn hold_code(&self) -> &'static str {
+        match self {
+            Self::Vault(error) if error.code() == "storage_full" => "storage_full",
+            Self::Vault(error) if error.code() == "store_error" => "store_error",
+            Self::Limit => "limit_exceeded",
+            _ => "verification_failed",
+        }
+    }
+}
+
 impl From<&'static str> for Error {
     fn from(text: &'static str) -> Self {
         Self::Form(text)
