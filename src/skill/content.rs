@@ -22,7 +22,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Trigger text agents use to decide when to load the skill. It is written
 /// as a plain YAML scalar, so it must not contain `: ` or ` #`.
-const DESCRIPTION: &str = "Sillok work chronicle. Load at the start of every session, before any substantive work; covers resuming with `sillok status`, recording objectives, tasks, and corrections, reading days and history, querying, and Git sync. Requires `sillok` on PATH.";
+const DESCRIPTION: &str = "Load at the start of every session unless the project opts out of Sillok. Use the sillok CLI to resume repository work, track objectives, tasks and corrections, read daily activity and history, and check encrypted vault access and sync.";
 
 const VERSION_KEY: &str = "  sillok-version: ";
 const DIGEST_KEY: &str = "  sillok-digest: ";
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn edits_and_foreign_files_are_detected() {
-        let edited = render().replace("Record as you go", "Record whenever");
+        let edited = format!("{}\nPersonal notes.\n", render());
         assert_eq!(inspect(&edited).map(|stamp| stamp.pristine), Some(false));
         assert_eq!(inspect("---\nname: sillok\n---\n\nHand written.\n"), None);
         assert_eq!(inspect("# No frontmatter\n"), None);

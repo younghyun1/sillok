@@ -242,7 +242,7 @@ mod tests {
         let foreign = dir_target(&dir.path().join("foreign"));
         let absent = dir_target(&dir.path().join("absent"));
         let older = content::render_as("0.0.1");
-        let hand_edit = older.replace("Record as you go", "Record whenever");
+        let hand_edit = format!("{older}\nPersonal notes.\n");
         let future = content::render_as("999.0.0");
         write(&stale.path, &older);
         write(&edited.path, &hand_edit);
