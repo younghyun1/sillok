@@ -49,5 +49,7 @@ test("an outline starts fresh on a new scope and never conceals search or saved 
     assert.equal(firstPage(old, input, false).outline, null);
   }
   assert.equal(firstPage(old, {}, true).outline, null);
-  assert.equal(firstPage(old, { pane: "today" }, false).outline, null);
+  assert.deepEqual(firstPage(old, { pane: "today" }, false).outline, { expanded: [], preview: true });
+  assert.equal(firstPage(old, { pane: "today" }, true).outline, null);
+  assert.equal(firstPage(old, { pane: "upcoming" }, false).outline, null);
 });

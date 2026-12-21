@@ -1,0 +1,26 @@
+/* Keep the selector visible while a long configuration panel scrolls. */
+.page.settings { max-width: 60rem; container: settings / inline-size; gap: .75rem; }
+.settings-body {
+  display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start;
+  gap: clamp(.875rem, 2.5vw, 2rem); min-width: 0;
+}
+.settings-nav, .settings-choose {
+  position: sticky; top: calc(5rem + env(safe-area-inset-top)); align-self: start;
+  background: var(--canvas); z-index: 1;
+}
+.settings-nav { max-height: calc(100dvh - 6rem - env(safe-area-inset-top)); overflow-y: auto; padding: .25rem; }
+.settings-nav .tag { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.settings-choose { display: none; }
+.settings-detail, .settings-detail > * { min-width: 0; }
+.settings-detail [hidden] { display: none; }
+.settings-detail .segments { flex-wrap: wrap; }
+.settings-detail .panel { overflow-wrap: anywhere; }
+@container settings (width < 43rem) {
+  .settings-body { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+  .settings-nav { display: none; }
+  .settings-choose { display: grid; gap: .375rem; padding: .375rem 0 .625rem; }
+  .settings-choose select { width: 100%; }
+}
+@media (max-height: 30rem) {
+  .settings-choose { position: static; }
+}

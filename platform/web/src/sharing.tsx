@@ -3,7 +3,6 @@ import type { Access, Archive, Connections, Peer, Role } from "./model.ts";
 import { Devices } from "./devices.tsx";
 import type { ControlAction } from "./account.tsx";
 import { Pairing, recipient } from "./pairing.tsx";
-import { Invitations } from "./invitations.tsx";
 import { explain } from "./ui.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
@@ -11,6 +10,20 @@ type Props = { info: Connections; control: ControlAction };
 const permission: Record<Access, string> = {
   current: "Current items and future changes", full: "Full history", new: "New items in a separate list",
 };
+
+/** Only create a device QR code while this panel is visible. */
+export function ThisDevice(props: Props) {
+  const app = useWorkspace();
+  const code = () => ["sillok2", "device", app.state().account, app.state().device, props.info.fingerprint].join("/");
+  return <>
+    <section class="panel stack" id="this-device">
+      <h2>This device</h2>
+      <small>On your other device, open Accounts and archives, choose Archives, then select the archive and Add my other device. Paste this public code there. Repeat for each archive.</small>
+      <Pairing value={code()} />
+    </section>
+    <Devices control={props.control} />
+  </>;
+}
 
 export function Sharing(props: Props & { pending: boolean }) {
   const app = useWorkspace();
@@ -24,7 +37,6 @@ export function Sharing(props: Props & { pending: boolean }) {
     const signer = peers().find(p => p.issued === d.scope.epoch && p.address.device === app.state().device);
     return signer ? ["sillok2", "grant", d.scope.stream, signer.fingerprint, d.pin].join("/") : undefined;
   };
-  const code = () => ["sillok2", "device", app.state().account, app.state().device, props.info.fingerprint].join("/");
 
   createEffect(() => ({ key: selected(), epoch: dest()?.scope.epoch, service: !!dest()?.service }), value => {
     let active = true;
@@ -35,22 +47,13 @@ export function Sharing(props: Props & { pending: boolean }) {
   });
 
   return <>
-    <Show when={props.info.invitations.length > 0}>
-      <Invitations info={props.info} control={props.control} pending={props.pending} />
-    </Show>
-    <section class="panel stack" id="this-device">
-      <h2>This device</h2>
-      <small>On your other device, open Accounts and archives, choose Archives, then select the archive and Add my other device. Paste this public code there. Repeat for each archive.</small>
-      <Pairing value={code()} />
-    </section>
-    <Devices control={props.control}/>
     <section class="panel stack">
       <h2>Archives and access</h2>
       <label>Archive<select value={selected()} onChange={e => setSelected(e.currentTarget.value)}>
         <For each={app.state().archives}>{a => <option value={a.scope.archive}>{a.name} · {a.kind}</option>}</For>
       </select></label>
       <Show when={dest()?.service} fallback={
-        <><small>Publishing uploads this local archive. To bring in an existing archive, use This device and Invitations above.</small>
+        <><small>Publishing uploads this local archive. To bring in an existing archive, choose This device, then Invitations.</small>
         <button class="outline" disabled={archive()?.role !== "owner"} onClick={() => void props.control(
           { action: "publish", archive: selected() },
           "Publish the encrypted history of " + archive()?.name + "? The service sees identifiers, timing and sizes."

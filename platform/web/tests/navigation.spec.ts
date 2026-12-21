@@ -189,6 +189,42 @@ async function child(page: Page, name: string, parent: string, objective = false
   await expect(title(page)).toHaveCount(0);
 }
 
+test("Today shows an open tree in the list, with a layout separate from All tasks", async ({ page }) => {
+  const tree = button(page, "Tree");
+  const list = button(page, "List");
+  const collapse = button(page, "Collapse all branches");
+  await expect(tree).toHaveAttribute("aria-pressed", "true");
+  await button(page, "All tasks").click();
+  await list.click();
+  await expect(list).toHaveAttribute("aria-pressed", "true");
+  await create(page, "Home project", true);
+  await child(page, "Measure the steps", "Home project");
+  await button(page, "Today").first().click();
+  await expect(tree).toHaveAttribute("aria-pressed", "true");
+  const visible = page.locator(".task[data-depth='1']").filter({ hasText: "Measure the steps" });
+  await expect(visible).toBeVisible();
+  await expect(button(page, "Collapse 1 subtask for Home project")).toBeVisible();
+  if (shots) await page.screenshot({ path: shots + "/web-today.png" });
+  await collapse.click();
+  await expect(visible).toHaveCount(0);
+  await button(page, "Expand 1 subtask for Home project").click();
+  await expect(visible).toBeVisible();
+  await list.click();
+  await expect(visible).toHaveCount(0);
+  await expect(page.getByText("Measure the steps", { exact: true }).first()).toBeVisible();
+  await tree.click();
+  await expect(visible).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await expect(list).toBeVisible();
+  await expect(tree).toBeVisible();
+  await expect(visible).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  if (shots) await page.screenshot({ path: shots + "/web-today-compact.png" });
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await button(page, "All tasks").click();
+  await expect(list).toHaveAttribute("aria-pressed", "true");
+});
+
 test("tree navigation follows visible parents and pages only their direct children", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await button(page, "All tasks").click();

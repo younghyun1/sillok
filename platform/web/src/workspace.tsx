@@ -2,7 +2,7 @@ import { createContext, createEffect, createSignal, lazy, Loading, onSettled, Sh
 import { createRouter, hashHistory } from "@solidjs/router";
 import type { Client } from "./client.ts";
 import { focusList, retainRow, sizes, type Turn } from "./paging.ts";
-import { firstPage } from "./hierarchy.ts";
+import { firstPage, initialOutline } from "./hierarchy.ts";
 import { preferences } from "./preferences.ts";
 import type { Card, Creation, Draft, Occasion, Outcome, Outline, Page, Patch, Query, Ref, State } from "./model.ts";
 import { civil, initial, nowTime, today, zone } from "./calendar.ts";
@@ -22,7 +22,7 @@ const Router = createRouter({ history: hashHistory(), routes: [
 ] });
 
 export type SessionProps = {
-  client: Client; initial: State; readonly: boolean;
+  client: Client; initial: State; readonly: boolean; until: number | undefined; unavailable: boolean;
   restrict: (state: State) => void;
   lock: (reason?: string, broadcast?: boolean) => void;
 };
@@ -145,7 +145,7 @@ function createWorkspace(props: SessionProps) {
     }
   }
 
-  function filter(input: Partial<Query>, flat = prefs().flatList): void {
+  function filter(input: Partial<Query>, flat = (input.pane ?? query().pane) === "today" ? prefs().flatToday : prefs().flatList): void {
     pending = undefined;
     if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
     if (input.only !== undefined && input.only !== query().only) setPage(undefined);
@@ -172,7 +172,7 @@ function createWorkspace(props: SessionProps) {
         (number === position.number && limit === input.limit)) return false;
     pending = undefined;
     moving = true;
-    setQuery({ ...input, after: null, number, limit, outline: input.outline ? { expanded: [] } : null });
+    setQuery({ ...input, after: null, number, limit, outline: input.outline ? initialOutline(input.pane) : null });
     return true;
   }
 
@@ -243,7 +243,11 @@ function createWorkspace(props: SessionProps) {
     setSaved(draft);
   }
 
-  createEffect(() => ({ input: query(), version: refresh() }), ({ input }) => { void snapshot(input); });
+  // Resolve the saved layout before the first page, without flashing a flat list first.
+  const [ready, setReady] = createSignal(false);
+  createEffect(() => ({ input: query(), version: refresh(), ready: ready() }), value => {
+    if (value.ready) void snapshot(value.input);
+  });
   // Recompute a visible schedule on the next slot or local midnight. Hidden tabs have no view timer.
   const [foreground, setForeground] = createSignal(!document.hidden);
   function clock(): void {
@@ -271,7 +275,11 @@ function createWorkspace(props: SessionProps) {
     client.update = reload;
     client.status = setSession;
     void client.request("resume", draftKey()).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
-    loadPreferences();
+    if (props.unavailable) fail("unlock_unavailable");
+    void loadPreferences().then(() => {
+      filter({});
+      setReady(true);
+    });
     return () => {
       ++revision;
       ++request;
@@ -280,7 +288,7 @@ function createWorkspace(props: SessionProps) {
     };
   });
 
-  return { client, sync, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
+  return { client, sync, foreground, readonly: props.readonly, until: props.until, lock: props.lock, session, refresh, reload, state, page, busy,
     range, setRange, through, setThrough,
     query, filter, turn, jump, disclose, chorePage, setChorePage, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
     act, snooze, setSnooze, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };

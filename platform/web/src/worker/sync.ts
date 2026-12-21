@@ -184,7 +184,10 @@ export class Sync {
     return this.#jobs.run(async () => {
       if (kind === "control" && !await this.#prepare()) throw new Error("sign_in_required");
       const exit = body && typeof body === "object" && "action" in body && body.action === "sign_out";
-      if (exit) this.#disconnect();
+      if (exit) {
+        this.#disconnect();
+        await this.#session.revoke();
+      }
       const { value, more } = await this.#drive(kind, body);
       if (kind === "exchange" || exit) this.foreground(true);
       if (more) this.wake(true);

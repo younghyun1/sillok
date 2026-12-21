@@ -51,6 +51,7 @@ export async function inspectBundle(page: Page): Promise<void> {
 export async function reopen(page: Page, secret: string, marker: string): Promise<void> {
   await page.reload();
   await page.getByLabel("Local password", { exact: true }).fill(secret);
+  await page.getByLabel("Keep unlocked on this browser").selectOption("0");
   const unlock = page.getByRole("button", { name: "Unlock", exact: true });
   await unlock.evaluate(element => element.addEventListener("click", () => performance.mark("unlock"), { once: true }));
   await unlock.click();

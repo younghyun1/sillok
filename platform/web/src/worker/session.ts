@@ -1,6 +1,8 @@
 import init, { Browser, Unlock } from "../wasm/sillok.js";
-import { demo, type Identify, type StateOfStorage } from "../messages.ts";
+import { demo, type Access, type Identify, type Opened, type StateOfStorage } from "../messages.ts";
 import type { State } from "../model.ts";
+import type { Lifetime } from "../lifetime.ts";
+import * as trust from "./trust.ts";
 import * as disk from "./database.ts";
 import { parseRoot, records, type Delta } from "./files.ts";
 
@@ -36,27 +38,44 @@ export async function inspect(): Promise<StateOfStorage> {
   }
 }
 
-async function resume(db: IDBDatabase, args: Identify): Promise<Browser> {
+/** Never create a vault during automatic resume. Require the current authenticated root,
+ * then open the same stream of blocks used for password unlock. */
+async function resume(db: IDBDatabase, args: Access): Promise<[Browser, Lifetime?]> {
   const root = await disk.metadata(db);
-  if (args.file) {
-    if (root) throw new Error("already_exists");
-    return fromFile(args, args.file, true);
+  if (!("resume" in args)) {
+    // A password, import or recovery attempt invalidates any prior automatic unlock.
+    await disk.replaceGrant(db);
+    if (args.file) {
+      if (root) throw new Error("already_exists");
+      return [await fromFile(args, args.file, true)];
+    }
+    if (!root) {
+      if (!args.recovery || args.previous) throw new Error("vault_unavailable");
+      return [new Browser(args.password, args.recovery)];
+    }
+    if (args.recovery && !args.previous) throw new Error("already_exists");
   }
-  if (!root) {
-    if (!args.recovery || args.previous) throw new Error("vault_unavailable");
-    return new Browser(args.password, args.recovery);
+  if (!root || parseRoot(root.raw).revision !== root.revision) throw new Error("storage_integrity");
+  let unlock: Unlock;
+  let lifetime: Lifetime | undefined;
+  if ("resume" in args) {
+    [unlock, lifetime] = await trust.reopen(db, args.resume, root.raw);
+  } else {
+    unlock = new Unlock(root.raw, args.password, args.previous, args.recovery);
   }
-  if (args.recovery && !args.previous) throw new Error("already_exists");
-  if (parseRoot(root.raw).revision !== root.revision) throw new Error("storage_integrity");
-  const unlock = new Unlock(root.raw, args.password, args.previous, args.recovery);
   try {
     if (unlock.total() !== root.total) throw new Error("storage_integrity");
-    for await (const [at, raw] of disk.blocks(db, root.total)) unlock.load(at, raw);
+    for await (const [at, raw] of disk.blocks(db, root.total)) {
+      if (at % 32 === 0) lifetime?.check();
+      unlock.load(at, raw);
+    }
+    lifetime?.check();
   } catch (error) {
     unlock.free();
     throw error;
   }
-  return unlock.finish(false);
+  const vault = unlock.finish(false);
+  return lifetime ? [vault, lifetime] : [vault];
 }
 
 /** Validate all blocks before importing. Read-only recovery never creates a new browser database. */
@@ -84,36 +103,57 @@ export class Session {
   #db: IDBDatabase | undefined;
   #release: (() => void) | undefined;
   #vault: Browser | undefined;
+  #lifetime: Lifetime | undefined;
   #export = "";
   readonly = false;
   failed = false;
 
+  /** Reject suspended or throttled workers before any new plaintext or network operation. */
+  check(): void { this.#lifetime?.check(); }
+
   get vault(): Browser {
+    this.check();
     if (!this.#vault || this.failed) throw new Error("vault_unavailable");
     return this.#vault;
   }
 
-  async unlock(args: Identify): Promise<State> {
+  async unlock(args: Access): Promise<Opened> {
     if (this.#vault || this.failed) throw new Error("already_exists");
     await init();
     try {
       if (demo) {
         this.#vault = Browser.example(Intl.DateTimeFormat().resolvedOptions().timeZone);
-      } else if (args.readonly && args.file) {
+      } else if ("readonly" in args && args.readonly && args.file) {
         this.#vault = await fromFile(args, args.file);
         this.readonly = true;
       } else {
         this.#release = await acquire();
         this.#db = await disk.connect();
-        this.#vault = await resume(this.#db, args);
+        [this.#vault, this.#lifetime] = await resume(this.#db, args);
       }
       await this.checkpoint();
       const response = JSON.parse(this.vault.dispatch("request", '{"request":"state"}')) as { payload: State };
-      return response.payload;
+      const opened: Opened = { state: response.payload, readonly: this.readonly };
+      if (this.#db && "hours" in args && args.hours && !args.recovery && !args.previous && !args.file && !args.readonly) {
+        try { this.#lifetime = await trust.issue(this.#db, this.vault, args.hours); }
+        catch {
+          // A missing CryptoKey store must never strand a password-unlocked vault.
+          await disk.replaceGrant(this.#db);
+          opened.unavailable = true;
+        }
+      }
+      this.check();
+      if (this.#lifetime) opened.grant = this.#lifetime.grant;
+      return opened;
     } catch (error) {
       this.close();
       throw error;
     }
+  }
+
+  /** Delete before account changes reach a durable checkpoint. Never renew the deadline. */
+  async revoke(): Promise<void> {
+    if (this.#lifetime && this.#db) await disk.replaceGrant(this.#db);
   }
 
   /** No network step or mutation can be acknowledged until its delta is durable. */
@@ -148,6 +188,7 @@ export class Session {
   close(): void {
     this.#vault?.free();
     this.#vault = undefined;
+    this.#lifetime = undefined;
     this.#db?.close();
     this.#db = undefined;
     this.#release?.();

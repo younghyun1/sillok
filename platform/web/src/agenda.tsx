@@ -146,6 +146,10 @@ export function Agenda() {
           <div class="empty">
             <Icon name={CircleCheckBig} size={32} /><h2>{app.page()?.empty?.title ?? "No items"}</h2>
             <p class="muted">{app.page()?.empty?.detail}</p>
+            <Show when={(app.query().pane === "today" || app.query().pane === "all") && !app.query().view &&
+              !app.query().parent && !app.query().only && !app.query().text}>
+              <button class="outline" onClick={() => app.filter({ pane: "history" })}>Browse all items including completed</button>
+            </Show>
             <Show when={!app.readonly && app.page()?.empty?.offer_creation}>
               <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add chore</button>
             </Show>

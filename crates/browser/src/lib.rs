@@ -14,6 +14,8 @@ mod changes;
 mod error;
 #[cfg(target_arch = "wasm32")]
 mod flow;
+#[cfg(any(target_arch = "wasm32", test))]
+mod lease;
 #[cfg(target_arch = "wasm32")]
 mod local;
 #[cfg(any(target_arch = "wasm32", test))]

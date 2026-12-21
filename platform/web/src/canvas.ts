@@ -9,7 +9,7 @@ import "./styles/canvas.css";
 async function launch(): Promise<void> {
   if (!demo) throw new Error("Example only.");
   const client = new Client();
-  const [state] = await Promise.all([
+  const [{ state }] = await Promise.all([
     client.call("unlock", { password: "", recovery: "", previous: "", readonly: false }),
     init(),
   ]);

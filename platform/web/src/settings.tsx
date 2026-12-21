@@ -1,15 +1,23 @@
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import { useNavigate } from "@solidjs/router";
-import { ArrowLeft, Download, ShieldCheck } from "lucide";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { Archive, ArrowLeft, Bell, Cloud, Download, Mail, Monitor, Palette, ShieldCheck, UserRound } from "lucide";
 import type { Result } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { Dialog, download, explain, Icon } from "./ui.tsx";
 import { Account, type ControlAction } from "./account.tsx";
-import { Sharing } from "./sharing.tsx";
+import { Sharing, ThisDevice } from "./sharing.tsx";
+import { Invitations } from "./invitations.tsx";
 import { vaultMiB } from "./worker/files.ts";
 import { demo, type Local } from "./messages.ts";
 import { today } from "./calendar.ts";
 
+const panels = [
+  ["account", "Account", UserRound], ["device", "This device", Monitor],
+  ["invitations", "Invitations", Mail], ["archives", "Archives", Archive],
+  ["appearance", "Appearance", Palette], ["reminders", "Reminders", Bell],
+  ["security", "Security", ShieldCheck], ["storage", "Offline storage", Cloud],
+] as const;
+type Section = typeof panels[number][0];
 type Prompt = { label: string; resolve: (answer: boolean) => void };
 
 export default function Settings() {
@@ -20,6 +28,22 @@ export default function Settings() {
   const [confirm, setConfirm] = createSignal<Prompt>();
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal("");
+  const location = useLocation();
+  const writable = !demo && !app.readonly;
+  const available = createMemo(() => panels.filter(([value]) => {
+    if (!writable) return value === "appearance";
+    if (value === "invitations" || value === "device" || value === "archives") return connection()?.signed_in;
+    return true;
+  }));
+  const section = () => available().find(([key]) => key === location.query["section"])?.[0] ??
+    (writable ? "account" : "appearance");
+  const count = () => connection()?.invitations.length ?? 0;
+  function show(key: Section): void {
+    if (section() === key) return;
+    setError("");
+    void navigate(key === "account" ? "/settings" : "/settings?section=" + key, { replace: true, scroll: false });
+    document.getElementById("content")?.scrollTo({ top: 0 });
+  }
   const labels = ["system", "light", "dark", "contrast"] as const;
 
   function ask(label: string): Promise<boolean> {
@@ -37,6 +61,10 @@ export default function Settings() {
     try {
       if (confirmation && !await ask(confirmation)) return;
       const result = await app.client.call("control", action);
+      if (action.action === "sign_out") {
+        app.lock("", true);
+        return result;
+      }
       app.reload();
       if (result.result === "done" && action.action !== "catch_up") app.say({ text: action.action === "accept"
         ? "Archive connected. Keep this tab open while its history downloads." : "Updated" });
@@ -51,8 +79,8 @@ export default function Settings() {
     finally { setPending(false); }
   };
 
-  createEffect(() => app.refresh(), () => {
-    if (demo || app.readonly) return;
+  createEffect(() => [app.refresh(), section()], () => {
+    if (!writable || section() !== "security") return;
     let active = true;
     void app.client.request("security", undefined).then(value => { if (active) setLayers(value); }).catch(app.fail);
     return () => { active = false; };
@@ -65,34 +93,86 @@ export default function Settings() {
       </button>
       <h1>Settings</h1>
     </div>
-    <section class="panel stack">
-      <h2>Appearance</h2>
-      <div class="segments"><For each={labels}>{theme => <button aria-pressed={app.prefs().theme === theme ? "true" : "false"}
-        onClick={() => app.appearance({ ...app.prefs(), theme })}>{theme === "contrast" ? "High contrast" : theme}</button>}</For></div>
-      <label class="check"><input type="checkbox" checked={app.prefs().compact}
-        onChange={e => app.appearance({ ...app.prefs(), compact: e.currentTarget.checked })} />Compact rows</label>
-      <label class="check"><input type="checkbox" checked={app.prefs().reduce}
-        onChange={e => app.appearance({ ...app.prefs(), reduce: e.currentTarget.checked })} />Reduce motion</label>
-      <Show when={layers().length > 0}>
-      <section class="panel stack">
-        <h2>Encryption and sync policy</h2>
-        <For each={layers()}>{layer => <p><strong>{layer.label}</strong> · {layer.detail}</p>}</For>
-      </section>
-    </Show>
-    <Show when={!demo && !app.readonly}>
-        <label class="check"><input type="checkbox" checked={!app.prefs().quiet}
-          onChange={e => app.appearance({ ...app.prefs(), quiet: !e.currentTarget.checked })} />Reminders in this tab</label>
-        <p>Reminders appear while this tab is visible and unlocked. Use a native app for alerts when the browser is closed.</p>
-      </Show>
-    </section>
-    <Show when={!demo && !app.readonly} fallback={<p>Account and offline storage are unavailable in this mode.</p>}>
-      <Show when={error()}><div id="sync-error" class="notice warning" role="alert">{error()}</div></Show>
-      <Show when={connection()}>{info => <>
-        <Account info={info()} control={control} pending={pending()} />
-        <Show when={info().signed_in}><Sharing info={info()} control={control} pending={pending()}/></Show>
-      </>}</Show>
-      <Storage />
-    </Show>
+    <div class="settings-body">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <For each={available()}>{([key, name, icon]) =>
+          <button class={["nav-item", { chosen: section() === key }]} aria-current={section() === key ? "page" : undefined}
+            aria-controls="setting-panel" onClick={() => show(key)}>
+            <Icon name={icon} size={16} />{name}
+            <Show when={key === "invitations" && count()}><span class="tag">{count()}</span></Show>
+          </button>
+        }</For>
+      </nav>
+      <label class="settings-choose">Settings section
+        <select value={section()} aria-controls="setting-panel" onChange={e => {
+          const selected = available().find(([key]) => key === e.currentTarget.value);
+          if (selected) show(selected[0]);
+        }}>
+          <For each={available()}>{([key, name]) =>
+            <option value={key}>{name}{key === "invitations" && count() ? " (" + count() + ")" : ""}</option>
+          }</For>
+        </select>
+      </label>
+      <div id="setting-panel" class="settings-detail stack">
+        <Show when={error()}><div id="sync-error" class="notice warning" role="alert">{error()}</div></Show>
+        <Show when={writable && connection()}>{info => <>
+          {/* Keep the sign-in channel alive during a round trip to a different section. */}
+          <div hidden={section() !== "account"}>
+            <Account info={info()} control={control} pending={pending()} show={show} />
+          </div>
+          <Show when={section() === "device"}>
+            <ThisDevice info={info()} control={control} />
+          </Show>
+          <Show when={section() === "invitations"}>
+            <Show when={count()} fallback={<section class="panel stack"><h2>Invitations</h2>
+              <p>No pending invitations on this device.</p>
+              <button class="outline" disabled={pending()} onClick={() => void control({ action: "catch_up" })}>Sync now</button>
+            </section>}>
+              <Invitations info={info()} control={control} pending={pending()} />
+            </Show>
+            <button class="quiet" onClick={() => show("account")}>Back to Account</button>
+          </Show>
+          <Show when={section() === "archives"}>
+            <Sharing info={info()} control={control} pending={pending()} />
+          </Show>
+        </>}</Show>
+        <Show when={section() === "appearance"}>
+          <section class="panel stack">
+            <h2>Appearance</h2>
+            <div class="segments"><For each={labels}>{theme => <button aria-pressed={app.prefs().theme === theme ? "true" : "false"}
+              onClick={() => app.appearance({ ...app.prefs(), theme })}>{theme === "contrast" ? "High contrast" : theme}</button>}</For></div>
+            <label class="check"><input type="checkbox" checked={app.prefs().compact}
+              onChange={e => app.appearance({ ...app.prefs(), compact: e.currentTarget.checked })} />Compact rows</label>
+            <label class="check"><input type="checkbox" checked={app.prefs().reduce}
+              onChange={e => app.appearance({ ...app.prefs(), reduce: e.currentTarget.checked })} />Reduce motion</label>
+            <Show when={!writable}><small>Account and offline storage are unavailable in this mode.</small></Show>
+          </section>
+        </Show>
+        <Show when={section() === "reminders"}>
+          <section class="panel stack">
+            <h2>Reminders</h2>
+            <label class="check"><input type="checkbox" checked={!app.prefs().quiet}
+              onChange={e => app.appearance({ ...app.prefs(), quiet: !e.currentTarget.checked })} />Reminders in this tab</label>
+            <p>Reminders appear while this tab is visible and unlocked. Use a native app for alerts when the browser is closed.</p>
+          </section>
+        </Show>
+        <Show when={section() === "security"}>
+          <section class="panel stack">
+            <h2>Browser unlock</h2>
+            <Show when={app.until} fallback={<p>Only this tab is unlocked. To trust this browser, lock the vault and choose a duration when you unlock it.</p>}>
+              {until => <><strong>Unlocked until {new Date(until()).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</strong>
+              <p>Closing and reopening this browser won’t extend the time. Lock now to require a password again on every tab.</p></>}
+            </Show>
+            <button class="outline" onClick={() => app.lock("", true)}>Lock now</button>
+          </section>
+          <section class="panel stack">
+            <h2>Encryption and sync policy</h2>
+            <For each={layers()}>{layer => <p><strong>{layer.label}</strong> · {layer.detail}</p>}</For>
+          </section>
+        </Show>
+        <Show when={section() === "storage"}><Storage /></Show>
+      </div>
+    </div>
     <Show when={confirm()} keyed>{prompt => <Dialog title="Confirm change" narrow close={() => answer(false)}>
       <p>{prompt.label}</p>
       <div class="actions"><button data-initial onClick={() => answer(false)}>Cancel</button>

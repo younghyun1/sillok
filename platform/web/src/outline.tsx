@@ -15,7 +15,8 @@ export function ListLayout() {
   const open = () => app.page()?.items.some(row => row.node?.page);
   function choose(flatList: boolean): void {
     if (blocked() || flatList !== outline()) return;
-    app.appearance({ ...app.prefs(), flatList });
+    const preference = app.query().pane === "today" ? "flatToday" : "flatList";
+    app.appearance({ ...app.prefs(), [preference]: flatList });
     app.filter({}, flatList);
   }
   return <Show when={supportsOutline(app.query())}>

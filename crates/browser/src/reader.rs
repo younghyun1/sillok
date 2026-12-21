@@ -21,7 +21,8 @@ pub(crate) struct Reader {
 }
 
 impl Reader {
-    pub fn new(root: Root, password: &str, recovery: Option<(&str, &str)>) -> Result<Self> {
+    /// Both password and temporary unlock use the same size and header limits.
+    pub(super) fn validate(root: &Root) -> Result<()> {
         let limit = match root.version {
             VERSION => 512 * 1024,
             PACKED => PACKED_LIMIT + 16,
@@ -34,7 +35,15 @@ impl Reader {
         {
             return Err(Error::Storage);
         }
-        let mut header = root.header;
+        Ok(())
+    }
+
+    /// Resolve the durable credential before authenticating the current manifest.
+    pub fn new(root: Root, password: &str, recovery: Option<(&str, &str)>) -> Result<Self> {
+        if let Err(error) = Self::validate(&root) {
+            return Err(error);
+        }
+        let header = &root.header;
         let key = match recovery {
             Some((previous, _)) => {
                 let kit = match Kit::parse(previous) {
@@ -51,6 +60,16 @@ impl Reader {
                 Err(_) => return Err(Error::Locked),
             },
         };
+        Self::authenticate(root, key, recovery.map(|(_, fresh)| (password, fresh)))
+    }
+
+    /// A remembered key never bypasses root, block or revision validation.
+    pub(super) fn authenticate(
+        root: Root,
+        key: Key,
+        replacement: Option<(&str, &str)>,
+    ) -> Result<Self> {
+        let mut header = root.header;
         let context = match serde_json::to_vec(&(
             "sillok-browser-manifest",
             root.version,
@@ -75,7 +94,7 @@ impl Reader {
         }
         let mut prior = None;
         let mut active = key;
-        if let Some((_, fresh)) = recovery {
+        if let Some((password, fresh)) = replacement {
             let kit = match Kit::parse(fresh) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
@@ -95,7 +114,13 @@ impl Reader {
                 };
             header = updated;
         }
-        let index = Index::opened(header, active, root.revision, manifest, recovery.is_some());
+        let index = Index::opened(
+            header,
+            active,
+            root.revision,
+            manifest,
+            replacement.is_some(),
+        );
         Ok(Self {
             index,
             image,

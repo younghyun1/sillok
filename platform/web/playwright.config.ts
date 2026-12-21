@@ -20,7 +20,7 @@ if (deployment) {
 if (labKey && !paired) chromeArgs.push("--ignore-certificate-errors-spki-list=" + labKey);
 
 export default defineConfig({
-  testDir: "tests", testMatch: paired ? "paired.spec.ts" : archive ? "archive.spec.ts" : ["storage.spec.ts", "vault.spec.ts", "journal.spec.ts", "chores.spec.ts", "navigation.spec.ts"], workers: 1,
+  testDir: "tests", testMatch: paired ? "paired.spec.ts" : archive ? "archive.spec.ts" : ["storage.spec.ts", "vault.spec.ts", "trusted.spec.ts", "journal.spec.ts", "chores.spec.ts", "navigation.spec.ts"], workers: 1,
   timeout: 240_000, expect: { timeout: 60_000 },
   reporter: [["list"]], preserveOutput: "failures-only",
   use: {

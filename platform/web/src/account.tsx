@@ -8,7 +8,8 @@ import { request } from "./worker/http.ts";
 
 export type ControlAction = (action: Control, confirmation?: string) => Promise<Result | undefined>;
 
-export function Account(props: { info: Connections; control: ControlAction; pending: boolean }) {
+export function Account(props: { info: Connections; control: ControlAction; pending: boolean;
+  show: (section: "invitations" | "device") => void }) {
   const app = useWorkspace();
   const navigate = useNavigate();
   const available = () => props.info.archives.filter(a => (a.service?.position ?? 0) > 0 &&
@@ -92,7 +93,7 @@ export function Account(props: { info: Connections; control: ControlAction; pend
       <p>Sign in to sync this browser. To open encrypted archives from another device, you’ll also need its approval.</p>
     }>
       <p>Signed in. Each archive needs a separate invitation. Verify again before sharing or accepting if you signed in over five minutes ago.</p>
-      <button class="outline" onClick={() => document.getElementById(props.info.invitations.length ? "invitations" : "this-device")?.scrollIntoView({ block: "start" })}>
+      <button class="outline" onClick={() => props.show(props.info.invitations.length ? "invitations" : "device")}>
         {props.info.invitations.length ? "Review invitations (" + props.info.invitations.length + ")" : "Show this device’s code"}
       </button>
     </Show>
@@ -125,7 +126,7 @@ export function Account(props: { info: Connections; control: ControlAction; pend
     <a class="outline external" href="/signin/" target="_blank" rel="noopener noreferrer">Manage sign-in and recovery<Icon name={ExternalLink}/></a>
     <Show when={props.info.signed_in}><div class="actions">
       <button class="outline" disabled={props.pending} onClick={() => void props.control({ action: "catch_up" })}><Icon name={RefreshCw}/>Sync now</button>
-      <button onClick={() => void props.control({ action: "sign_out" }, "End this service session? Local data and queued changes stay here.")}>Sign out</button>
+      <button onClick={() => void props.control({ action: "sign_out" }, "End this service session and lock this browser? Local data and queued changes stay here.")}>Sign out</button>
     </div></Show>
     <Show when={props.info.signed_in && !url()}>
       <button class="outline" onClick={() => void begin()} disabled={pending()}>Verify again</button>

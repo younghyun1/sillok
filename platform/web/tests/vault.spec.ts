@@ -50,6 +50,7 @@ test("an offline change survives reload, recovery, export and read-only opening"
   await page.getByLabel("Final eight characters").fill((await page.getByLabel("New recovery kit").innerText()).slice(-8));
   await action(page, "Recover vault").click();
   await action(page, "Settings").click();
+  await action(page, "Offline storage").click();
   const start = page.waitForEvent("download");
   await action(page, "Export encrypted vault").click();
   const file = await start;
@@ -181,6 +182,7 @@ test("passkey enrollment, encrypted sync, MFA, revocation and recovery", async (
   await create(page);
   await action(page, "Settings").click();
   const signup = await enroll(page, token ?? "");
+  await action(page, "Archives").click();
   await action(page, "Publish encrypted archive").click();
   await action(page, "Confirm").click();
   await expect(action(page, "Rotate archive keys")).toBeVisible();

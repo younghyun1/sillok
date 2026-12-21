@@ -1,5 +1,4 @@
 .page { display: flex; flex-direction: column; gap: 1.25rem; max-width: 68rem; margin-inline: auto; }
-.page.settings { max-width: 45rem; }
 .page .heading { margin: .375rem 0 .5rem; gap: .75rem; }
 .panel { padding: clamp(.875rem, 2vw, 1.25rem); min-width: 0; }
 .panel > .section-head { margin: 0; flex-wrap: wrap; }

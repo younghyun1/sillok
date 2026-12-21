@@ -45,6 +45,7 @@ async function setup(page: Page, origin: string, login: () => Promise<[string, s
   await button(other, "Sign in").click();
   await page.bringToFront();
   await expect(button(page, "Verify again")).toBeVisible();
+  if (!previous) await button(page, "This device").click();
   return page.locator("code").filter({ hasText: /^sillok2\/device\// }).innerText();
 }
 
@@ -142,6 +143,7 @@ test("pair two private archives, receive a large history, reopen and restore its
     });
     lab.stdin.write(device + "\n");
     const [work, personal] = await receive<[string, string]>();
+    if (!previous) await button(page, "Account").click();
     await button(page, "Sync now").click();
     if (previous && reversed) await expect(page.locator(".toast")).toContainText("Updated");
     async function upgrade(): Promise<void> {
@@ -149,10 +151,13 @@ test("pair two private archives, receive a large history, reopen and restore its
       await context.unrouteAll({ behavior: "wait" });
       await page.reload();
       await page.getByLabel("Local password", { exact: true }).fill(password);
+      await page.getByLabel("Keep unlocked on this browser").selectOption("0");
       await button(page, "Unlock").click();
       await button(page, "Settings").click();
       await expect(button(page, "Verify again")).toBeVisible();
+      await button(page, "This device").click();
       await expect(page.locator("#this-device code")).toHaveText(device);
+      await button(page, "Account").click();
     }
     if (previous && !reversed) {
       // Upgrade a signed-in device with both grants waiting. Never issue a new address.
@@ -163,6 +168,7 @@ test("pair two private archives, receive a large history, reopen and restore its
       else await expect(codes).toHaveCount(2);
       await upgrade();
     }
+    if (!previous || !reversed) await page.getByRole("button", { name: /^Invitations/ }).click();
     await expect(page.locator("#invitations")).toContainText("2 pending");
     await page.getByLabel("Approval code").fill(device);
     await expect(page.getByText(/No matching invitation/)).toBeVisible();
@@ -196,11 +202,13 @@ test("pair two private archives, receive a large history, reopen and restore its
     const sync = performance.now();
     await expect(page.locator(".sync-label")).not.toContainText("/");
     await expect(page.locator(".sync-label")).not.toContainText("Sync paused");
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Archives" }).click();
     const archive = page.getByRole("combobox", { name: "Archive", exact: true });
     await archive.selectOption({ label: "Work · work" });
     await expect(page.locator(".sync-info")).toContainText(count.toLocaleString() + " changes saved");
     await archive.selectOption({ label: "Personal · personal" });
     await expect(page.locator(".sync-info")).toContainText("0 changes saved");
+    await button(page, "Account").click();
     await button(page, "View Work items").click();
     await expect(page.locator(".row-open").first()).toContainText("Archive row");
     await expect(button(page, "All items")).toHaveAttribute("aria-pressed", "true");
@@ -226,11 +234,23 @@ test("pair two private archives, receive a large history, reopen and restore its
     await expect(button(page, "History")).toBeVisible({ timeout: 120_000 });
     const reopened = performance.now();
     await validate(page);
+    // The persisted browser grant must survive a full remote history on the same device.
+    await page.reload();
+    await expect(button(page, "History")).toBeVisible({ timeout: 120_000 });
+    await validate(page);
     await button(page, "Settings").click();
+    await button(page, "Offline storage").click();
     const download = page.waitForEvent("download", { timeout: 120_000 });
     await button(page, "Export encrypted vault").click();
     const path = await (await download).path();
     const bytes = (await stat(path)).size;
+    await button(page, "Account").click();
+    await button(page, "Sign out").click();
+    await button(page, "Confirm").click();
+    await expect(page.getByLabel("Local password", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Local password", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("sillok-unlock-id"))).toBeNull();
     const metrics = { rows: count, ...stored, bytes, setupMs: Math.round(ready - processStart),
       syncMs: Math.round(sync - start), reopenMs: Math.round(reopened - opening) };
     console.log("Archive fixture", JSON.stringify(metrics));

@@ -41,6 +41,9 @@ export function Dialog(props: { title: string; close: () => void; children: JSXE
 }
 
 const codes: Readonly<Record<string, string>> = {
+  unlock_expired: "Your trusted unlock ended. Enter your local password to continue.",
+  unlock_cleanup: "Could not confirm removal of the trusted unlock. Check site storage before leaving this browser.",
+  unlock_unavailable: "This browser could not save a trusted unlock. You’ll need your local password next time.",
   vault_unavailable: "The vault could not be unlocked. Check your password or recovery kit.",
   storage_integrity: "Sillok could not verify all blocks. Keep the original file and try a known backup.",
   invalid_request: "Check the fields and try again.",

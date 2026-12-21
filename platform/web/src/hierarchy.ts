@@ -19,13 +19,18 @@ export const entryId = (key: Ref) => "entry-" + key.archive + "-" + key.item;
 const same = (a: Ref, b: Ref) => a.archive === b.archive && a.item === b.item;
 
 export function supportsOutline(query: Query): boolean {
-  return (query.pane === "all" || query.pane === "history") && !query.view && !query.parent && !query.only && !query.text;
+  return (query.pane === "today" || query.pane === "all" || query.pane === "history") && !query.view && !query.parent && !query.only && !query.text;
+}
+
+/** Today opens the first few branches once. Explicit collapse sends an empty outline. */
+export function initialOutline(pane: Query["pane"]): Outline {
+  return pane === "today" ? { expanded: [], preview: true } : { expanded: [] };
 }
 
 /** Changing scope never carries disclosures into another page, search, saved group or archive. */
 export function firstPage(old: Query, input: Partial<Query>, flat: boolean): Query {
   const query = { ...old, ...input, after: null, number: 1 };
-  query.outline = supportsOutline(query) && !flat ? { expanded: [] } : null;
+  query.outline = supportsOutline(query) && !flat ? initialOutline(query.pane) : null;
   return query;
 }
 

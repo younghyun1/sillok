@@ -67,6 +67,9 @@ export class Client {
     return this.request("save", { archive, mutations: [{ id: crypto.randomUUID(), change }] });
   }
 
+  /** Reactivity can lag pagehide. Worker disposal itself is synchronous. */
+  get stopped(): boolean { return !this.#active; }
+
   stop(): void {
     if (!this.#active) return;
     this.#active = false;

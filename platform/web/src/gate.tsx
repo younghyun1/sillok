@@ -1,14 +1,15 @@
 import { createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { ArrowRight, FileLock2, ShieldCheck } from "lucide";
 import type { Client } from "./client.ts";
-import { demo, type Identify } from "./messages.ts";
-import type { State } from "./model.ts";
+import { demo, type Access, type Opened } from "./messages.ts";
+import { current as remembered, revoke } from "./trusted.ts";
 import { explain, Icon, Mark } from "./ui.tsx";
 
 type Mode = "opening" | "unlock" | "create" | "recover" | "import" | "read";
 type Props = {
   client: Client; lock: (reason?: string, broadcast?: boolean) => void;
-  opened: (state: State, readonly: boolean) => void;
+  notice: string;
+  opened: (opened: Opened, resume?: string) => void;
 };
 
 export function Gate(props: Props) {
@@ -19,6 +20,7 @@ export function Gate(props: Props) {
   const [message, setMessage] = createSignal("");
   const [kit, setKit] = createSignal("");
   const [other, setOther] = createSignal(false);
+  const [duration, setDuration] = createSignal<number>(24);
   const enroll = () => mode() === "create" || mode() === "recover";
   const file = () => mode() === "import" || mode() === "read";
 
@@ -36,15 +38,22 @@ export function Gate(props: Props) {
     }
   }
 
-  async function open(answer: Identify): Promise<void> {
+  async function open(answer: Access): Promise<void> {
     setBusy(true);
     setMessage("");
     try {
-      const state = await props.client.call("unlock", answer);
-      props.opened(state, answer.readonly);
+      const session = await props.client.call("unlock", answer);
+      props.opened(session, "resume" in answer ? answer.resume : undefined);
     } catch (error) {
-      setMessage(explain(error));
-      setOther(error instanceof Error && error.message === "other_tab");
+      const occupied = error instanceof Error && error.message === "other_tab";
+      setOther(occupied);
+      if ("resume" in answer) {
+        setMode("unlock");
+        if (!occupied) {
+          void revoke(answer.resume).catch(() => setMessage(explain("unlock_cleanup")));
+          setMessage("Your trusted unlock ended. Enter your local password to continue.");
+        } else setMessage(explain(error));
+      } else setMessage(explain(error));
       setBusy(false);
     }
   }
@@ -62,7 +71,9 @@ export function Gate(props: Props) {
       setExists(exists);
       setDurable(durable);
       const next = !durable ? "read" : exists ? "unlock" : "create";
-      if (next === "create") void choose(next);
+      const resume = next === "unlock" ? remembered() : undefined;
+      if (resume) void open({ resume });
+      else if (next === "create") void choose(next);
       else setMode(next);
     }).catch(error => setMessage(explain(error)));
   });
@@ -86,7 +97,7 @@ export function Gate(props: Props) {
       return;
     }
     void open({ password, recovery: kit(), previous: String(data.get("previous") ?? "").trim(),
-      readonly: mode() === "read", ...(file() && backup instanceof File ? { file: backup } : {}) });
+      readonly: mode() === "read", ...(mode() === "unlock" ? { hours: duration() } : {}), ...(file() && backup instanceof File ? { file: backup } : {}) });
     form.reset();
   }
 
@@ -124,6 +135,18 @@ export function Gate(props: Props) {
             <input name="password" type="password" autocomplete={enroll() ? "new-password" : "current-password"}
               minlength={enroll() ? 15 : 1} maxlength={1024} required />
           </label>
+          <Show when={current === "unlock"}>
+            <label>Keep unlocked on this browser
+              <select value={String(duration())} disabled={busy()} onChange={e => setDuration(Number(e.currentTarget.value))}>
+                <option value="24">24 hours</option>
+                <option value="8">8 hours</option>
+                <option value="1">1 hour</option>
+                <option value="0">This tab only (shared device)</option>
+              </select>
+            </label>
+            <small>{duration() ? "Only on a trusted device. Anyone using this profile can reopen Sillok until time runs out or you choose Lock Vault."
+              : "Reloading or closing this tab locks the vault. Hidden tabs lock after five minutes."}</small>
+          </Show>
           <Show when={enroll()}>
             <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required /></label>
             <small>Use 15 characters or more. Keep the following recovery kit separate from this device.</small>
@@ -147,6 +170,7 @@ export function Gate(props: Props) {
           </Show>
         </div>
       </>}</Show>
+      <Show when={!message() && props.notice && mode() === "unlock"}><p role="status">{props.notice}</p></Show>
       <Show when={message()}><p role="alert">{message()}</p></Show>
       <Show when={message() && !busy() && (mode() === "opening" || (enroll() && !kit()))}>
         <button class="outline" onClick={() => props.lock()}>Retry</button>

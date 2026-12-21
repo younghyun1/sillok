@@ -3,8 +3,7 @@ use crate::{
     blocks::Index,
     error::{Error, Result},
     flow::Flow,
-    reader::Reader,
-    snapshot::ROOT_LIMIT,
+    lease,
 };
 use sillok::vault::profile::Vault;
 use sillok_wire::local::Kit;
@@ -13,77 +12,8 @@ use wasm_bindgen::prelude::*;
 
 type Export<T> = std::result::Result<T, JsError>;
 
-/// Hold a partially decrypted vault until every expected block is present.
-#[wasm_bindgen]
-pub struct Unlock(Reader);
-
-#[wasm_bindgen]
-impl Unlock {
-    /// Supply both recovery codes to rotate the password and recovery kit together.
-    #[wasm_bindgen(constructor)]
-    pub fn new(root: &str, password: &str, previous: &str, fresh: &str) -> Export<Self> {
-        if root.len() > ROOT_LIMIT || previous.is_empty() != fresh.is_empty() {
-            return Err(Error::Invalid.into());
-        }
-        let replace = (!previous.is_empty()).then_some((previous, fresh));
-        let root = match decode(root) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let reader = match Reader::new(root, password, replace) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        Ok(Self(reader))
-    }
-
-    /// The count comes from the authenticated manifest.
-    pub fn total(&self) -> usize {
-        self.0.total()
-    }
-
-    /// Read one encrypted block, in order, without a second whole-image buffer.
-    pub fn load(&mut self, position: usize, raw: &str) -> Export<()> {
-        if raw.len() > 24 * 1024 {
-            return Err(Error::Limit.into());
-        }
-        let packet = match decode(raw) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        match self.0.append(position, &packet) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        Ok(())
-    }
-
-    /// The new password header is committed before the first request after recovery.
-    pub fn finish(mut self, importing: bool) -> Export<Browser> {
-        if !self.0.complete() {
-            return Err(Error::Storage.into());
-        }
-        let mut vault = match open(&self.0.index, Some(self.0.image.as_slice())) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        drop(self.0.image);
-        if importing {
-            self.0.index.imported();
-        }
-        match doctor(&vault) {
-            Ok(_) => {}
-            Err(error) => return Err(error.into()),
-        }
-        if importing || self.0.prior.is_some() {
-            match vault.forget_session() {
-                Ok(()) => {}
-                Err(error) => return Err(Error::Vault(error).into()),
-            }
-        }
-        Ok(Browser::ready(self.0.index, vault))
-    }
-}
+#[path = "unlock.rs"]
+mod unlock;
 
 /// Persistent state lives in the encrypted snapshot. Each HTTP round has a single continuation.
 #[wasm_bindgen]
@@ -210,6 +140,28 @@ impl Browser {
         }
         self.saved = Some(self.vault.changes());
         Ok(())
+    }
+
+    /// Wrap the database key for this trusted browser after a durable unlock.
+    pub fn remember(&self, material: &mut [u8]) -> Export<String> {
+        let wrapping = match lease::take(material) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        let Some(index) = self.index.as_ref() else {
+            return Err(Error::Invalid.into());
+        };
+        if !index.ready() {
+            return Err(Error::Pending.into());
+        }
+        let identity = lease::Identity {
+            account: self.vault.account(),
+            device: self.vault.device(),
+        };
+        match lease::seal(index, wrapping, identity) {
+            Ok(value) => Ok(value),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// Serve local requests between network steps, even when the relay is offline.

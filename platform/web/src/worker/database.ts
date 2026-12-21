@@ -3,6 +3,7 @@ import { limit, packetBytes, rootBytes, signature, type Delta } from "./files.ts
 const dbName = "sillok-browser";
 const storeName = "vault";
 const rootKey = "root";
+const prefix = "unlock/";
 export type RootRecord = { raw: string; total: number; revision: string };
 
 function completed(tx: IDBTransaction): Promise<void> {
@@ -33,6 +34,36 @@ export function connect(): Promise<IDBDatabase> {
       else resolve(db);
     };
   });
+}
+
+/** The temporary key is outside both the numeric block range and the portable export. */
+export function grant(db: IDBDatabase, id: string): Promise<unknown> {
+  return read(db.transaction(storeName).objectStore(storeName).get(prefix + id));
+}
+
+/** Replace all previous grants atomically. Never modify an encrypted root or block here. */
+export async function replaceGrant(db: IDBDatabase, entry?: { id: string }): Promise<void> {
+  const tx = db.transaction(storeName, "readwrite", { durability: "strict" });
+  const done = completed(tx);
+  const store = tx.objectStore(storeName);
+  try {
+    store.delete(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+    if (entry) store.put(entry, prefix + entry.id);
+  } catch {
+    tx.abort();
+  }
+  await done;
+}
+
+/** Remove exactly the old session. A delayed lock cannot delete a later password unlock. */
+export async function removeGrant(id: string): Promise<void> {
+  const db = await connect();
+  try {
+    const tx = db.transaction(storeName, "readwrite", { durability: "strict" });
+    const done = completed(tx);
+    tx.objectStore(storeName).delete(prefix + id);
+    await done;
+  } finally { db.close(); }
 }
 
 export async function metadata(db: IDBDatabase): Promise<RootRecord | undefined> {

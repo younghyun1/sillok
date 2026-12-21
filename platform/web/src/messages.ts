@@ -1,8 +1,11 @@
+import type { Grant } from "./lifetime.ts";
 import type { Card, Change, Connections, Control, Detail, Draft, Entry, Occasion, Open, Outcome,
   Page, Pagination, ParentLookup, Parents, Patch, Peer, Query, Ref, Relocate, Report, Result, State } from "./model.ts";
 
 export const demo = import.meta.env.MODE === "demo";
-export type Identify = { password: string; recovery: string; previous: string; file?: Blob; readonly: boolean };
+export type Identify = { password: string; recovery: string; previous: string; file?: Blob; readonly: boolean; hours?: number };
+export type Access = Identify | { resume: string };
+export type Opened = { state: State; readonly: boolean; grant?: Grant; unavailable?: boolean };
 export type StateOfStorage = { exists: boolean; durable: boolean };
 export type Callback = { code: string; state: string; invite: string | null };
 export type Saved = { key: Ref; modified: number; content: string };
@@ -45,7 +48,7 @@ export interface Calls {
   alerts: [undefined, { wake: number | null; alerts: Prompt[] }];
   inspect: [undefined, StateOfStorage];
   kit: [undefined, string];
-  unlock: [Identify, State];
+  unlock: [Access, Opened];
   backup: [undefined, Blob];
   erase: [string, undefined];
   qr: [string, Uint8Array];
