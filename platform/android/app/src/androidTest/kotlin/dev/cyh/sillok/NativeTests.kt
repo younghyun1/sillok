@@ -146,6 +146,37 @@ class NativeTests {
     }
 
     @Test
+    fun multipleCheckInsShareOneDayAndUndoRestoresTheSchedule() = runBlocking {
+        phone.unlock(password, phone.newKit(), null, false)
+        val archive = phone.library().personal
+        val future = LocalDate.now().plusDays(2)
+        val initial = phone.compose(archive, "", future.toString(), "UTC", "08:00")
+        val form = initial.copy(
+            title = "Stretch after tea", kind = "Chore", preset = "Daily", enabled = true,
+            fields = initial.fields + ("times" to "08:00,18:00")
+        )
+        phone.save(form)
+        val focus = query.copy(date = future.toString(), zone = "UTC", archive = archive, only = form.identity.item)
+        suspend fun week() = phone.insights(focus, 7u).chores.single()
+        val slots = phone.agenda(focus.copy(date = future.plusDays(1).toString())).timeline.mapNotNull { it.slot }
+        assertEquals(2, slots.size)
+        val before = week()
+        assertEquals(List(7) { ChoreMark.PLANNED }, before.marks)
+        val first = phone.record(slots.first().token, CheckIn.DONE, 1u, null)
+        val partial = week()
+        assertEquals(ChoreMark.PARTIAL, partial.marks[1])
+        assertEquals(0, partial.gaps.toInt())
+        assertEquals(1, partial.checked.toInt())
+        assertEquals(0, partial.returns.toInt())
+        val second = phone.record(slots.last().token, CheckIn.DONE, 1u, null)
+        assertEquals(ChoreMark.DONE, week().marks[1])
+        phone.record(slots.last().token, CheckIn.UNDO, 1u, second)
+        phone.record(slots.first().token, CheckIn.UNDO, 1u, first)
+        assertEquals(before, week())
+        phone.seal()
+    }
+
+    @Test
     fun rollingReminderHandlesAndLocalMute() = runBlocking {
         phone.unlock(password, phone.newKit(), null, false)
         val future = LocalDate.now().plusDays(2).toString()

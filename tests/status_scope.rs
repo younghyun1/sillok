@@ -3,6 +3,9 @@
 
 mod support;
 
+// Link the vault's native SQLite provider for direct fixture edits.
+use sillok as _;
+
 use std::path::Path;
 
 use support::{Sandbox, TestResult, fail, git, run_in, strings};

@@ -121,6 +121,52 @@ final class NativeTests: XCTestCase {
         try await phone.seal()
     }
 
+    func testMultipleCheckInsShareOneDayAndUndoRestoresTheSchedule() async throws {
+        let phone = try profile()
+        _ = try await phone.unlock(password: "synthetic check-in password", newKit: phone.newKit(), recovery: nil, remember: false)
+        let catalog = try await phone.library()
+        let future = Date().addingTimeInterval(172_800)
+        var form = try await phone.compose(archive: catalog.personal, item: "", date: dayString(future), zone: "UTC", time: "08:00")
+        form.title = "Stretch after tea"
+        form.kind = "Chore"
+        form.preset = "Daily"
+        form.enabled = true
+        form.fields["times"] = "08:00,18:00"
+        try await phone.save(draft: form)
+        var focus = Browse.initial()
+        focus.date = dayString(future)
+        focus.zone = "UTC"
+        focus.archive = catalog.personal
+        focus.only = form.identity.item
+        func week() async throws -> ChoreRow {
+            let report = try await phone.insights(browse: focus, days: 7)
+            XCTAssertEqual(report.chores.count, 1)
+            return try XCTUnwrap(report.chores.first)
+        }
+        var day = focus
+        day.date = dayString(future.addingTimeInterval(86_400))
+        let slots = try await phone.agenda(browse: day).timeline.compactMap(\.slot)
+        XCTAssertEqual(slots.count, 2)
+        let morning = try XCTUnwrap(slots.first)
+        let evening = try XCTUnwrap(slots.last)
+        let initial = try await week()
+        XCTAssertEqual(initial.marks, Array(repeating: .planned, count: 7))
+        let first = try await phone.record(token: morning.token, change: .done, amount: 1, undo: nil)
+        let partial = try await week()
+        XCTAssertEqual(partial.marks.dropFirst().first, .partial)
+        XCTAssertEqual(partial.gaps, 0)
+        XCTAssertEqual(partial.checked, 1)
+        XCTAssertEqual(partial.returns, 0)
+        let second = try await phone.record(token: evening.token, change: .done, amount: 1, undo: nil)
+        let full = try await week()
+        XCTAssertEqual(full.marks.dropFirst().first, .done)
+        _ = try await phone.record(token: evening.token, change: .undo, amount: 1, undo: second)
+        _ = try await phone.record(token: morning.token, change: .undo, amount: 1, undo: first)
+        let restored = try await week()
+        XCTAssertEqual(initial, restored)
+        try await phone.seal()
+    }
+
     func testRollingReminderHandlesAndLocalMute() async throws {
         let phone = try profile()
         _ = try await phone.unlock(password: "synthetic reminder password", newKit: phone.newKit(), recovery: nil, remember: false)

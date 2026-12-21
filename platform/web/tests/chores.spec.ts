@@ -19,7 +19,7 @@ test("a single chore reveals gaps and opens only that timeline, including on a p
   await expect(water).toContainText(/days checked in/);
   await expect(rows.locator('[data-mark="gap"]').first()).toBeVisible();
   if (shots) await page.screenshot({ path: shots + "/web-checkins.png" });
-  await page.getByLabel("Range", { exact: true }).selectOption("28");
+  await page.getByRole("combobox", { name: "Range", exact: true }).selectOption("28");
   await water.focus();
   await page.keyboard.press("Enter");
   const heading = page.getByRole("heading", { name: title, exact: true });
@@ -42,7 +42,7 @@ test("a single chore reveals gaps and opens only that timeline, including on a p
   await rail.locator(".rail-toggle").click();
   await button(page, "Check-ins").click();
   await expect(heading).toBeVisible();
-  await expect(page.getByLabel("Range", { exact: true })).toHaveValue("28");
+  await expect(page.getByRole("combobox", { name: "Range", exact: true })).toHaveValue("28");
   await button(page, "All check-ins").click();
   await expect(water).toBeFocused();
   await expect(rows).toHaveCount(5);

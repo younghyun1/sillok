@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -20,7 +21,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
-import java.util.Locale
 import kotlin.math.min
 
 internal val ChoreMark.description: String get() = when (this) {
@@ -124,7 +124,7 @@ internal fun ChoreKey() {
 @Composable
 internal fun CalendarGrid(days: List<Daily>, row: ChoreRow?, select: (Daily) -> Unit) {
     val first = days.firstOrNull() ?: return
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val weekStart = WeekFields.of(locale).firstDayOfWeek
     val date = LocalDate.parse(first.date)
     val leading = (date.dayOfWeek.value - weekStart.value + 7) % 7

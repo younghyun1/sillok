@@ -2,6 +2,8 @@
 
 mod support;
 
+// Link the vault's native SQLite provider for direct fixture edits.
+use sillok as _;
 use support::{Sandbox, TestResult};
 
 #[test]

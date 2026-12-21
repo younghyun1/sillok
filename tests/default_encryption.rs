@@ -70,6 +70,11 @@ fn empty_missing_and_foreign_databases_cannot_be_initialized_by_accident() -> Te
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    // Exercise the same linked provider as the CLI even when creating foreign plaintext data.
+    match sillok::vault::cipher::require_cipher(&foreign) {
+        Ok(_) => {}
+        Err(error) => return Err(error.into()),
+    }
     match foreign.execute_batch("CREATE TABLE foreign_data(sample INTEGER);") {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
