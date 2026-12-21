@@ -159,6 +159,9 @@ impl Schedule {
 
     /// Default to whole hours for an elapsed or local interval.
     pub fn choose(&mut self, preset: Preset) {
+        if self.preset == preset {
+            return;
+        }
         self.changed = true;
         self.preset = preset;
         let step = match preset {
@@ -172,6 +175,11 @@ impl Schedule {
         if preset == Preset::Local {
             self.fields.insert(RuleField::Times, "09:00".into());
             self.fields.insert(RuleField::WindowEnd, "17:00".into());
+        } else if matches!(preset, Preset::Once | Preset::After | Preset::Interval)
+            && let Some(times) = self.fields.get_mut(&RuleField::Times)
+            && let Some(end) = times.find(',')
+        {
+            times.truncate(end);
         }
     }
 

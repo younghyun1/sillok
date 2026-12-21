@@ -122,6 +122,7 @@ fn authenticated_calls() -> Result<(), Error> {
         hours: vec![Summary::default(); 168],
         amounts: Vec::new(),
         incomplete: false,
+        chores: Default::default(),
     });
     time_calls("year", 500, Request::Report { query, days: 365 }, report)
 }

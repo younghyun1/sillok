@@ -1,5 +1,7 @@
 //! The public API used by desktop, CLI and the notification helper.
 
+#[path = "routines/chores.rs"]
+mod chores;
 #[path = "routines/delivery.rs"]
 mod delivery;
 #[path = "routines/filters.rs"]

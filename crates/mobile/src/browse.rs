@@ -144,7 +144,8 @@ impl Browse {
         };
         query.archive = archive;
         query.category = category;
-        if !self.only.is_empty() && query.pane == Pane::Insights {
+        // Drilling into a date must never show actions for a different chore.
+        if !self.only.is_empty() && matches!(query.pane, Pane::Insights | Pane::Today) {
             let archive = match id(&self.archive) {
                 Ok(value) => value,
                 Err(error) => return Err(error),

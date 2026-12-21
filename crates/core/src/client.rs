@@ -237,6 +237,8 @@ pub struct Report {
     pub hours: Vec<Summary>,
     pub amounts: Vec<Quantity>,
     pub incomplete: bool,
+    #[serde(default)]
+    pub chores: crate::chores::Chores,
 }
 
 /// Values with incompatible dimensions or precision are never added.

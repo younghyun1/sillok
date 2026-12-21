@@ -24,6 +24,24 @@ fn today() -> Browse {
     }
 }
 
+#[test]
+fn inspecting_a_day_preserves_the_archive_and_item() -> Result<()> {
+    let mut query = today();
+    let archive = uuid::Uuid::now_v7();
+    let item = uuid::Uuid::now_v7();
+    query.archive = archive.to_string();
+    query.only = item.to_string();
+    let request = match query.query() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(
+        request.only,
+        Some(sillok_core::client::Ref { archive, item })
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn offline_change_cancel_and_restart() -> Result<()> {
     let dir = match tempfile::tempdir() {

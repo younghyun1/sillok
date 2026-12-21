@@ -111,6 +111,8 @@ fn activity_and_planned_time_have_independent_sources() -> Result<(), Error> {
     };
     assert!(two.days.iter().all(|d| d.work == 0));
     assert!(two.next.is_none());
+    let rows = one.chores.rows.iter().chain(&two.chores.rows);
+    assert_eq!(rows.map(|c| c.key).collect::<Vec<_>>(), vec![water]);
     let total = one
         .days
         .iter()
@@ -151,6 +153,25 @@ fn activity_and_planned_time_have_independent_sources() -> Result<(), Error> {
         71
     );
     assert!(water_only.next.is_none());
+    assert_eq!(water_only.chores.rows.len(), 1);
+    assert_eq!(
+        water_only.chores.rows[0].marks,
+        [sillok_core::chores::Mark::Planned; 3]
+    );
+    let as_of = match "2026-03-09T19:30:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let history = match v.report(&query, 3, as_of) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let chore = &history.chores.rows[0];
+    use sillok_core::chores::Mark;
+    assert_eq!(chore.marks, [Mark::Gap, Mark::Gap, Mark::Open]);
+    assert_eq!(chore.gaps, 2);
+    assert_eq!(chore.last_gap, Some(jiff::civil::date(2026, 3, 8)));
+    assert_eq!(history.days[1].counts.missed, 23);
     assert!(water_only.refresh_ms.is_some());
     query.only = None;
     query.date = jiff::civil::date(2026, 3, 8);
@@ -248,6 +269,10 @@ fn early_check_in_updates_the_row_without_changing_adherence() -> Result<(), Err
         };
         assert_eq!(report.days[0].counts.percent(), rate);
         assert_eq!(report.days[0].counts, row.summary);
+        assert_eq!(
+            report.chores.rows[0].marks,
+            [sillok_core::chores::Mark::Done]
+        );
         // The frozen 08:00 UTC action belongs to Tuesday at 23:00 in Anchorage.
         let mut total = sillok_core::analytics::Summary::default();
         for hour in &report.hours {

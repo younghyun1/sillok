@@ -59,7 +59,7 @@ pub(super) fn build(
             {
                 card.early += 1;
             }
-            let actionable = at.eligible && (if goal { sample.goal_open } else { at.open() });
+            let actionable = at.eligible && (if goal { sample.goal_open() } else { at.open() });
             if actionable {
                 let when = at.slot.when;
                 let take = card.next.is_none_or(|old| {
@@ -71,7 +71,7 @@ pub(super) fn build(
                     }
                 });
                 if take {
-                    if sample.goal_open {
+                    if sample.goal_open() {
                         at.outcome = None;
                     }
                     card.next = Some(at);

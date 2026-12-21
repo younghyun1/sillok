@@ -62,6 +62,9 @@ impl Schedule {
             }
         }
         times.sort_unstable();
+        if times.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err("Two reminders use the same time. Choose a different time or remove one.");
+        }
         let first = match times.first() {
             Some(value) => *value,
             None if matches!(self.preset, Preset::DailyGoal | Preset::WeeklyGoal) => Time::MIN,

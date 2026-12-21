@@ -6,11 +6,12 @@ use jiff::{Timestamp, civil::Date};
 use sillok_core::{
     action::{Action, Outcome},
     analytics::Summary,
+    chores::Mark,
     client::{Occasion, Ref},
     schedule::{
         calendar,
         expand::Window,
-        rule::Cadence,
+        rule::{Cadence, Period},
         slot::{Slot, SlotKey},
     },
 };
@@ -31,7 +32,14 @@ pub(super) struct Sample<'a> {
     pub action: Option<&'a Action>,
     pub counts: Summary,
     pub amount: u64,
-    pub goal_open: bool,
+    goal: Option<GoalProgress>,
+}
+
+/// A weekly quota has one deadline. Its check-ins can be on several different days.
+struct GoalProgress {
+    total: u64,
+    target: u32,
+    deadline: bool,
 }
 
 /// Limits are work budgets. The renderer never waits for an unbounded dense date range.
@@ -118,7 +126,7 @@ impl Visit<'_> {
                 action: Some(op),
                 counts,
                 amount: *amount,
-                goal_open: false,
+                goal: None,
             });
         }
         for _ in 0..512 {
@@ -144,7 +152,7 @@ impl Visit<'_> {
                 }
                 self.boundary(slot.when);
                 let mut counts = Summary::default();
-                let mut goal_open = false;
+                let mut progress = None;
                 if let Some((period, target)) = goal
                     && slot.eligible()
                 {
@@ -164,8 +172,12 @@ impl Visit<'_> {
                         self.boundary(end);
                         counts.goal(total, target, end <= self.now);
                     }
-                    goal_open = total < u64::from(target)
-                        && !op.is_some_and(|action| matches!(action.outcome, Outcome::Skip));
+                    progress = Some(GoalProgress {
+                        total,
+                        target,
+                        deadline: period == Period::Day
+                            || calendar::days(start, slot.wall.date()) == 6,
+                    });
                 } else {
                     counts.record_ref(slot, op, self.now);
                 }
@@ -175,7 +187,7 @@ impl Visit<'_> {
                     action: op,
                     counts,
                     amount,
-                    goal_open,
+                    goal: progress,
                 };
                 let stop = self.preview && sample.occasion().open();
                 emit(sample);
@@ -192,6 +204,46 @@ impl Visit<'_> {
 }
 
 impl Sample<'_> {
+    pub(super) fn goal_open(&self) -> bool {
+        self.goal
+            .as_ref()
+            .is_some_and(|g| g.total < u64::from(g.target))
+            && !self
+                .action
+                .is_some_and(|op| matches!(op.outcome, Outcome::Skip))
+    }
+
+    /// Aggregate goal counts are charged once per period, on the first visible
+    /// reminder. The graph instead records each actual slot and at most one gap
+    /// on the deadline day. A clipped week must not invent a Monday check-in.
+    pub(super) fn mark(&self, mark: &mut Mark, date: Date, today: Date, now: Timestamp) {
+        let Some(goal) = &self.goal else {
+            let early = self.counts.upcoming > 0
+                && self
+                    .action
+                    .is_some_and(|a| matches!(a.outcome, Outcome::Done { .. }));
+            mark.record(self.counts, date < today, early);
+            return;
+        };
+        let mut counts = Summary::default();
+        if self.amount > 0 {
+            counts.done = 1;
+            counts.upcoming = u64::from(goal.total < u64::from(goal.target));
+        } else if self
+            .action
+            .is_some_and(|a| matches!(a.outcome, Outcome::Skip))
+        {
+            counts.skipped = 1;
+        } else if goal.total == 0 && (goal.deadline || date >= today) {
+            if self.slot.when <= now {
+                counts.missed = 1;
+            } else {
+                counts.upcoming = 1;
+            }
+        }
+        mark.record(counts, date < today, false);
+    }
+
     /// Only owned display rows and action tokens can outlive the page or winning record.
     pub(super) fn occasion(&self) -> Occasion {
         let revision = self.series.revision;

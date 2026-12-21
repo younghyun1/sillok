@@ -7,6 +7,7 @@ use crate::{
 };
 use sillok::local::api::{Reply, Request};
 use sillok_core::{
+    chores::{Chore, Chores},
     client::{Day, Pane},
     schedule::clock::millis,
 };
@@ -15,8 +16,52 @@ use sillok_core::{
 pub struct Stats {
     pub refresh_ms: Option<i64>,
     pub days: Vec<Daily>,
+    pub chores: Vec<ChoreRow>,
+    pub more_chores: bool,
     pub incomplete: bool,
     pub generation: i64,
+}
+
+/// Share the core enum directly so mobile clients cannot drift from desktop day semantics.
+pub type ChoreMark = sillok_core::chores::Mark;
+
+#[uniffi::remote(Enum)]
+pub enum ChoreMark {
+    Rest,
+    Paused,
+    Skipped,
+    Planned,
+    Open,
+    Gap,
+    Partial,
+    Done,
+}
+
+#[derive(uniffi::Record)]
+pub struct ChoreRow {
+    pub archive: String,
+    pub item: String,
+    pub title: String,
+    pub marks: Vec<ChoreMark>,
+    pub checked: u16,
+    pub gaps: u16,
+    pub returns: u16,
+    pub last_gap: Option<String>,
+}
+
+impl From<Chore> for ChoreRow {
+    fn from(row: Chore) -> Self {
+        Self {
+            archive: row.key.archive.to_string(),
+            item: row.key.item.to_string(),
+            title: row.title,
+            marks: row.marks,
+            checked: row.checked,
+            gaps: row.gaps,
+            returns: row.returns,
+            last_gap: row.last_gap.map(|date| date.to_string()),
+        }
+    }
 }
 
 #[derive(uniffi::Record)]
@@ -52,6 +97,7 @@ impl Mobile {
         query.after = None;
         query.pane = Pane::Insights;
         let mut totals: Vec<Day> = Vec::new();
+        let mut chores = Chores::default();
         let mut incomplete = false;
         let mut generation = -1;
         let mut refresh_ms = None;
@@ -86,6 +132,7 @@ impl Mobile {
                 refresh_ms = Some(ms);
             }
             incomplete |= page.incomplete;
+            chores.append(page.chores);
             query.after = page.next;
             if query.after.is_none() {
                 break;
@@ -108,6 +155,8 @@ impl Mobile {
         Ok(Stats {
             refresh_ms,
             days,
+            chores: chores.rows.into_iter().map(ChoreRow::from).collect(),
+            more_chores: chores.more,
             incomplete: incomplete || query.after.is_some(),
             generation,
         })

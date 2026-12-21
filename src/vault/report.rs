@@ -6,8 +6,9 @@ use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 use sillok_core::{
     Error as Domain,
     analytics::Summary,
+    chores::{Chores, Mark},
     client::{Day, Pane, Quantity, Query, Report},
-    schedule::{calendar, clock::resolve},
+    schedule::{calendar, clock::resolve, rule::Cadence},
 };
 
 /// Local midnights, including days that are shorter than 24 hours.
@@ -97,6 +98,9 @@ impl Vault {
         let mut hours = vec![Summary::default(); 7 * 24];
         let mut amounts: Vec<Quantity> = Vec::new();
         let mut incomplete = false;
+        let today = span.zone.to_datetime(now).date();
+        let mut patterns: Vec<Option<Vec<Mark>>> = (0..cards.len()).map(|_| None).collect();
+        let mut truncated = vec![false; cards.len()];
         let mut visit = Visit {
             span: &span,
             account: self.account,
@@ -112,6 +116,11 @@ impl Vault {
             };
             let mut total = 0_u64;
             let same_zone = query.zone == revision.plan.rule.zone;
+            let mut marks = if matches!(revision.plan.rule.cadence, Cadence::Once) {
+                None
+            } else {
+                Some(patterns[revision.index].get_or_insert_with(|| vec![Mark::Rest; days.len()]))
+            };
             let complete = match visit.run(card.key, &revision, |sample| {
                 let slot = sample.slot;
                 // Fresh slots already have their wall time. Moves, DST gaps and
@@ -125,6 +134,9 @@ impl Vault {
                 let index = calendar::days(span.first, local.date()) as usize;
                 if let Some(day) = days.get_mut(index) {
                     day.counts += sample.counts;
+                    if let Some(series) = marks.as_mut() {
+                        sample.mark(&mut series[index], day.date, today, now);
+                    }
                 }
                 let hour =
                     local.weekday().to_monday_zero_offset() as usize * 24 + local.hour() as usize;
@@ -137,6 +149,7 @@ impl Vault {
                 Err(error) => return Err(error),
             };
             incomplete |= !complete;
+            truncated[revision.index] |= !complete;
             if let Some(measure) = revision.plan.measure
                 && total > 0
             {
@@ -153,6 +166,31 @@ impl Vault {
                 }
             }
         }
+        let mut chores = Chores::default();
+        for ((card, marks), partial) in cards.into_iter().zip(patterns).zip(truncated) {
+            if partial {
+                chores.more = true;
+                continue;
+            }
+            if let Some(marks) = marks {
+                chores.push(card.key, card.title, marks, &days);
+            }
+        }
+        // An open day becomes a gap at local midnight even if the next reminder is days away.
+        if chores
+            .rows
+            .iter()
+            .any(|row| row.marks.contains(&Mark::Open))
+        {
+            let tomorrow = match today.tomorrow() {
+                Ok(value) => value,
+                Err(error) => return Err(error.into()),
+            };
+            match resolve(&span.zone, tomorrow.at(0, 0, 0, 0)) {
+                Ok((at, _)) => visit.boundary(at),
+                Err(error) => return Err(error.into()),
+            }
+        }
         match self.activity_counts(query, &span, &mut days) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -165,6 +203,7 @@ impl Vault {
             hours,
             amounts,
             incomplete,
+            chores,
         })
     }
 }

@@ -3,6 +3,7 @@
 
 pub mod action;
 pub mod analytics;
+pub mod chores;
 pub mod empty;
 pub mod error;
 pub mod policy;
