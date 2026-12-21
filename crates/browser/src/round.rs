@@ -23,6 +23,7 @@ pub(crate) struct Round {
     pub receipts: bool,
     pub blocked: bool,
     pub active: Option<Uuid>,
+    pub work: Option<Head>,
     remaining: std::vec::IntoIter<Head>,
     held: Option<&'static str>,
 }
@@ -54,6 +55,10 @@ impl Flow {
             Err(error) => return Err(error.into()),
         };
         heads.retain(|head| !blocked.contains(&head.scope.archive));
+        self.round.work = heads
+            .iter()
+            .find(|h| h.scope.archive == vault.work())
+            .copied();
         self.round.remaining = heads.into_iter();
         self.next(vault)
     }

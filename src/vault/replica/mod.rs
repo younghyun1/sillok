@@ -1,6 +1,7 @@
 pub mod accept;
 pub mod account;
 pub mod advance;
+mod assignment;
 pub mod catalog;
 mod destinations;
 pub mod install;

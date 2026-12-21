@@ -38,7 +38,7 @@ export default function Settings() {
       if (confirmation && !await ask(confirmation)) return;
       const result = await app.client.call("control", action);
       app.reload();
-      if (result.result === "done") app.say({ text: action.action === "accept"
+      if (result.result === "done" && action.action !== "catch_up") app.say({ text: action.action === "accept"
         ? "Archive connected. Keep this tab open while its history downloads." : "Updated" });
       return result;
     } catch (reason) {
@@ -88,8 +88,8 @@ export default function Settings() {
     <Show when={!demo && !app.readonly} fallback={<p>Account and offline storage are unavailable in this mode.</p>}>
       <Show when={error()}><div id="sync-error" class="notice warning" role="alert">{error()}</div></Show>
       <Show when={connection()}>{info => <>
-        <Account info={info()} control={control} />
-        <Show when={info().signed_in}><Sharing info={info()} control={control}/></Show>
+        <Account info={info()} control={control} pending={pending()} />
+        <Show when={info().signed_in}><Sharing info={info()} control={control} pending={pending()}/></Show>
       </>}</Show>
       <Storage />
     </Show>

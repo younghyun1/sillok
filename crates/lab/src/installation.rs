@@ -28,13 +28,30 @@ pub struct Installation {
 impl Installation {
     /// A password, archive secrets, actor and signing identity are generated independently of the service.
     pub async fn new(lab: &Lab, subject: &str, code: String, quic: bool) -> Result<Self> {
+        Self::with_history(lab, subject, code, quic, 0).await
+    }
+
+    /// Migrate synthetic 1.x records before pairing. These events retain their original canonical bytes.
+    pub async fn with_history(
+        lab: &Lab,
+        subject: &str,
+        code: String,
+        quic: bool,
+        records: u32,
+    ) -> Result<Self> {
         let path = lab.cluster.path().join(format!("{subject}.db"));
         let created = tokio::task::spawn_blocking(move || -> Result<_> {
             let kit = match Kit::generate() {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
-            match migration::enroll(&path, PASSPHRASE, &kit, false, Cost::PORTABLE) {
+            if records != 0 {
+                match crate::legacy::populate(&path, records, jiff::Timestamp::now()) {
+                    Ok(()) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            match migration::enroll(&path, PASSPHRASE, &kit, records != 0, Cost::PORTABLE) {
                 Ok(_) => {}
                 Err(error) => return Err(error.into()),
             }

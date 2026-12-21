@@ -12,7 +12,7 @@ const permission: Record<Access, string> = {
   current: "Current items and future changes", full: "Full history", new: "New items in a separate list",
 };
 
-export function Sharing(props: Props) {
+export function Sharing(props: Props & { pending: boolean }) {
   const app = useWorkspace();
   const [selected, setSelected] = createSignal(app.state().personal);
   const [peers, setPeers] = createSignal<Peer[]>([]);
@@ -36,7 +36,7 @@ export function Sharing(props: Props) {
 
   return <>
     <Show when={props.info.invitations.length > 0}>
-      <Invitations info={props.info} control={props.control} />
+      <Invitations info={props.info} control={props.control} pending={props.pending} />
     </Show>
     <section class="panel stack" id="this-device">
       <h2>This device</h2>
@@ -57,7 +57,10 @@ export function Sharing(props: Props) {
         )}>Publish encrypted archive</button></>
       }>
         <Show when={dest()}>{d => <div class="sync-info">
-          <span>{d().queued} queued · {d().applied} of {d().devices} devices applied through {d().acknowledged}</span>
+          <span>{d().queued} queued · {(d().service?.position ?? 0).toLocaleString()} changes saved on this device</span>
+          <Show when={d().devices > 0}>
+            <span>{d().applied} of {d().devices} devices applied through {d().acknowledged.toLocaleString()}</span>
+          </Show>
           <Show when={d().isolated}><p role="alert">{d().isolated} changes isolated by access changes. Export before removing this device.</p></Show>
           <Show when={d().error}>{error => <p role="alert">{explain(error())}</p>}</Show>
         </div>}</Show>

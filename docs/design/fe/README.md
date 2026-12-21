@@ -48,13 +48,15 @@ Unlock the browser vault and choose **Settings → Sign in to sync**. Account si
 
 If you already signed in and the sender already invited this browser, keep that browser profile. Close all open Sillok tabs after an update, reopen the app and unlock the same vault. In desktop **Settings → Accounts and archives → Archives**, choose the source archive and **Copy verification code**. That button reappears on the device that issued a pending invitation once its local membership is current. Use the code for the matching archive on the receiving device.
 
-In browser Settings, choose **Sync now** and paste the verification code under **Invitations**. The matching invitation shows the permitted history. The sender identifies the archive by name over the trusted channel. Choose the corresponding empty destination or a separate private list to retain existing local data. Confirm and keep the tab open for the initial download. Use **History → All items** to include completed work. **Publish encrypted archive** uploads a local archive.
+In browser Settings, choose **Sync now** and paste the verification code under **Invitations**. The matching invitation shows the permitted history. The sender identifies the archive by name over the trusted channel. Choose the matching empty destination. Work history needs the Work slot. Use a separate list for other archives when the default already holds data. Confirm and keep the tab open for the initial download. Use **History → All items** to include completed work. **Publish encrypted archive** uploads a local archive.
+
+If the browser shows **Sync paused**, open **Settings → Account**. Check the named archive, the number of saved changes and the reason. **Sync now** retries from the last saved position. Old verification codes did not identify the destination. If an unused pair of private defaults was linked in reverse, the browser can recognize authenticated Work history and correct the slots during download. Leave the vault and device approvals in place. Existing drafts or edits block automatic reassignment.
 
 ## Lists and editors
 
-**All tasks** and **History → All items** open in **Outline**. Select the arrow and count beside a task to reveal its direct subtasks. The number counts children visible in this view. A completed parent can leave its open children at the top level in All tasks. **List** shows every matching item in its usual order with the parent name underneath. The layout choice applies to both views on this device.
+**All tasks** and **History → All items** open in **Tree**. Lines join siblings and continue through nested branches and page controls. Select the arrow and count beside a task to reveal its direct subtasks. The number counts children visible in this view. All tasks keeps completed parents visible while they have unfinished descendants. Finishing the last descendant hides that completed path. Reopening an item brings it back. **List** shows every matching item in its usual order with the parent name underneath. The layout choice applies to both views on this device.
 
-Numbered pages in Outline count top-level tasks. Expanding a branch keeps that page in place. Each branch shows eight children at a time with its own page controls. Up to 16 branches can be open on the current page. **Collapse all** closes them together. Changing the main page or filter clears the open branches. Searches, saved groups and calendar lists keep matching children visible independently of their parents.
+Numbered pages in Tree count top-level tasks. Expanding a branch keeps that page in place. Each branch shows eight children at a time with its own page controls. Up to 16 branches can be open on the current page. **Collapse all** closes them together. Changing the main page or filter clears the open branches. Searches, saved groups and calendar lists keep matching children visible independently of their parents.
 
 Desktop and browser lists show numbered pages. Choose a number, use the first, previous, next or last controls, or enter a page and press Enter. The active number stays visible. Changing the filter or page size starts at page one. Search remembers the original position. The page size options are 16, 32, 48, 64 and 128. Chores and parent pickers show up to six choices. Activity on a single item pages independently.
 
@@ -137,7 +139,7 @@ Use Ctrl on Linux and Windows and Cmd on macOS. Browser and OS shortcuts can tak
 | Shift+Space in the browser | Select rows. In selection mode Space toggles selection. |
 | Ctrl+Z | Undo the eligible action shown in the confirmation. Keep text editing undo local to the field. |
 | Escape | Dismiss the active layer, search or selection |
-| Right, Left in Outline | Expand or enter the first child, collapse or return to the parent |
+| Right, Left in Tree | Expand or enter the first child, collapse or return to the parent |
 | Page Up, Page Down | Previous or next list page, or change month inside the date picker |
 | Arrow keys in a date picker | Left and right move one day. Up and down move one week. Enter selects and Escape cancels. |
 | Ctrl+Enter | Save an edit. Plain Enter in Body starts a new line. |

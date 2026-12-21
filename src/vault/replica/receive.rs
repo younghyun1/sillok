@@ -1,6 +1,7 @@
 //! Apply authorized changes, projection, immutable object, receipt and cursor as a unit.
 
 use super::{
+    assignment::{self, Layout},
     keys::{self, Pinned},
     outbox::Route,
     receipt, seal,
@@ -20,6 +21,26 @@ use sillok_core::Error as Domain;
 impl Vault {
     /// A stale worker result is harmless. The cursor precondition is rechecked under the write lock.
     pub fn receive(&mut self, verified: Verified, now: Timestamp) -> Result<Pinned, Error> {
+        self.apply_page(verified, now, Layout::Fixed)
+    }
+
+    /// A browser's first private download may identify a reversed pair of unused defaults.
+    /// Recheck the other head from the same directory round under the writer transaction.
+    pub fn receive_browser(
+        &mut self,
+        verified: Verified,
+        now: Timestamp,
+        work: Option<&sillok_wire::directory::Head>,
+    ) -> Result<Pinned, Error> {
+        self.apply_page(verified, now, Layout::Browser(work))
+    }
+
+    fn apply_page(
+        &mut self,
+        verified: Verified,
+        now: Timestamp,
+        layout: Layout<'_>,
+    ) -> Result<Pinned, Error> {
         let Verified {
             mut pin,
             page,
@@ -47,6 +68,21 @@ impl Vault {
         };
         if current != Some(pin) || events.len() != page.entries.len() {
             return Err(Domain::Conflict.into());
+        }
+        let corrected = match assignment::resolve(
+            &tx,
+            layout,
+            self.account,
+            self.work,
+            self.personal,
+            pin,
+            &events,
+        ) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        if corrected {
+            session.work = id;
         }
         let mut proofs = Vec::with_capacity(page.proofs.len());
         for checkpoint in &page.proofs {
@@ -104,6 +140,10 @@ impl Vault {
         match tx.commit() {
             Ok(_) => {}
             Err(error) => return Err(error.into()),
+        }
+        if corrected {
+            std::mem::swap(&mut self.work, &mut self.personal);
+            self.daily_work = None;
         }
         pin.cursor = next;
         Ok(pin)

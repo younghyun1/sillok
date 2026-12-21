@@ -28,11 +28,13 @@ pub async fn preview(lab: &Lab, rows: Option<u32>) -> Result<()> {
             "the archive fixture requires anonymous pipes"
         ));
     }
-    let app = match Installation::new(lab, "archive", token, false).await {
+    // Retain recent GUI tasks above a deep migrated hierarchy in the same stream.
+    let legacy = rows.saturating_sub((rows / 100).max(16));
+    let app = match Installation::with_history(lab, "archive", token, false, legacy).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let result = run(lab, &app, rows).await;
+    let result = run(lab, &app, rows, rows - legacy).await;
     match app.host.close().await {
         Ok(()) => result,
         Err(error) if result.is_ok() => Err(error.into()),
@@ -127,11 +129,11 @@ async fn invite(app: &Installation, archive: Uuid, target: &Recipient<'_>) -> Re
     .code())
 }
 
-async fn run(lab: &Lab, app: &Installation, rows: u32) -> Result<()> {
+async fn run(lab: &Lab, app: &Installation, rows: u32, recent: u32) -> Result<()> {
     let (work, personal) = match app
         .client
         .store
-        .call(move |v| crate::fixtures::archive(v, rows))
+        .call(move |v| crate::fixtures::archive(v, recent))
         .await
     {
         Ok(value) => value,

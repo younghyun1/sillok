@@ -5,7 +5,7 @@ import { approval } from "./pairing.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
 /** Keep the code independent of the relay. The owner tells the recipient which archive it identifies. */
-export function Invitations(props: { info: Connections; control: ControlAction }) {
+export function Invitations(props: { info: Connections; control: ControlAction; pending: boolean }) {
   const app = useWorkspace();
   const [proof, setProof] = createSignal("");
   const [name, setName] = createSignal("");
@@ -36,7 +36,7 @@ export function Invitations(props: { info: Connections; control: ControlAction }
     const offer = match();
     const slot = destination();
     const title = name().trim();
-    if (!offer || !title || !slot || saving()) return;
+    if (!offer || !title || !slot || props.pending || saving()) return;
     setSaving(true);
     try {
       const result = await props.control({ action: "accept", stream: offer.scope.stream, name: title,
@@ -69,10 +69,10 @@ export function Invitations(props: { info: Connections; control: ControlAction }
           <option value="private">Separate private list</option>
           <option value="shared">Shared list</option>
         </select></label>
-        <small>Choose the archive you selected on the sending device. If it is already in use here, choose a separate private list to keep both.</small>
+        <small>Match the archive on the sending device. Work history needs the Work slot. Sillok can correct a reversed pair when both slots are unused.</small>
       </Show>
       <label>Name on this device<input value={name()} disabled={saving()} maxlength={96} onInput={e => setName(e.currentTarget.value)} /></label>
-      <button class="primary" disabled={!destination() || !name().trim() || saving()} onClick={() => void accept()}>Accept</button>
+      <button class="primary" disabled={!destination() || !name().trim() || props.pending || saving()} onClick={() => void accept()}>Accept</button>
     </>}</Show>
   </section>;
 }

@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 
 const exe = process.env["SILLOK_ARCHIVE_LAB"];
 const previous = process.env["SILLOK_PREVIOUS_WEB"];
+const reversed = process.env["SILLOK_REVERSED"] === "1";
 const count = Number(process.env["SILLOK_ARCHIVE_ROWS"] ?? "14729");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const password = "Synthetic local browser archive test only";
@@ -60,6 +61,9 @@ async function accept(page: Page, proof: string, destination: "work" | "personal
 async function validate(page: Page) {
   await button(page, "History").click();
   await button(page, "All items").click();
+  const flat = button(page, "List");
+  await expect(flat).toBeVisible();
+  if (await flat.getAttribute("aria-pressed") !== "true") await flat.click();
   const list = page.getByRole("navigation", { name: "List pages" });
   await list.getByLabel("Items per page").selectOption("16");
   const pages = Math.ceil(count / 16);
@@ -81,6 +85,7 @@ async function validate(page: Page) {
   await input.press("Enter");
   await expect(list).toContainText("Page " + pages + " of " + pages);
   await expect(rows).toHaveCount(count % 16 || 16);
+  await expect(rows.last()).toContainText(/Review|Zürich/);
   await expect(list.getByLabel("Last page")).toBeDisabled();
   expect(await bounds()).toEqual(initial);
   expect((await rows.allTextContents()).every(text => !first.includes(text))).toBe(true);
@@ -138,13 +143,8 @@ test("pair two private archives, receive a large history, reopen and restore its
     lab.stdin.write(device + "\n");
     const [work, personal] = await receive<[string, string]>();
     await button(page, "Sync now").click();
-    if (previous) {
-      // Upgrade an already signed-in device with both grants waiting. Never issue a new address.
-      const codes = page.getByLabel("Approval code");
-      await expect(codes.first()).toBeVisible();
-      const invitations = page.locator("#invitations");
-      if (await invitations.count()) await expect(invitations).toContainText("2 pending");
-      else await expect(codes).toHaveCount(2);
+    if (previous && reversed) await expect(page.locator(".toast")).toContainText("Updated");
+    async function upgrade(): Promise<void> {
       await button(page, "Lock Vault").click();
       await context.unrouteAll({ behavior: "wait" });
       await page.reload();
@@ -154,11 +154,20 @@ test("pair two private archives, receive a large history, reopen and restore its
       await expect(button(page, "Verify again")).toBeVisible();
       await expect(page.locator("#this-device code")).toHaveText(device);
     }
+    if (previous && !reversed) {
+      // Upgrade a signed-in device with both grants waiting. Never issue a new address.
+      const codes = page.getByLabel("Approval code");
+      await expect(codes.first()).toBeVisible();
+      const invitations = page.locator("#invitations");
+      if (await invitations.count()) await expect(invitations).toContainText("2 pending");
+      else await expect(codes).toHaveCount(2);
+      await upgrade();
+    }
     await expect(page.locator("#invitations")).toContainText("2 pending");
     await page.getByLabel("Approval code").fill(device);
     await expect(page.getByText(/No matching invitation/)).toBeVisible();
     await expect(button(page, "Accept")).toHaveCount(0);
-    await accept(page, personal, "personal");
+    await accept(page, personal, reversed ? "work" : "personal");
     await expect(page.locator("#invitations")).toContainText("1 pending");
     let logged = 0;
     context.on("response", response => {
@@ -172,12 +181,29 @@ test("pair two private archives, receive a large history, reopen and restore its
       response.url().endsWith("/ack") && response.request().method() === "POST" &&
       (response.request().postDataJSON() as { position: number }).position === count });
     const start = performance.now();
-    await accept(page, work, "work");
+    await accept(page, work, reversed ? "personal" : "work");
     await expect(page.locator("#invitations")).toHaveCount(0);
+    if (previous && reversed) {
+      // Reproduce the deployed failure before upgrading the same IndexedDB vault in place.
+      await expect(page.locator(".sync-label")).toContainText("Sync paused");
+      await expect(page.getByText(/Verification failed/).first()).toBeVisible();
+      expect(logged).toBe(0);
+      await upgrade();
+      await button(page, "Sync now").click();
+    }
     const applied = await receipt;
     expect(applied.status()).toBe(200);
     const sync = performance.now();
     await expect(page.locator(".sync-label")).not.toContainText("/");
+    await expect(page.locator(".sync-label")).not.toContainText("Sync paused");
+    const archive = page.getByRole("combobox", { name: "Archive", exact: true });
+    await archive.selectOption({ label: "Work · work" });
+    await expect(page.locator(".sync-info")).toContainText(count.toLocaleString() + " changes saved");
+    await archive.selectOption({ label: "Personal · personal" });
+    await expect(page.locator(".sync-info")).toContainText("0 changes saved");
+    await button(page, "View Work items").click();
+    await expect(page.locator(".row-open").first()).toContainText("Archive row");
+    await expect(button(page, "All items")).toHaveAttribute("aria-pressed", "true");
     await validate(page);
     const stored = await page.evaluate(() => new Promise<{ total: number; version: number }>((resolve, reject) => {
       const db = indexedDB.open("sillok-browser", 1);

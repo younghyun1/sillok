@@ -172,7 +172,7 @@ Use `SILLOK_SAMPLES=30` for the [Playwright scenario](../../../platform/web/test
 
 ### Opening a large archive
 
-The [paired import test](../../../platform/web/tests/archive.spec.ts) runs a disposable PostgreSQL relay, a native sender and a browser. Build `sillok-lab` and stage the web and sign-in bundles in `platform/web/dist` first. Run this from the repository root with the Playwright browsers installed. Optionally set `SILLOK_PREVIOUS_WEB` to the absolute directory of the previous web release. With that setting the test signs in on the older build and accepts both pending invitations after upgrading the same vault.
+The [paired import test](../../../platform/web/tests/archive.spec.ts) runs a disposable PostgreSQL relay, a native sender and a browser. Build `sillok-lab` and stage the web and sign-in bundles in `platform/web/dist` first. Run this from the repository root with the Playwright browsers installed. Optionally set `SILLOK_PREVIOUS_WEB` to the absolute directory of the previous web release. With that setting the test signs in on the older build and accepts both pending invitations after upgrading the same vault. Set `SILLOK_REVERSED=1` with an older release that supports the single approval field to accept the invitations in reversed slots before upgrading. The test requires the old client to pause at zero, then verifies that the same browser identity can apply every change. The current fixture migrates a nested 1.x history and adds recent 2.0 edits. It checks the first and last pages in List, including after encrypted export and restore.
 
 ```sh
 export SILLOK_ARCHIVE_LAB="$PWD/target/debug/sillok-lab"

@@ -38,7 +38,14 @@ impl Error {
         match self {
             Self::Vault(error) if error.code() == "storage_full" => "storage_full",
             Self::Vault(error) if error.code() == "store_error" => "store_error",
+            Self::Vault(error) if error.code() == "work_assignment_conflict" => {
+                "work_assignment_conflict"
+            }
             Self::Limit => "limit_exceeded",
+            Self::Trust => "verify_archive",
+            Self::Form("history_format") => "history_format",
+            Self::Form("history_proof") => "history_proof",
+            Self::Vault(_) => "history_apply",
             _ => "verification_failed",
         }
     }

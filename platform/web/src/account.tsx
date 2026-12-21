@@ -1,4 +1,5 @@
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import { ExternalLink, RefreshCw } from "lucide";
 import type { Connections, Control, Result } from "./model.ts";
 import { explain, Icon } from "./ui.tsx";
@@ -7,8 +8,15 @@ import { request } from "./worker/http.ts";
 
 export type ControlAction = (action: Control, confirmation?: string) => Promise<Result | undefined>;
 
-export function Account(props: { info: Connections; control: ControlAction }) {
+export function Account(props: { info: Connections; control: ControlAction; pending: boolean }) {
   const app = useWorkspace();
+  const navigate = useNavigate();
+  const available = () => props.info.archives.filter(a => (a.service?.position ?? 0) > 0 &&
+    (a.scope.archive === app.state().work || a.scope.archive === app.state().personal));
+  function browse(archive: string): void {
+    app.filter({ pane: "history", archive, text: "", category: null, view: null, parent: null, area: "summary" });
+    void navigate("/");
+  }
   const [invite, setInvite] = createSignal("");
   const [url, setUrl] = createSignal("");
   const [token, setToken] = createSignal("");
@@ -89,15 +97,34 @@ export function Account(props: { info: Connections; control: ControlAction }) {
       </button>
     </Show>
     <Show when={app.sync.progress()}>{data => <div class="stack">
-      <label>Downloading encrypted history · {app.sync.summary()}
+      <label>Downloading changes · {app.sync.summary()}
         <progress value={data()[1]} max={Math.max(data()[2], 1)}></progress>
       </label>
       <small>Keep this tab open for faster sync. You can resume after unlocking.</small>
     </div>}</Show>
+    <Show when={props.info.signed_in && !app.sync.progress()}>
+      <For each={app.sync.paused()}>{archive =>
+        <div class="notice warning stack" role="alert">
+          <strong>{app.sync.name(archive.scope.archive)} · Sync paused</strong>
+          <span>{(archive.service?.position ?? 0).toLocaleString()} changes saved on this device · {archive.queued} queued</span>
+          <span>{explain(archive.error)}</span>
+        </div>
+      }</For>
+    </Show>
+    <Show when={props.info.signed_in && available().length > 0}>
+      <div class="actions">
+        <For each={available()}>{archive =>
+          <button class="outline" onClick={() => browse(archive.scope.archive)}>
+            View {app.sync.name(archive.scope.archive)} items
+          </button>
+        }</For>
+      </div>
+      <small>Includes completed tasks and items without a due date.</small>
+    </Show>
     <small>This browser cannot verify hybrid TLS negotiation. Use a native client for strict transport.</small>
     <a class="outline external" href="/signin/" target="_blank" rel="noopener noreferrer">Manage sign-in and recovery<Icon name={ExternalLink}/></a>
     <Show when={props.info.signed_in}><div class="actions">
-      <button class="outline" onClick={() => void props.control({ action: "catch_up" })}><Icon name={RefreshCw}/>Sync now</button>
+      <button class="outline" disabled={props.pending} onClick={() => void props.control({ action: "catch_up" })}><Icon name={RefreshCw}/>Sync now</button>
       <button onClick={() => void props.control({ action: "sign_out" }, "End this service session? Local data and queued changes stay here.")}>Sign out</button>
     </div></Show>
     <Show when={props.info.signed_in && !url()}>

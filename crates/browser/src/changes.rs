@@ -127,7 +127,7 @@ impl Flow {
                 };
                 let page = match Download::decode(body.as_bytes(), range) {
                     Ok(value) => value,
-                    Err(error) => return Err(error.into()),
+                    Err(_) => return Err(Error::Form("history_format")),
                 };
                 let review = match vault.compare_page(*review, page) {
                     Ok(value) => value,
@@ -178,9 +178,9 @@ impl Flow {
                 };
                 let checked = match incoming.verify() {
                     Ok(value) => value,
-                    Err(error) => return Err(error.into()),
+                    Err(_) => return Err(Error::Form("history_proof")),
                 };
-                let updated = match vault.receive(checked, now) {
+                let updated = match vault.receive_browser(checked, now, self.round.work.as_ref()) {
                     Ok(value) => value,
                     Err(error) => return Err(error.into()),
                 };

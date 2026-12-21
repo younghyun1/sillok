@@ -68,7 +68,7 @@ function createWorkspace(props: SessionProps) {
       setQuery({ ...saved.query });
     };
   }
-  const key = (item: string) => ({ archive: props.initial.personal, item });
+  const key = (item: string) => () => ({ archive: state().personal, item });
   const prefKey = key("15508459-1b2c-4511-90fb-41125051868a");
   const { prefs, loaded, appearance, loadPreferences } = preferences(client, prefKey, props.readonly, fail);
   const draftKey = key("5a5f6752-0902-478d-a44e-401ce4756772");
@@ -110,6 +110,8 @@ function createWorkspace(props: SessionProps) {
       if (input !== query()) return;
       const retain = input === loadedQuery && !moving && !pending ? retainRow() : undefined;
       loadedQuery = input;
+      if (prior.personal === latest.work && prior.work === latest.personal)
+        say({ text: "Verified Work history. Work and Personal are now in their matching slots." });
       setState(latest);
       setPage(view);
       if (retain) requestAnimationFrame(() => { if (number === revision) retain(); });
@@ -237,7 +239,7 @@ function createWorkspace(props: SessionProps) {
 
   async function saveDraft(draft?: Draft): Promise<void> {
     if (props.readonly) return;
-    await client.request("draft", { key: draftKey, content: draft ? JSON.stringify(draft) : "" });
+    await client.request("draft", { key: draftKey(), content: draft ? JSON.stringify(draft) : "" });
     setSaved(draft);
   }
 
@@ -268,7 +270,7 @@ function createWorkspace(props: SessionProps) {
     document.addEventListener("visibilitychange", resume);
     client.update = reload;
     client.status = setSession;
-    void client.request("resume", draftKey).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
+    void client.request("resume", draftKey()).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
     loadPreferences();
     return () => {
       ++revision;

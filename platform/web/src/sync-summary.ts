@@ -20,17 +20,19 @@ export function service(client: Client, enabled: boolean, refresh: () => number,
       return () => { client.progress = () => {}; };
     });
   }
+  const name = (archive: string) => state().archives.find(a => a.scope.archive === archive)?.name ?? "Archive";
+  const paused = () => info()?.archives.filter(a => a.error) ?? [];
   const summary = () => {
     const data = progress();
     if (data) {
       const [archive, applied, through] = data;
-      const name = state().archives.find(a => a.scope.archive === archive)?.name ?? "Syncing";
-      return name + " · " + applied.toLocaleString() + " / " + through.toLocaleString();
+      return name(archive) + " · " + applied.toLocaleString() + " / " + through.toLocaleString();
     }
+    const stopped = paused()[0];
+    if (stopped && info()?.signed_in) return "Sync paused · " + name(stopped.scope.archive);
     const count = info()?.signed_in ? info()?.invitations.length : 0;
     if (count) return count === 1 ? "1 invitation" : count + " invitations";
-    if (info()?.archives.some(a => a.error)) return "Sync paused";
     return "";
   };
-  return { info, summary, progress };
+  return { info, summary, progress, paused, name };
 }
