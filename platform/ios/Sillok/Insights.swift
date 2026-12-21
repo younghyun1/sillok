@@ -2,7 +2,7 @@ import SwiftUI
 
 struct Insights: View {
     let model: Model
-    @State private var expanded = false
+    @State private var chorePage = 0
 
     private func describe(_ day: Daily) -> String {
         "\(day.done) done · \(day.missed) unlogged · \(day.skipped) skipped · \(day.paused) paused" +
@@ -13,6 +13,7 @@ struct Insights: View {
         List {
             Picker("Range", selection: Binding(get: { model.dayCount }, set: {
                 guard model.dayCount != $0 else { return }
+                chorePage = 0
                 model.dayCount = $0
                 model.stats = nil
                 model.load()
@@ -66,13 +67,15 @@ struct Insights: View {
                         RecentDates(days: recent)
                     }
                 }
-                ForEach(report.chores.indices.prefix(expanded ? report.chores.count : 6), id: \.self) { index in
+                let last = (report.chores.count - 1) / 6
+                let current = min(chorePage, last)
+                ForEach(report.chores.indices.dropFirst(current * 6).prefix(6), id: \.self) { index in
                     ChoreButton(model: model, chore: report.chores[index])
                 }
-                if report.chores.count > 6 {
-                    Button(expanded ? "Show fewer" : "Show all \(report.chores.count) chores") {
-                        expanded.toggle()
-                    }.frame(minHeight: 44)
+                if last > 0 {
+                    PageControls(number: current + 1, previous: current > 0, next: current < last) { direction in
+                        chorePage = direction == 0 ? 0 : max(0, min(last, current + direction))
+                    }
                 }
                 ChoreKey()
             }

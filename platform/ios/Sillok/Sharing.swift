@@ -60,7 +60,7 @@ private struct Access: View {
 
     private var detail: String {
         switch shared ? history : .full {
-        case .full: return "All past events, notes, corrections, completed and deleted items."
+        case .full: return "All past events, task bodies, corrections, completed and deleted items."
         case .current: return "Visible items, categories, schedules and current context, then future changes."
         case .new: return "A new, empty archive for future items. No existing items or context."
         }

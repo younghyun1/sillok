@@ -143,7 +143,7 @@ private fun Manage(screen: Screen, book: Book, destination: Destination?, librar
             val details = when (if (shared) history else GrantHistory.FULL) {
                 GrantHistory.CURRENT -> "Visible items, categories, schedules and current context, then future changes."
                 GrantHistory.NEW -> "A new, empty archive for future items. No existing items or context."
-                GrantHistory.FULL -> "All past events, notes, corrections, completed and deleted items."
+                GrantHistory.FULL -> "All past events, task bodies, corrections, completed and deleted items."
             }
             Caption(details)
             Button(onClick = {

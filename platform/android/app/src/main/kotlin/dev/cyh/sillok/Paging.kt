@@ -33,7 +33,6 @@ fun ListPager(screen: Screen, page: Agenda) {
     val path = screen.pages
     if (screen.selected.isNotEmpty()) return
     if (screen.query.section == PaneKind.TODAY && page.cursor == null && path.number == 1 && page.rows.size < 16) return
-    val sizes = listOf(16, 32, 48, 64, 128)
     PageControls(path.number, path.prior.isNotEmpty(), page.cursor != null) { direction ->
         if (screen.page !== page) return@PageControls
         val cursor = when (direction) {
@@ -48,10 +47,18 @@ fun ListPager(screen: Screen, page: Agenda) {
         }
         screen.navigate(screen.query.copy(cursor = cursor), turning = true)
     }
-    Menu("${screen.pageSize} per page", sizes.map { "$it per page" }) { index ->
-        screen.pageSize = sizes[index]
+    PageSize(screen.pageSize) { size ->
+        if (size == screen.pageSize) return@PageSize
+        screen.pageSize = size
         screen.navigate(screen.query.copy(cursor = null))
     }
+}
+
+private val sizes = listOf(16, 32, 48, 64, 128)
+
+@Composable
+fun PageSize(current: Int, change: (Int) -> Unit) {
+    Menu("$current per page", sizes.map { "$it per page" }) { index -> change(sizes[index]) }
 }
 
 @Composable

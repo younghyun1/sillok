@@ -104,22 +104,33 @@ private fun MomentAction(label: String, title: String, perform: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Revisions(screen: Screen, target: ItemRef) {
+    var path by remember(target) { mutableStateOf(PagePath<Long>()) }
     var before by remember(target) { mutableStateOf<Long?>(null) }
-    var revisions by remember(target) { mutableStateOf(emptyList<Revision>()) }
-    LaunchedEffect(before, target) {
-        revisions = try {
-            screen.core.history(target, before)
+    var size by remember(target) { mutableIntStateOf(16) }
+    var state by remember(target, before, size) { mutableStateOf<RevisionPage?>(null) }
+    var failure by remember(target, before, size) { mutableStateOf<String?>(null) }
+    var attempt by remember(target) { mutableIntStateOf(0) }
+    LaunchedEffect(before, target, size, attempt) {
+        failure = null
+        try {
+            state = screen.core.historyPage(target, before, size.toUShort())
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            screen.issue = describe(error)
-            emptyList()
+            failure = describe(error)
         }
     }
     ModalBottomSheet(onDismissRequest = { screen.activity = null }) {
         LazyColumn(Modifier.fillMaxHeight(0.8f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Heading("Activity") }
-            items(revisions, key = { it.cursor }) { entry ->
+            val page = state
+            if (page == null) item {
+                failure?.let { message ->
+                    Text(message)
+                    TextButton(onClick = { attempt++ }) { Text("Retry") }
+                } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            items(page?.rows.orEmpty(), key = { it.cursor }) { entry ->
                 Column {
                     val actor = if (entry.author == screen.library?.account) "You" else entry.author
                     Caption(formatTime(entry.whenMs, "EEE d MMM yyyy · HH:mm") + " · " + actor)
@@ -127,11 +138,28 @@ fun Revisions(screen: Screen, target: ItemRef) {
                     if (entry.conflict) Text("Conflicting change", color = MaterialTheme.colorScheme.error)
                 }
             }
-            if (before != null) item {
-                TextButton(onClick = { before = null }) { Text("Most recent") }
-            }
-            if (revisions.size == 128) item {
-                TextButton(onClick = { before = revisions.lastOrNull()?.cursor }) { Text("Older changes") }
+            if (page != null) item {
+                PageControls(path.number, path.prior.isNotEmpty(), page.next != null) { direction ->
+                    if (state !== page) return@PageControls
+                    val next = when (direction) {
+                        1 -> page.next
+                        -1 -> path.prior.lastOrNull()
+                        else -> null
+                    }
+                    path = when (direction) {
+                        1 -> path.advance(before)
+                        -1 -> path.back()
+                        else -> PagePath()
+                    }
+                    before = next
+                }
+                PageSize(size) { value ->
+                    if (value != size) {
+                        size = value
+                        path = PagePath()
+                        before = null
+                    }
+                }
             }
         }
     }

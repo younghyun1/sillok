@@ -84,12 +84,24 @@ struct Timeline: View {
 struct Revisions: View {
     let model: Model
     let target: ItemRef
-    @State private var before: Int64?
-    @State private var rows: [Revision] = []
+    @State private var path = PagePath<Int64>()
+    @State private var size: UInt16 = 16
+    @State private var page: RevisionPage?
+    @State private var retry = 0
+    @State private var failed = false
+
+    private struct Window: Hashable {
+        let before: Int64?
+        let size: UInt16
+        let retry: Int
+    }
+
+    private var window: Window { Window(before: path.current, size: size, retry: retry) }
+
     var body: some View {
         NavigationStack {
             List {
-                ForEach(rows, id: \.cursor) { row in
+                ForEach(page?.rows ?? [], id: \.cursor) { row in
                     VStack(alignment: .leading) {
                         let actor = row.author == model.library?.account ? "You" : row.author
                         Text(instant(row.whenMs).formatted() + " · " + actor).font(.caption)
@@ -97,13 +109,37 @@ struct Revisions: View {
                         if row.conflict { Text("Conflicting change").foregroundStyle(.orange) }
                     }
                 }
-                if rows.count == 128 { Button("Older changes") { before = rows.last?.cursor } }
-                if before != nil { Button("Latest") { before = nil } }
+                if let page {
+                    PageControls(number: path.number, previous: !path.prior.isEmpty, next: page.next != nil) { direction in
+                        path.go(direction, next: page.next)
+                    }
+                    PageSize(size: Binding(get: { size }, set: { value in
+                        guard size != value else { return }
+                        size = value
+                        path = PagePath()
+                    }))
+                } else if failed {
+                    Button("Retry") { retry += 1 }
+                } else {
+                    ProgressView()
+                }
             }
+            .id(window)
             .navigationTitle("Activity")
-            .task(id: before) {
-                do { rows = try await model.core.history(target: target, before: before) }
-                catch { model.report(error) }
+            .task(id: window) {
+                page = nil
+                failed = false
+                do {
+                    let result = try await model.core.historyPage(target: target, before: path.current, limit: size)
+                    try Task.checkCancellation()
+                    page = result
+                } catch is CancellationError { return }
+                catch {
+                    if !Task.isCancelled {
+                        failed = true
+                        model.report(error)
+                    }
+                }
             }
             .sillokErrors(model)
         }

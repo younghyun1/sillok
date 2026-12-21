@@ -26,7 +26,7 @@ fun Insights(screen: Screen) {
     val query = screen.query
     val focused = query.only.isNotEmpty()
     val row = report?.chores?.find { it.archive == query.archive && it.item == query.only }
-    var expanded by remember(query) { mutableStateOf(false) }
+    var chorePage by remember(screen.dayCount, query.category, query.search, query.view) { mutableIntStateOf(0) }
     key(query.only, query.archive) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp),
                    contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -64,11 +64,14 @@ fun Insights(screen: Screen) {
                             Caption("No chores here yet. Try one small action, like stretching after breakfast.")
                         }
                     }
-                    items(if (expanded) report.chores else report.chores.take(6),
-                        key = { it.archive + it.item }) { chore -> ChoreButton(screen, chore) }
-                    if (report.chores.size > 6) item {
-                        TextButton(onClick = { expanded = !expanded }) {
-                            Text(if (expanded) "Show fewer" else "Show all ${report.chores.size} chores")
+                    val last = (report.chores.size - 1).coerceAtLeast(0) / 6
+                    val current = chorePage.coerceIn(0, last)
+                    val start = current * 6
+                    val rows = report.chores.subList(start, minOf(start + 6, report.chores.size))
+                    items(rows, key = { it.archive + it.item }) { chore -> ChoreButton(screen, chore) }
+                    if (last > 0) item {
+                        PageControls(current + 1, current > 0, current < last) { direction ->
+                            chorePage = if (direction == 0) 0 else (current + direction).coerceIn(0, last)
                         }
                     }
                     if (report.chores.isNotEmpty()) item { Panel { ChoreKey() } }

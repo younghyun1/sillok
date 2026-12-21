@@ -86,6 +86,13 @@ pub struct Revision {
     pub conflict: bool,
 }
 
+/// The first excluded revision proves another page exists. Only visible labels cross the bridge.
+#[derive(uniffi::Record)]
+pub struct RevisionPage {
+    pub rows: Vec<Revision>,
+    pub next: Option<i64>,
+}
+
 #[uniffi::export(async_runtime = "tokio")]
 impl Mobile {
     /// Yield between bounded SQL queries, so an alert action cannot queue behind an entire year.
@@ -164,6 +171,22 @@ impl Mobile {
 
     /// Activity positions are opaque to the native client.
     pub async fn history(&self, target: ItemRef, before: Option<i64>) -> Result<Vec<Revision>> {
+        match self.history_page(target, before, 128).await {
+            Ok(page) => Ok(page.rows),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Page independently of the agenda, even when many edits share a timestamp.
+    pub async fn history_page(
+        &self,
+        target: ItemRef,
+        before: Option<i64>,
+        limit: u16,
+    ) -> Result<RevisionPage> {
+        if !(1..=128).contains(&limit) {
+            return Err("Choose a page size from 1 to 128.".into());
+        }
         let key = match target.key() {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -172,7 +195,7 @@ impl Mobile {
             .request(Request::History {
                 key,
                 before,
-                limit: None,
+                limit: Some(limit + 1),
             })
             .await
         {
@@ -182,8 +205,15 @@ impl Mobile {
         let Reply::History(values) = reply else {
             return Err(Fault::Failed);
         };
-        Ok(values
+        let count = usize::from(limit);
+        let next = if values.len() > count {
+            values.get(count - 1).map(|pair| pair.0)
+        } else {
+            None
+        };
+        let rows = values
             .into_iter()
+            .take(count)
             .map(|(cursor, item)| Revision {
                 cursor,
                 when_ms: millis(item.at),
@@ -191,6 +221,7 @@ impl Mobile {
                 author: item.author.to_string(),
                 conflict: item.conflict,
             })
-            .collect())
+            .collect();
+        Ok(RevisionPage { rows, next })
     }
 }

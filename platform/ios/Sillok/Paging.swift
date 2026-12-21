@@ -24,6 +24,18 @@ struct PageControls: View {
     }
 }
 
+struct PageSize: View {
+    @Binding var size: UInt16
+
+    var body: some View {
+        Picker("Items per page", selection: $size) {
+            ForEach([UInt16(16), 32, 48, 64, 128], id: \.self) { value in
+                Text("\(value)").tag(value)
+            }
+        }
+    }
+}
+
 struct ListPager: View {
     let model: Model
     let page: Agenda
@@ -35,14 +47,11 @@ struct ListPager: View {
                 let cursor = model.pages.current
                 model.update(turning: true) { $0.cursor = cursor }
             }
-            Picker("Items per page", selection: Binding(get: { model.pageSize }, set: { value in
+            PageSize(size: Binding(get: { model.pageSize }, set: { value in
+                guard value != model.pageSize else { return }
                 model.pageSize = value
                 model.update { $0.cursor = nil }
-            })) {
-                ForEach([UInt16(16), 32, 48, 64, 128], id: \.self) { size in
-                    Text("\(size)").tag(size)
-                }
-            }
+            }))
         }
     }
 }
