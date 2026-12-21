@@ -18,6 +18,8 @@ The [manifest](../../../platform/windows/AppxManifest.xml) registers the [sillok
 
 The x64 development package passed an SDK schema check and extracted all 20 files byte-for-byte. The extracted CLI and helper created, unlocked and relocked a synthetic default profile under Wine. A standalone read recovered the note. Wine cannot verify Windows registration or uninstall. On a disposable Windows account, install a signed test package, confirm `Get-Command sillok.exe` points to the alias, create an encrypted profile, add an item, verify it in Today and lock. Record the paths and hashes of the database and its `.keys` header. Upgrade under the same publisher, reopen the profile and confirm the item. Lock again, record fresh hashes, uninstall and verify both files are still present and unchanged. Reinstall and reopen. Check the login task, toast buttons, screen lock and recovery on both architectures before distribution.
 
+The [Windows setup scripts](../../../platform/windows/setup/README.md) handle the narrower case of a Windows 11 x64 preview joining existing Work and Personal archives after reconciliation. They check the old profile before moving it, register the local package, verify invitations and check relay receipts.
+
 ## Publication
 
 Use two separate offline signing hosts under different custody. On each host, run `sillok-update generate --key private.key --public public.key` in an empty protected directory. Enter a unique passphrase at the terminal. Protect separate offline copies of each encrypted private file. There is no recovery wrapper. Never check keys or signing credentials into the repository or place private material on the relay.

@@ -65,6 +65,8 @@ perfwatch-report*.html
 # artefacts
 *.json
 *.txt
+/platform/windows/setup/*.msix
+/platform/windows/setup/SHA256SUMS
 
 log/
 logs/
