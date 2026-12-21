@@ -163,19 +163,17 @@ fn main() -> ExitCode {
         Action::Demo(options) => return finish(operation, local::demo(options)),
         other => other,
     };
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .worker_threads(2)
-        .on_thread_unpark(resources::unpark)
-        .build()
-    {
+    let runtime = match isolated::runtime() {
         Ok(value) => value,
         Err(error) => {
             tracing::error!(error=%error,"Cannot start lab runtime");
             return ExitCode::FAILURE;
         }
     };
-    finish(operation, runtime.block_on(execute(command)))
+    let result = runtime.block_on(execute(command));
+    // After lab shutdown a cancelled stdin read can still be waiting on the test runner's pipe.
+    runtime.shutdown_timeout(std::time::Duration::from_secs(3));
+    finish(operation, result)
 }
 
 /// Common error reporting for local measurements and async relay probes.
@@ -241,6 +239,10 @@ async fn execute(command: Action) -> Result<()> {
     let socket = matches!(&command,Action::Alarms(options) if options.socket);
     #[cfg(not(target_os = "linux"))]
     let socket = false;
+    let stop = match isolated::Stop::listen(&command) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let lab = match server::Lab::start(assets, matches!(command, Action::Blocked), mode, socket)
         .await
         .context("starting the disposable relay and PostgreSQL")
@@ -249,8 +251,9 @@ async fn execute(command: Action) -> Result<()> {
         Err(error) => return Err(error),
     };
     let result = tokio::select! {
-        work=run(&lab,command)=>work,
-        signal=tokio::signal::ctrl_c()=>match signal{Ok(())=>Ok(()),Err(error)=>Err(error.into())},
+        biased;
+        signal = stop.wait() => signal,
+        work = run(&lab, command) => work,
     };
     // Preserve the original fault when cleanup also fails.
     match (result, lab.shutdown().await) {
