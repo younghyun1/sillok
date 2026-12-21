@@ -21,6 +21,13 @@ export type State = {
 export const panes = ["today", "inbox", "upcoming", "all", "history", "journal", "insights", "trash", "search"] as const;
 export type Pane = typeof panes[number];
 export type Cursor = { lane: number; updated: number; key: Ref } | { at: number; operation: string; archive: string };
+export type ParentCursor = { updated: number; item: string };
+export type ParentLookup = {
+  archive: string; chosen: string | null; exclude: string[]; text: string; completed: boolean;
+  exact_task: boolean; after: ParentCursor | null;
+};
+type ParentLabel = { id: string; title: string; completed: boolean };
+export type Parents = { selected: ParentLabel | null; items: ParentLabel[]; next: ParentCursor | null };
 export type Query = {
   area?: "summary" | "notes" | "history";
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;

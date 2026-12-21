@@ -1,7 +1,7 @@
 .agenda {
   display: grid; grid-template-columns: minmax(0, 1fr) 16.5rem; gap: clamp(1rem, 3vw, 2.5rem); align-items: start;
 }
-.list-view { min-width: 0; }
+.list-view { min-width: 0; container-type: inline-size; }
 .week {
   display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .375rem;
   padding: .3125rem; background: var(--paper); border: 1px solid var(--line);
@@ -53,7 +53,6 @@
 .task-context span { max-width: 8rem; text-overflow: ellipsis; overflow: hidden; }
 .task-context .time { min-width: 4rem; text-align: end; color: var(--accent); font-weight: 590; }
 .overdue { color: var(--danger); }
-.pager { display: flex; justify-content: space-between; margin-bottom: 1rem; }
 .add-row { color: var(--soft); }
 .add-row .icon { color: var(--accent); }
 .bulk { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .75rem; background: var(--tint); border-radius: .875rem; }

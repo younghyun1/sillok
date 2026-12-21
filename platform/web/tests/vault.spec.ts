@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { inspectBundle, reopen } from "./offline.ts";
 import { enroll, manage } from "./signin.ts";
 import { readFile } from "node:fs/promises";
-
 const demo = process.env["SILLOK_EXAMPLE"] === "1";
 const secret = "These synthetic rows belong in the disposable test";
 const marker = "Sillok synthetic plain text 42d93";
@@ -232,11 +231,13 @@ test("the isolated example supports capture, routine preview, insights and narro
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("Insights supports a full keyboard year and locale-aligned hour grid", async ({ page }) => {
+test("Insights supports a full keyboard heatmap year and Monday-first hour grid", async ({ page }) => {
   test.skip(!demo);
   await page.goto("/");
   await action(page, "Insights").click();
   await page.getByRole("combobox", { name: "Range", exact: true }).selectOption("365");
+  await expect(page.locator(".months .mark-date")).toHaveCount(365);
+  await action(page, "Heatmap").click();
   const cells = page.locator(".calendar-heatmap > button");
   await expect(cells).toHaveCount(365);
   const stops = page.locator('.calendar-heatmap button[tabindex="0"]');

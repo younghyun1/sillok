@@ -1,5 +1,5 @@
 import type { Card, Change, Connections, Control, Detail, Draft, Entry, Occasion, Open, Outcome,
-  Page, Patch, Peer, Query, Ref, Relocate, Report, Result, State } from "./model.ts";
+  Page, ParentLookup, Parents, Patch, Peer, Query, Ref, Relocate, Report, Result, State } from "./model.ts";
 
 export const demo = import.meta.env.MODE === "demo";
 export type Identify = { password: string; recovery: string; previous: string; file?: Blob; readonly: boolean };
@@ -22,8 +22,9 @@ export interface Local {
   connections: [undefined, Connections];
   members: [string, Peer[]];
   page: [Query, Page];
+  parents: [ParentLookup, Parents];
   report: [{ query: Query; days: number }, Report];
-  history: [{ key: Ref; before: number | null }, [number, Entry][]];
+  history: [{ key: Ref; before: number | null; limit: number }, [number, Entry][]];
   detail: [Ref, Detail];
   archive: [{ name: string; shared: boolean }, string];
   patch: [{ archive: string; targets: Target[]; action: Patch }, number];

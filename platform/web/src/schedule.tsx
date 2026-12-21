@@ -1,3 +1,4 @@
+import { DateField } from "./dates.tsx";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { Bell, CalendarDays } from "lucide";
 import { presets, type Draft, type Field, type Peer, type Preset, type Schedule } from "./model.ts";
@@ -31,6 +32,8 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
   }
 
   function Input(p: { name: Field; label: string; type?: "date" | "time" | "number" | "text"; hint?: string }) {
+    if (p.type === "date") return <DateField label={p.label} value={text(p.name)} required={p.name === "Start"}
+      change={value => set(p.name, value)} />;
     return <label>{p.label}<input type={p.type ?? "text"} value={text(p.name)} placeholder={p.hint ?? ""}
       onInput={e => set(p.name, e.currentTarget.value)} /></label>;
   }

@@ -1,4 +1,5 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Pager } from "./pager.tsx";
+import { createMemo, For, Show } from "solid-js";
 import { ChevronRight, Plus } from "lucide";
 import { dateOf, displayDay, today, weekday } from "./calendar.ts";
 import type { Chore, Mark, Report } from "./model.ts";
@@ -35,9 +36,11 @@ const totals = (row: Chore) => row.checked + (row.checked === 1 ? " day" : " day
 /** The strip and its title are one button. Exact dates and counts are in the full calendar. */
 export function ChoreList(props: { report: Report }) {
   const app = useWorkspace();
-  const [expanded, setExpanded] = createSignal(false);
+  const size = 6;
   const rows = () => props.report.chores.rows;
-  const visible = () => expanded() ? rows() : rows().slice(0, 6);
+  const pages = () => Math.ceil(rows().length / size);
+  const current = () => Math.min(app.chorePage(), Math.max(pages(), 1));
+  const visible = () => rows().slice((current() - 1) * size, current() * size);
   const recent = createMemo(() => props.report.days.slice(-14));
   const range = createMemo(() => recent().map(d => displayDay(d.date)));
   return <section class="panel stack chores">
@@ -73,10 +76,9 @@ export function ChoreList(props: { report: Report }) {
           <Icon name={ChevronRight} size={16} />
         </button>}</For>
       </div>
-      <Show when={rows().length > 6}>
-        <button class="quiet" aria-expanded={expanded() ? "true" : "false"} onClick={() => setExpanded(!expanded())}>
-          {expanded() ? "Show fewer" : "Show all " + rows().length + " chores"}
-        </button>
+      <Show when={pages() > 1}>
+        <Pager name="Chore pages" number={current()} pages={pages()} previous={current() > 1} next={current() < pages()}
+          turn={action => app.setChorePage(action === "first" ? 1 : current() + (action === "next" ? 1 : -1))} />
       </Show>
       <Legend />
       <p>A gap is a past scheduled day with no check-in. Partial days count as checked in.</p>

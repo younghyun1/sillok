@@ -1,3 +1,4 @@
+import { ParentCategory } from "./categories.tsx";
 import { createSignal, For, Show } from "solid-js";
 import type { Change, Filter, Group } from "./model.ts";
 import { Dialog, explain } from "./ui.tsx";
@@ -108,11 +109,10 @@ export default function Manage() {
           <small>Only this device can read a new archive until you publish it and grant access.</small>
         </Show>
         <Show when={mode() === "Category"}>
+          <Show when={group()?.id ?? "new"} keyed>{_id =>
+            <ParentCategory current={group()} choices={groups().map(([, , g]) => g)} />
+          }</Show>
           <div class="fields">
-            <label>Parent<select name="parent" value={group()?.parent ?? ""}><option value="">Top level</option>
-              <For each={groups().filter(([, , g]) => g.id !== group()?.id)}>{([, , g]) =>
-                <option value={g.id}>{g.name}</option>}</For>
-            </select></label>
             <label>Icon<input name="icon" maxlength={16} value={group()?.icon ?? ""} /></label>
             <label>Accent<input name="accent" type="color" value={"#" + (group()?.accent ?? 0x12665c).toString(16).padStart(6, "0")} /></label>
           </div>

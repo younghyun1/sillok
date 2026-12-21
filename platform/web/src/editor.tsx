@@ -1,8 +1,10 @@
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { Archive, Copy, Trash2 } from "lucide";
 import type { Creation, Detail, Draft, Editor, Item, Status } from "./model.ts";
 import { Dialog, explain, Icon } from "./ui.tsx";
+import { ParentPicker } from "./parents.tsx";
+import { DateField } from "./dates.tsx";
 import { ScheduleFields } from "./schedule.tsx";
 import { useWorkspace } from "./workspace.tsx";
 import { History } from "./history.tsx";
@@ -21,6 +23,7 @@ export default function Edit(props: { draft: Draft }) {
   const [restore, setRestore] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const form = () => draft().editor;
+  const bodyLength = createMemo(() => Array.from(form().note).length);
   const archive = () => app.state().archives.find(item => item.scope.archive === form().key.archive);
   const shared = () => archive()?.kind === "shared";
   const existing = () => !!form().base;
@@ -123,7 +126,7 @@ export default function Edit(props: { draft: Draft }) {
   }
 
   function submit(): void {
-    if (!controls() || stale() || confirm() !== "none") return;
+    if (!controls() || stale() || confirm() !== "none" || bodyLength() > 2048) return;
     if (draft().schedule && form().creation !== "Chore") setConfirm("stop");
     else if (shared() && !existing()) setConfirm("share");
     else void finish("none");
@@ -143,6 +146,19 @@ export default function Edit(props: { draft: Draft }) {
           <input class="title-input" data-initial type="text" required maxlength={4096} aria-label="Title"
             placeholder={form().creation === "Chore" ? "Stretch after breakfast" : "What needs doing?"}
             value={form().item.title} onInput={e => item({ title: e.currentTarget.value })} />
+          <div class="task-body">
+            <label>Body<textarea rows={4} aria-label="Body" placeholder="Add details, context or the next step"
+              value={form().note} onInput={e => {
+                const input = e.currentTarget;
+                if (input.value.length > 4096 || input.value.includes("\0")) {
+                  input.value = form().note;
+                  setError("Body accepts up to 2,048 characters of plain text.");
+                } else update({ note: input.value });
+              }} /></label>
+            <Show when={bodyLength() >= 1536}>
+              <small role={bodyLength() > 2048 ? "alert" : "status"}>{bodyLength()} / 2,048 characters</small>
+            </Show>
+          </div>
           <Show when={!existing() && form().creation === "Chore"}>
             <small>Link one small action to something you already do.</small>
           </Show>
@@ -157,7 +173,7 @@ export default function Edit(props: { draft: Draft }) {
                 </option>}</For>
             </select></label>
             <Show when={form().creation !== "Chore" || form().date}>
-              <label>Due date<input type="date" value={form().date} onInput={e => update({ date: e.currentTarget.value })} /></label>
+              <DateField label="Due date" value={form().date} change={date => update({ date })} />
             </Show>
           </div>
           <small class="hint"><Icon name={Archive} size={14}/>{shared() ? "Visible to everyone in this shared archive." : "Private to this account."}</small>
@@ -165,19 +181,16 @@ export default function Edit(props: { draft: Draft }) {
             <ScheduleFields draft={draft()} shared={shared()} change={schedule => update({ schedule })} />
           </Show>
           <details open={existing() && form().creation !== "Chore"}>
-            <summary>Notes, tags and details</summary>
+            <summary>Parent, tags and details</summary>
             <div class="stack">
+              <ParentPicker archive={form().key.archive} value={form().parent} exclude={[form().key.item]}
+                exactTask={form().item.kind === "task"} change={parent => update({ parent })} />
               <label>Purpose<input value={form().purpose} maxlength={2048} onInput={e => update({ purpose: e.currentTarget.value })} /></label>
-              <label>Notes<textarea rows={3} maxlength={2048} value={form().note} onInput={e => update({ note: e.currentTarget.value })} /></label>
               <label>Tags<input placeholder="design, errands" value={form().tags} onInput={e => update({ tags: e.currentTarget.value })} /></label>
               <div class="fields">
                 <label>Status<select value={form().item.status} onChange={e => item({ status: e.currentTarget.value as Status })}>
                   <For each={["open", "active", "blocked", "completed"]}>{status => <option value={status}>{status}</option>}</For>
                 </select></label>
-                <label>Parent objective<input list="objectives" value={form().parent} onInput={e => update({ parent: e.currentTarget.value })} /></label>
-                <datalist id="objectives"><For each={app.page()?.items.filter(row =>
-                  row.objective && row.key.archive === form().key.archive && row.key.item !== form().key.item)}>
-                  {row => <option value={row.key.item}>{row.title}</option>}</For></datalist>
                 <label>Icon<input value={form().item.icon} maxlength={16} onInput={e => item({ icon: e.currentTarget.value })} /></label>
                 <label>Accent<input placeholder="#12665C" value={form().accent} maxlength={7} onInput={e => update({ accent: e.currentTarget.value })} /></label>
               </div>
@@ -231,7 +244,7 @@ export default function Edit(props: { draft: Draft }) {
           </Show>
           <Show when={confirm() === "copy"}><p>Create a new Personal item without its history, parent, categories or active alarms?</p></Show>
           <Show when={confirm() === "stop"}><p>End this schedule? Past check-ins will remain.</p></Show>
-          <Show when={confirm() === "share"}><p>Everyone in {archive()?.name} can see the title, notes and schedule. Save there?</p></Show>
+          <Show when={confirm() === "share"}><p>Everyone in {archive()?.name} can see the title, body and schedule. Save there?</p></Show>
           <Show when={confirm() === "close"}><p>Keep your changes as a private draft?</p></Show>
           <div class="actions"><button type="button" onClick={() => setConfirm("none")}>Cancel</button>
             <Show when={confirm() === "close"}><button type="button" class="danger" onClick={() => void finish("close", false)}>Discard</button></Show>
@@ -247,7 +260,7 @@ export default function Edit(props: { draft: Draft }) {
           <Show when={!app.readonly && existing()}><button type="button" onClick={() => setConfirm("copy")}><Icon name={Copy}/>Copy</button></Show>
           <div class="push" />
           <Show when={trash() && write()}><button type="button" class="primary" onClick={() => setConfirm("restore")}>Restore</button></Show>
-          <Show when={controls()}><button class="primary" disabled={busy() || !!stale() || !form().item.title.trim()}>Save</button></Show>
+          <Show when={controls()}><button class="primary" disabled={busy() || !!stale() || bodyLength() > 2048 || !form().item.title.trim()}>Save</button></Show>
         </div>
       </Show>
     </form>

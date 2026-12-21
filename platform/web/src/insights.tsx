@@ -1,3 +1,4 @@
+import { DateField } from "./dates.tsx";
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ArrowLeft, Download } from "lucide";
@@ -92,7 +93,7 @@ export default function Insights() {
         <option value="7">7 days</option><option value="28">4 weeks</option>
         <option value="91">13 weeks</option><option value="365">365 days</option>
       </select></label>
-      <label>Through<input type="date" value={end()} onChange={e => { if (e.currentTarget.value) setEnd(e.currentTarget.value); }} /></label>
+      <DateField label="Through" value={end()} required change={value => setEnd(value)} />
     </div>
     <Show when={error()}><p role="alert">{error()}</p></Show>
     <Show when={report()} keyed fallback={<Show when={!error()}><p role="status">Counting local records…</p></Show>}>{value => {

@@ -1,0 +1,40 @@
+.pager, .page-buttons, .page-size, .parent-line { display: flex; align-items: center; gap: .375rem; min-width: 0; }
+.pager { justify-content: space-between; flex-wrap: wrap; padding-block: .5rem; background: var(--paper); font-size: .8125rem; }
+.list-view > .pager { position: sticky; bottom: 0; background: var(--canvas); z-index: 2; border-top: 1px solid var(--line); margin-top: .75rem; }
+.list-view .task { scroll-margin-block: 6rem 4.5rem; }
+.page-buttons { flex-wrap: wrap; justify-content: center; margin-inline-start: auto; }
+.page-size { color: var(--soft); font-weight: 480; }
+.page-size select { width: auto; padding: .375rem; min-height: 2.125rem; font-size: .875rem; }
+.page-number { font-weight: 600; font-variant-numeric: tabular-nums; padding-inline: .25rem; white-space: nowrap; }
+.page-buttons button { padding: .375rem .625rem; min-height: 2.25rem; gap: .1875rem; }
+.page-buttons button:not(:disabled) { border-color: var(--line); color: var(--accent); }
+.task-body { display: grid; gap: .25rem; min-width: 0; }
+.task-body textarea { line-height: 1.45; max-height: 45dvh; min-height: 5rem; }
+.task-body small { justify-self: end; }
+.parent-picker { min-width: 0; display: grid; gap: .375rem; grid-template-columns: minmax(0, 1fr); }
+.bulk .parent-picker { flex: 1 1 100%; }
+.parent-picker > strong { font-size: .8125rem; font-weight: 590; }
+.parent-label { text-align: start; min-width: 0; width: 100%; gap: .5rem; }
+.parent-label > span { flex: 1; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.parent-label[aria-pressed="true"] { background: var(--tint); color: var(--accent); }
+.parent-line > button { min-height: 2.5rem; }
+.parent-results {
+  display: grid; gap: .625rem; padding: .625rem; border-radius: .75rem; background: var(--paper);
+  border: 1px solid var(--line); grid-template-columns: minmax(0, 1fr); container-type: inline-size;
+}
+.parent-matches { min-width: 0; }
+.parent-results .pager { padding: 0; }
+@container (max-width: 30rem) {
+  .pager .page-step > span { display: none; }
+  .pager .page-step { padding-inline: .5rem; min-width: 2.25rem; }
+  .pager .page-buttons { gap: .25rem; }
+}
+@container (max-width: 23rem) {
+  .page-size > span { display: none; }
+  .pager .page-buttons { gap: .125rem; }
+}
+@media (max-width: 30rem) {
+  .pager .page-step > span { display: none; }
+  .page-size select { font-size: 1rem; }
+  .list-view > .pager { padding: .375rem 0 max(.375rem, env(safe-area-inset-bottom)); }
+}

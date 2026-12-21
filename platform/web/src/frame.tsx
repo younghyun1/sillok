@@ -98,6 +98,11 @@ export function Frame(props: { children: Element }) {
       }
       return;
     }
+    if (!mod && !event.shiftKey && !event.altKey && (event.key === "PageUp" || event.key === "PageDown") &&
+      location.pathname === "/" && !(event.target instanceof HTMLElement && event.target.closest("input,textarea,select,[contenteditable],.timeline"))) {
+      if (app.turn(event.key === "PageDown" ? "next" : "previous")) event.preventDefault();
+      return;
+    }
     if (mod && ["n", "k", "f"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       if (event.key.toLowerCase() === "n") { if (!event.repeat && !app.readonly) void app.open(undefined, event.shiftKey ? "Chore" : "Task"); }
@@ -210,8 +215,8 @@ export function Frame(props: { children: Element }) {
             if (area === "summary" || area === "notes" || area === "history") app.filter({ area });
           }}>
           <option value="summary">Titles, tags and categories</option>
-          <option value="notes">Include notes</option>
-          <option value="history">Include notes and history</option>
+          <option value="notes">Include bodies</option>
+          <option value="history">Include bodies and history</option>
         </select>
         <button aria-label="Clear filter" class="square" onClick={() => { cancelSearch(); }}><Icon name={X} /></button>
       </div></Show>

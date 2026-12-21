@@ -1,4 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
+import { DateField } from "./dates.tsx";
+import { ParentPicker } from "./parents.tsx";
 import { useWorkspace } from "./workspace.tsx";
 import type { Patch } from "./model.ts";
 
@@ -7,7 +9,6 @@ export function Bulk() {
   const [operation, setOperation] = createSignal("complete");
   const [value, setValue] = createSignal("");
   const archive = () => app.selected()[0]?.key.archive;
-  const parents = () => app.page()?.items.filter(card => card.key.archive === archive() && card.objective) ?? [];
   function reset(): void { app.choose(false); }
   async function apply(): Promise<void> {
     const type = operation();
@@ -26,13 +27,10 @@ export function Bulk() {
       <option value="attach">Add category</option><option value="detach">Remove category</option><option value="move">Set parent</option>
     </select>
     <Show when={operation() === "due"}>
-      <input type="date" aria-label="New due date" value={value()} onInput={e => setValue(e.currentTarget.value)} />
+      <DateField label="New due date" value={value()} change={date => setValue(date)} />
     </Show>
     <Show when={operation() === "move"}>
-      <select aria-label="New parent" value={value()} onChange={e => setValue(e.currentTarget.value)}>
-        <option value="">No parent</option>
-        <For each={parents()}>{card => <option value={card.key.item}>{card.title}</option>}</For>
-      </select>
+      <ParentPicker archive={archive() ?? ""} value={value()} exclude={app.selected().map(row => row.key.item)} change={id => setValue(id)} />
     </Show>
     <Show when={operation() === "attach" || operation() === "detach"}>
       <select aria-label="Category" value={value()} onChange={e => setValue(e.currentTarget.value)}>

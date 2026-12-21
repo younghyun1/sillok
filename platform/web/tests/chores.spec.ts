@@ -25,7 +25,7 @@ test("a single chore reveals gaps and opens only that timeline, including on a p
   await page.keyboard.press("Enter");
   const heading = page.getByRole("heading", { name: title, exact: true });
   await expect(heading).toBeFocused();
-  const calendar = page.locator(".calendar-heatmap");
+  const calendar = page.locator(".months");
   await expect(calendar.getByRole("button")).toHaveCount(28);
   await expect(calendar.locator('[data-mark="done"]').first()).toBeVisible();
   await expect(calendar.getByRole("button", { name: /Gap/ }).first()).toBeVisible();
