@@ -149,7 +149,7 @@ pub enum Ui {
     Preset(Preset),
     FocusTimes,
     MoreSchedules,
-    Workdays(u8),
+    DayMask(u8),
     Weekday(u8),
     Reminder,
     Quiet,

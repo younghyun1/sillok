@@ -9,6 +9,8 @@ use iced::{
 };
 use sillok_core::{analytics::Summary, chores::Mark, client::Day};
 
+/// A read-only view into the current report, reused when the layout width changes.
+#[derive(Clone, Copy)]
 pub(super) struct Grid<'a> {
     pub(super) rows: &'a [Day],
     pub(super) marks: Option<&'a [Mark]>,
@@ -16,9 +18,8 @@ pub(super) struct Grid<'a> {
     pub(super) today: jiff::civil::Date,
 }
 
-const LEFT: f32 = 38.;
-const TOP: f32 = 24.;
-const PITCH: f32 = 30.;
+pub(super) const TOP: f32 = 24.;
+pub(super) const PITCH: f32 = 30.;
 
 impl Grid<'_> {
     /// Align each column to the selected start of week.
@@ -36,25 +37,29 @@ impl Grid<'_> {
     }
 
     /// Short ranges use a conventional weekday header. Longer ranges grow horizontally.
-    fn short(&self) -> bool {
+    pub(super) fn short(&self) -> bool {
         self.rows.len() <= 28
     }
 
-    pub fn size(&self, available: f32) -> Size {
-        let (cols, rows, left) = if self.short() {
-            (7, self.weeks(), 0.)
-        } else {
-            (self.weeks(), 7, LEFT)
-        };
-        let pitch = ((available - left) / cols as f32).clamp(32., 68.);
-        Size::new(left + pitch * cols as f32, TOP + PITCH * rows as f32)
+    /// Week labels and cells must use the same local week start.
+    pub(super) fn weekday(&self, index: usize) -> &'static str {
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            [(index + 7 - usize::from(self.sunday)) % 7]
     }
 
-    fn origin(&self) -> f32 {
-        if self.short() { 0. } else { LEFT }
+    /// Reserve room for a two-digit day and its completion symbol.
+    pub fn size(&self, available: f32) -> Size {
+        let (cols, rows) = if self.short() {
+            (7, self.weeks())
+        } else {
+            (self.weeks(), 7)
+        };
+        let pitch = (available / cols as f32).clamp(38., 68.);
+        Size::new(pitch * cols as f32, TOP + PITCH * rows as f32)
     }
+
     fn step(&self, bounds: Rectangle) -> f32 {
-        (bounds.width - self.origin())
+        bounds.width
             / if self.short() {
                 7.
             } else {
@@ -62,15 +67,12 @@ impl Grid<'_> {
             }
     }
 
-    fn hit(&self, point: Point, bounds: Rectangle) -> Option<&Day> {
-        if point.x < self.origin()
-            || point.y < TOP
-            || point.x >= bounds.width
-            || point.y >= bounds.height
-        {
+    /// Ignore labels and alignment cells outside the requested date range.
+    pub(super) fn hit(&self, point: Point, bounds: Rectangle) -> Option<&Day> {
+        if point.x < 0. || point.y < TOP || point.x >= bounds.width || point.y >= bounds.height {
             return None;
         }
-        let x = ((point.x - self.origin()) / self.step(bounds)) as usize;
+        let x = (point.x / self.step(bounds)) as usize;
         let y = ((point.y - TOP) / PITCH) as usize;
         let i = if self.short() { y * 7 + x } else { x * 7 + y };
         i.checked_sub(self.leading())
@@ -79,7 +81,13 @@ impl Grid<'_> {
 }
 
 /// Always distinguish gaps from rest, skips and pauses, including in monochrome.
-pub(super) fn paint(frame: &mut canvas::Frame, ink: Ink, area: Rectangle, mark: Mark) {
+pub(super) fn paint(
+    frame: &mut canvas::Frame,
+    ink: Ink,
+    area: Rectangle,
+    mark: Mark,
+    day: Option<i8>,
+) {
     use canvas::{Path, Stroke};
     let (bg, fg) = match mark {
         Mark::Done => (ink.accent, ink.on_accent),
@@ -90,11 +98,26 @@ pub(super) fn paint(frame: &mut canvas::Frame, ink: Ink, area: Rectangle, mark: 
         Mark::Paused | Mark::Skipped => (ink.sidebar, ink.soft),
         Mark::Rest => (ink.line.scale_alpha(0.27), ink.soft),
     };
-    let center = area.center();
+    let mut center = area.center();
     let size = Size::new((area.width - 4.).max(1.), (area.height - 4.).max(1.));
     let path = Path::rounded_rectangle(Point::new(area.x + 2., area.y + 2.), size, 4.0.into());
     frame.fill(&path, bg);
-    let r = (size.width.min(size.height) * 0.27).min(6.);
+    let mut r = (size.width.min(size.height) * 0.27).min(6.);
+    if let Some(day) = day {
+        // Keep the mark legible on the smallest scrollable cells, even for two-digit dates.
+        let middle = center.y;
+        center.x = area.x + area.width * 0.74;
+        r = r.min(area.width * 0.15);
+        frame.fill_text(canvas::Text {
+            content: day.to_string(),
+            position: Point::new(area.x + area.width * 0.34, middle),
+            color: fg,
+            size: if area.width >= 42. { 13. } else { 11. }.into(),
+            align_x: text::Alignment::Center,
+            align_y: iced::alignment::Vertical::Center,
+            ..Default::default()
+        });
+    }
     let pt = |x: f32, y: f32| Point::new(center.x + r * x, center.y + r * y);
     let stroke = Stroke::default().with_width(1.6).with_color(fg);
     match mark {
@@ -170,13 +193,9 @@ impl canvas::Program<Ui> for Grid<'_> {
                 ..Default::default()
             })
         };
-        for i in 0..7 {
-            let day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-                [(i + 7 - usize::from(self.sunday)) % 7];
-            if self.short() {
-                label(day, (i as f32 + 0.5) * step, TOP * 0.5);
-            } else {
-                label(day, 15., TOP + (i as f32 + 0.5) * PITCH);
+        if self.short() {
+            for i in 0..7 {
+                label(self.weekday(i), (i as f32 + 0.5) * step, TOP * 0.5);
             }
         }
         let leading = self.leading();
@@ -189,7 +208,7 @@ impl canvas::Program<Ui> for Grid<'_> {
                     if i > 0 || day.date.day() <= 22 {
                         label(
                             &day.date.strftime("%b").to_string(),
-                            LEFT + (col as f32 + 0.5) * step,
+                            (col as f32 + 0.5) * step,
                             TOP * 0.5,
                         );
                     }
@@ -205,7 +224,7 @@ impl canvas::Program<Ui> for Grid<'_> {
                 (idx / 7, idx % 7)
             };
             let cell = Rectangle {
-                x: self.origin() + step * x as f32,
+                x: step * x as f32,
                 y: TOP + PITCH * y as f32,
                 width: step,
                 height: PITCH,
@@ -218,7 +237,9 @@ impl canvas::Program<Ui> for Grid<'_> {
                     value
                 }
             };
-            paint(&mut frame, ink, cell, mark);
+            let number = (self.rows.len() <= 91 || hover.is_some_and(|v| v.date == day.date))
+                .then_some(day.date.day());
+            paint(&mut frame, ink, cell, mark, number);
             if hover.is_some_and(|v| v.date == day.date) || day.date == self.today {
                 frame.stroke_rectangle(
                     Point::new(cell.x + 0.5, cell.y + 0.5),

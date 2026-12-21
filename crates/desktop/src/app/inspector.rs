@@ -193,7 +193,7 @@ impl App {
                 self.more_schedules = !self.more_schedules;
                 return Task::none();
             }
-            Ui::Workdays(mask) => {
+            Ui::DayMask(mask) => {
                 form.schedule.days = mask;
                 form.schedule.changed = true;
             }

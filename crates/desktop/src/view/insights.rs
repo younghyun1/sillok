@@ -11,8 +11,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::scrollable::{Direction, Scrollbar},
-    widget::{Column, Row, canvas, column, container, row, rule, text},
+    widget::{Column, Row, column, container, row, rule, text},
 };
 use sillok_core::{
     analytics::{Cell, Summary},
@@ -76,6 +75,9 @@ pub fn view(app: &App) -> View<'_> {
         ));
         if let Some(chore) = selected {
             body = body.push(chores::focused(app, chore));
+            if !app.table {
+                body = body.push(calendar(app, report, selected));
+            }
         } else {
             body = body.push(labelled("Task details", Ui::Open(key), Kind::Outline));
         }
@@ -89,19 +91,24 @@ pub fn view(app: &App) -> View<'_> {
         activity = activity.saturating_add(day.work);
     }
     let percent = match total.percent() {
-        Some(value) => format!("{value}% completed"),
+        Some(value) => format!("{value}% of due reminders completed"),
         None => "Nothing due yet".into(),
     };
-    body = body
-        .push(heading(percent, 19))
-        .push(small(format!(
-            "{} done · {} unlogged · {} skipped · {} paused · {} upcoming",
-            total.done, total.missed, total.skipped, total.paused, total.upcoming
-        )))
-        .push(small(format!(
-            "{activity} Work events · planned days in {}",
+    body = body.push(heading(percent, 19)).push(small(format!(
+        "{} done · {} unlogged · {} skipped · {} paused · {} upcoming",
+        total.done, total.missed, total.skipped, total.paused, total.upcoming
+    )));
+    if selected.is_some() {
+        body = body.push(small(format!(
+            "Counts each scheduled time in {}. Unlogged times include today. Gaps count whole days.",
             app.query.zone
         )));
+    } else {
+        body = body.push(small(format!(
+            "{activity} work events · planned days in {}",
+            app.query.zone
+        )));
+    }
     if total.done > 0 {
         body = body.push(small(format!(
             "{} late · mean offset {:+.1} min",
@@ -139,52 +146,62 @@ pub fn view(app: &App) -> View<'_> {
     if app.table {
         body = body.push(table(report, selected));
     } else {
-        let grid = Grid {
-            rows: &report.days,
-            marks: selected.map(|c| c.marks.as_slice()),
-            sunday: app.preferences.sunday,
-            today: app.today(),
-        };
-        let sidebar = if app.size.width >= 1080. { 192. } else { 0. };
-        let size = grid.size(app.size.width - sidebar - 64.);
-        let chart = iced::widget::scrollable(canvas(grid).width(size.width).height(size.height))
-            .width(Fill)
-            .height(size.height + 14.)
-            .direction(Direction::Horizontal(Scrollbar::new().width(6)))
-            .anchor_right();
-        let range = match (report.days.first(), report.days.last()) {
-            (Some(first), Some(last)) => format!(
-                "{} to {}",
-                first.date.strftime("%b %-d, %Y"),
-                last.date.strftime("%b %-d, %Y")
-            ),
-            _ => String::new(),
-        };
+        if selected.is_none() {
+            body = body.push(calendar(app, report, None));
+        }
         body = body
-            .push(heading(
-                if selected.is_some() {
-                    "Chore calendar"
-                } else {
-                    "All planned days"
-                },
-                16,
-            ))
-            .push(small(range))
-            .push(chart)
-            .push(chores::legend())
-            .push(small(
-                "Open any day to review its timeline. The outline marks today.",
-            ))
             .push(heading("By weekday and hour", 16))
             .push(hours(app, report))
             .push(small(
                 "Midnight to 23:00 in the viewing time zone. An outline marks unlogged times.",
             ));
     }
-    body=body.push(small("Skipped, paused and upcoming opportunities are excluded from the percentage. Work activity counts events, not hours."));
+    body = body.push(small(
+        "The percentage excludes skipped, paused and upcoming reminders.",
+    ));
     scrollable(container(body).width(Fill).padding([0, 5]))
         .height(Fill)
         .id("insights")
+        .into()
+}
+
+/// Show the selected calendar above timing statistics so a missed day is one click away.
+fn calendar<'a>(
+    app: &App,
+    report: &'a Report,
+    selected: Option<&'a sillok_core::chores::Chore>,
+) -> View<'a> {
+    let grid = Grid {
+        rows: &report.days,
+        marks: selected.map(|c| c.marks.as_slice()),
+        sunday: app.preferences.sunday,
+        today: app.today(),
+    };
+    let chart = super::calendar::view(grid);
+    let range = match (report.days.first(), report.days.last()) {
+        (Some(first), Some(last)) => format!(
+            "{} to {}",
+            first.date.strftime("%b %-d, %Y"),
+            last.date.strftime("%b %-d, %Y")
+        ),
+        _ => String::new(),
+    };
+    column![]
+        .spacing(8)
+        .push(heading(
+            if selected.is_some() {
+                "Chore calendar"
+            } else {
+                "All planned days"
+            },
+            16,
+        ))
+        .push(small(range))
+        .push(chart)
+        .push(chores::legend())
+        .push(small(
+            "Choose a day to open its timeline. The outline marks today.",
+        ))
         .into()
 }
 
@@ -198,7 +215,7 @@ fn table<'a>(report: &'a Report, selected: Option<&'a sillok_core::chores::Chore
             None => day.date.to_string(),
         };
         rows=rows.push(labelled(date,Ui::Date(day.date),Kind::Active))
-            .push(small(format!("{} done · {} missed · {} skipped · {} paused · {} upcoming · {} late · {} work events",
+            .push(small(format!("{} done · {} unlogged · {} skipped · {} paused · {} upcoming · {} late · {} work events",
                 s.done,s.missed,s.skipped,s.paused,s.upcoming,s.late,day.work)));
     }
     rows = rows.push(heading("Weekdays and hours with activity", 16));
@@ -210,7 +227,7 @@ fn table<'a>(report: &'a Report, selected: Option<&'a sillok_core::chores::Chore
     {
         let name = day_name(idx / 24);
         rows = rows.push(small(format!(
-            "{name} {:02}:00 · {} done · {} missed · {} skipped · {} paused · {} upcoming",
+            "{name} {:02}:00 · {} done · {} unlogged · {} skipped · {} paused · {} upcoming",
             idx % 24,
             counts.done,
             counts.missed,

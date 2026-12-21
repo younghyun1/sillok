@@ -96,9 +96,9 @@ pub(super) fn weekdays<'a>(app: &App, s: &Schedule) -> View<'a> {
         days = days.push(choice(label, s.days & (1 << day) != 0, Ui::Weekday(day)));
     }
     let quick = row![
-        choice("Weekdays", s.days == 31, Ui::Workdays(31)),
-        choice("Weekend", s.days == 96, Ui::Workdays(96)),
-        choice("Every day", s.days == 127, Ui::Workdays(127))
+        choice("Weekdays", s.days == 31, Ui::DayMask(31)),
+        choice("Weekend", s.days == 96, Ui::DayMask(96)),
+        choice("Every day", s.days == 127, Ui::DayMask(127))
     ]
     .spacing(5);
     column![

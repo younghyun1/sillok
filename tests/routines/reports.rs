@@ -280,6 +280,15 @@ fn early_check_in_updates_the_row_without_changing_adherence() -> Result<(), Err
         }
         assert_eq!(total, row.summary);
         assert_eq!(report.hours[24 + 23], row.summary);
+        query.pane = Pane::Today;
+        let focused = match vault.page(&query, at) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(
+            focused.empty.as_ref().map(|hint| hint.title.as_str()),
+            Some("Checked in")
+        );
     }
     Ok(())
 }

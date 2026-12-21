@@ -4,12 +4,15 @@ pub mod archives;
 pub mod art;
 pub mod backups;
 pub mod cadence;
+pub mod calendar;
 pub mod chores;
 pub mod criteria;
 pub mod details;
 pub mod finished;
 pub mod gate;
 pub mod heatmap;
+#[cfg(test)]
+mod heatmap_tests;
 pub mod insights;
 pub mod invitations;
 pub mod journal;

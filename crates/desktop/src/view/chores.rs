@@ -44,12 +44,13 @@ impl canvas::Program<Ui> for Strip<'_> {
                 width: pitch,
                 height: bounds.height,
             };
-            heatmap::paint(&mut frame, ink, cell, *mark);
+            heatmap::paint(&mut frame, ink, cell, *mark, None);
         }
         vec![frame.into_geometry()]
     }
 }
 
+/// Count days here. The calendar's separate totals count individual scheduled times.
 fn caption(chore: &Chore) -> String {
     let days = if chore.checked == 1 { "day" } else { "days" };
     let gaps = if chore.gaps == 1 { "gap" } else { "gaps" };
@@ -101,6 +102,47 @@ pub fn focused<'a>(app: &'a App, chore: &'a Chore) -> View<'a> {
         .into()
 }
 
+/// Match the history buttons' column widths, including padding and the trailing chevron.
+fn dates<'a>(app: &App, report: &Report, count: usize) -> View<'a> {
+    let recent = &report.days[report.days.len().saturating_sub(count)..];
+    let (Some(first), Some(last)) = (recent.first(), recent.last()) else {
+        return space::vertical().height(0).into();
+    };
+    let period = small(format!(
+        "{} to {}  ·  Totals for {} days",
+        first.date.strftime("%b %-d"),
+        last.date.strftime("%b %-d"),
+        report.days.len()
+    ))
+    .width(Fill);
+    let mut dates = Row::new().width(Fill);
+    let today = app.today();
+    for day in recent {
+        let weekday = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+            [day.date.weekday().to_monday_zero_offset() as usize];
+        let number = day.date.day().to_string();
+        let label = if day.date == today {
+            heading(number, 13).color(app.ink().accent)
+        } else {
+            small(number)
+        };
+        dates = dates.push(
+            column![small(weekday).size(11), label]
+                .align_x(Center)
+                .width(Fill),
+        );
+    }
+    let contents: View = if app.size.width < 770. {
+        column![period, dates].spacing(8).into()
+    } else {
+        row![period, dates, space::horizontal().width(16)]
+            .spacing(12)
+            .align_y(Center)
+            .into()
+    };
+    container(contents).padding([0, 6]).width(Fill).into()
+}
+
 /// Show recent days side by side and keep totals tied to the selected range.
 pub fn overview<'a>(app: &'a App, report: &'a Report) -> View<'a> {
     let rows = &report.chores.rows;
@@ -119,17 +161,7 @@ pub fn overview<'a>(app: &'a App, report: &'a Report) -> View<'a> {
             .days
             .len()
             .min(if app.size.width < 480. { 7 } else { 14 });
-        if let (Some(first), Some(last)) = (
-            report.days.get(report.days.len().saturating_sub(n)),
-            report.days.last(),
-        ) {
-            body = body.push(small(format!(
-                "{} to {}  ·  Totals for all {} days",
-                first.date.strftime("%b %-d"),
-                last.date.strftime("%b %-d"),
-                report.days.len()
-            )));
-        }
+        body = body.push(dates(app, report, n));
         let visible = if app.all_chores { rows.len() } else { 6 };
         for chore in rows.iter().take(visible) {
             let label = column![

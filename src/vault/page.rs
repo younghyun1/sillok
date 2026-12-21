@@ -62,10 +62,10 @@ impl Vault {
         };
         let empty = (items.is_empty() && !matches!(query.pane, Pane::Journal | Pane::Insights))
             .then(|| {
-                Box::new(sillok_core::empty::Message::for_page(
+                Box::new(sillok_core::empty::Message::for_timeline(
                     query,
                     next.is_some(),
-                    timeline.iter().any(|tick| tick.finished.is_some()),
+                    &timeline,
                 ))
             });
         Ok(Page {
