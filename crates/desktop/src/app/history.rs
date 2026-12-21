@@ -1,19 +1,16 @@
-//! One bounded activity page per inspector. Move its cursor only after a successful read.
-use super::{
-    events::Message,
-    jobs::Job,
-    model::App,
-    paging::{SIZES, Trail},
-};
+//! One bounded activity page per inspector. Publish rows and position together after a successful read.
+use super::{events::Message, jobs::Job, model::App, paging::SIZES};
 use iced::Task;
 use sillok::local::api::Request;
-use sillok_core::client::{Entry, Ref};
+use sillok_core::{
+    client::{Entry, Ref},
+    paging::Pagination,
+};
 
 #[derive(Clone, Copy)]
 pub enum Turn {
     First,
-    Previous,
-    Next,
+    Page(u32),
     Size(u16),
 }
 
@@ -21,31 +18,26 @@ pub enum Turn {
 pub struct Read {
     pub key: Ref,
     pub revision: u64,
-    turn: Turn,
-    before: Option<i64>,
+    number: u32,
     size: u16,
 }
 
 pub struct History {
     pub rows: Vec<(i64, Entry)>,
-    pub trail: Trail<i64>,
-    pub more: bool,
+    pub position: Pagination,
     pub loading: bool,
     pub revision: u64,
     pub limit: u16,
-    before: Option<i64>,
 }
 
 impl Default for History {
     fn default() -> Self {
         Self {
             rows: Vec::new(),
-            trail: Trail::default(),
-            more: false,
+            position: Pagination::new(0, 16, 1),
             loading: false,
             revision: 0,
             limit: 16,
-            before: None,
         }
     }
 }
@@ -61,15 +53,11 @@ impl History {
     }
 
     fn read(&mut self, key: Ref, turn: Turn) -> Option<Read> {
-        let (size, before) = match turn {
-            Turn::First => (self.limit, None),
+        let (size, number) = match turn {
+            Turn::First => (self.limit, 1),
             _ if self.loading => return None,
-            Turn::Size(size) if SIZES.contains(&size) => (size, None),
-            Turn::Next if self.more => (self.limit, self.rows.last().map(|entry| entry.0)),
-            Turn::Previous => match self.trail.last() {
-                Some(before) => (self.limit, before),
-                None => return None,
-            },
+            Turn::Size(size) if SIZES.contains(&size) => (size, 1),
+            Turn::Page(page) if page > 0 && page <= self.position.pages => (self.limit, page),
             _ => return None,
         };
         self.revision = self.revision.wrapping_add(1);
@@ -77,28 +65,18 @@ impl History {
         Some(Read {
             key,
             revision: self.revision,
-            turn,
-            before,
+            number,
             size,
         })
     }
 
-    pub fn accept(&mut self, read: Read, mut rows: Vec<(i64, Entry)>) {
+    pub fn accept(&mut self, read: Read, position: Pagination, rows: Vec<(i64, Entry)>) {
         if read.revision != self.revision {
             return;
         }
         self.loading = false;
-        match read.turn {
-            Turn::Next => self.trail.push(self.before),
-            Turn::Previous => {
-                self.trail.pop();
-            }
-            Turn::First | Turn::Size(_) => self.trail.clear(),
-        }
         self.limit = read.size;
-        self.before = read.before;
-        self.more = rows.len() > usize::from(read.size);
-        rows.truncate(usize::from(read.size));
+        self.position = position;
         self.rows = rows;
     }
 }
@@ -111,10 +89,10 @@ impl App {
         };
         self.call(
             Job::History(read),
-            Request::History {
+            Request::HistoryPage {
                 key,
-                before: read.before,
-                limit: Some(read.size + 1),
+                number: read.number,
+                limit: read.size,
             },
         )
     }

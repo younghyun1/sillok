@@ -123,13 +123,23 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
         .iter()
         .filter(|r| !r.completed && !r.trashed && (!r.scheduled || r.next.is_some()))
         .count();
-    let suffix = if app.query.after.is_some() || page.next.is_some() {
+    let suffix = if app.query.after.is_some() || app.query.number.is_some() || page.next.is_some() {
         " on this page"
     } else {
         ""
     };
     let label = if app.query.pane == Pane::Today {
         format!("{n} open{suffix}")
+    } else if let Some(position) = page.pagination.filter(|p| p.pages > 1) {
+        let offset = position
+            .number
+            .saturating_sub(1)
+            .saturating_mul(u32::from(app.query.limit));
+        let first = offset.saturating_add(1).min(position.total);
+        let last = offset
+            .saturating_add(page.items.len() as u32)
+            .min(position.total);
+        format!("{first}–{last} of {} items", position.total)
     } else {
         let count = page.items.len();
         let noun = if count == 1 { "item" } else { "items" };

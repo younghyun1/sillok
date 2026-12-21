@@ -97,7 +97,7 @@ pub(super) fn info<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
 /// History shows actor, actual time and conflicts without hydrating every payload.
 pub(super) fn history(app: &App) -> View<'_> {
     let mut items = column![rule::horizontal(1), heading("Activity", 16)].spacing(10);
-    if app.history.more || app.history.trail.number() > 1 || app.history.rows.len() >= 16 {
+    if app.history.position.total >= 16 {
         items = items.push(super::pager::history(app));
     }
     for (_, entry) in &app.history.rows {

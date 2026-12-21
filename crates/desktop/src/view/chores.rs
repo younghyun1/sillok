@@ -201,19 +201,18 @@ pub fn overview<'a>(app: &'a App, report: &'a Report) -> View<'a> {
         }
         if rows.len() > CHORES {
             let total = rows.len().div_ceil(CHORES);
-            body = body.push(
-                row![
-                    super::pager::step(true, false, index.checked_sub(1).map(Ui::ChoresPage)),
-                    small(format!("Chores · Page {} of {total}", index + 1)),
-                    super::pager::step(
-                        false,
-                        false,
-                        (index + 1 < total).then_some(Ui::ChoresPage(index + 1))
-                    )
-                ]
-                .align_y(Center)
-                .spacing(10),
-            );
+            body = body.push(super::pager::numbered(
+                sillok_core::paging::Pagination {
+                    number: index as u32 + 1,
+                    pages: total as u32,
+                    total: rows.len() as u32,
+                },
+                None,
+                None,
+                true,
+                |n| Ui::ChoresPage(n.saturating_sub(1) as usize),
+                Ui::PageSize,
+            ));
         }
         if report.chores.more {
             body = body.push(

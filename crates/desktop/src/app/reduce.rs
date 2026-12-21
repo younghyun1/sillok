@@ -133,6 +133,11 @@ impl App {
             self.share = Default::default();
         }
         match intent {
+            Ui::PageInput(value) => {
+                if value.len() <= 10 && value.bytes().all(|b| b.is_ascii_digit()) {
+                    self.page_input = value;
+                }
+            }
             Ui::Travel(apply) => {
                 let Some(travel) = self.page.as_ref().and_then(|p| p.travel.as_ref()) else {
                     return Task::none();
@@ -166,6 +171,7 @@ impl App {
             | Ui::Previous
             | Ui::Next
             | Ui::FirstPage
+            | Ui::JumpPage(_)
             | Ui::PageSize(_)
             | Ui::ToggleSearch(_)
             | Ui::Search(_)

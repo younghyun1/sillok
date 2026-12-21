@@ -26,7 +26,7 @@ impl App {
     pub fn navigate(&mut self, intent: Ui) -> Task<Message> {
         let turning = matches!(
             intent,
-            Ui::FirstPage | Ui::PageSize(_) | Ui::Next | Ui::Previous
+            Ui::FirstPage | Ui::JumpPage(_) | Ui::PageSize(_) | Ui::Next | Ui::Previous
         );
         if turning && !self.turn(&intent) {
             return Task::none();
@@ -113,8 +113,7 @@ impl App {
                 self.park();
                 self.bulk.clear();
                 self.query.text = text;
-                self.query.after = None;
-                self.cursors.clear();
+                self.first_page();
                 self.offset = 0.;
                 self.revision += 1;
                 if self.query.text.starts_with('>') {
@@ -149,7 +148,7 @@ impl App {
             Ui::InsightDays(days) => {
                 self.days = days.clamp(1, 366);
             }
-            Ui::FirstPage | Ui::PageSize(_) | Ui::Next | Ui::Previous => {}
+            Ui::FirstPage | Ui::JumpPage(_) | Ui::PageSize(_) | Ui::Next | Ui::Previous => {}
             _ => return Task::none(),
         }
         if !turning {
@@ -164,6 +163,11 @@ impl App {
             Panel::Main
         };
         self.bulk.clear();
+        if turning {
+            // Leave the outgoing rows and scroll offset mounted until the replacement is ready.
+            self.turning = true;
+            return self.fetch();
+        }
         self.park();
         self.rail = 0;
         self.earlier = false;

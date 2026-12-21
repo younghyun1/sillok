@@ -10,7 +10,7 @@ use super::{
 use iced::Task;
 use jiff::Timestamp;
 use sillok::local::api::{Request, State};
-use sillok_core::client::{Draft, Page, Pane};
+use sillok_core::client::{Draft, Pane};
 use uuid::Uuid;
 
 impl App {
@@ -183,7 +183,7 @@ impl App {
         self.loading = true;
         self.now = Timestamp::now();
         let days = cache::span(&self.query, self.days);
-        if self.cache.leaving(&self.query, days) {
+        if !self.turning && self.cache.leaving(&self.query, days) {
             self.park();
         }
         if let Some(state) = &self.session
@@ -238,45 +238,11 @@ impl App {
             return self.report_page(None);
         }
         self.report = None;
-        self.call(Job::Page(self.revision), Request::Page(self.query.clone()))
-    }
-
-    /// Keep the last selection if still present and move focus to its nearest sibling on removal.
-    pub fn received_page(&mut self, page: Page) -> Task<Message> {
-        self.loading = false;
-        let gone = if self.query.pane == Pane::Journal {
-            page.timeline.is_empty()
-        } else {
-            page.items.is_empty()
-        };
-        if gone
-            && page.next.is_none()
-            && self.query.after.is_some()
-            && self.panel == Panel::Main
-            && !self.cursors.is_empty()
-        {
-            self.bulk.clear();
-            self.page = Some(page);
-            return self.navigate(super::events::Ui::Previous);
+        let mut request = self.query.clone();
+        if request.after.is_none() && request.number.is_none() {
+            request.number = Some(1);
         }
-        let index = self.page.as_ref().and_then(|p| {
-            p.items
-                .iter()
-                .position(|row| Some(row.key) == self.selected)
-        });
-        if self.panel != Panel::Editor && !page.items.iter().any(|v| Some(v.key) == self.selected) {
-            let at = match index {
-                Some(i) => i.min(page.items.len().saturating_sub(1)),
-                None => 0,
-            };
-            self.selected = page.items.get(at).map(|c| c.key);
-        }
-        self.bulk
-            .retain(|key| page.items.iter().any(|v| v.key == *key));
-        self.cache.loaded(&self.query, 0, self.now);
-        let task = self.anchor_page(&page);
-        self.page = Some(page);
-        task
+        self.call(Job::Page(self.revision), Request::Page(request))
     }
 
     /// The undo slot is ephemeral. Expiry never deletes the historical event.
@@ -293,7 +259,6 @@ impl App {
         self.organizer = Default::default();
         self.organizer.archive = Some(id);
         self.clear_filters();
-        self.cursors.clear();
-        self.query.after = None;
+        self.first_page();
     }
 }

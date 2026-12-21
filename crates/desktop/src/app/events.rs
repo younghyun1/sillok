@@ -189,6 +189,8 @@ pub enum Ui {
     Next,
     Previous,
     FirstPage,
+    JumpPage(u32),
+    PageInput(String),
     PageSize(u16),
     Rail(usize),
     Earlier,

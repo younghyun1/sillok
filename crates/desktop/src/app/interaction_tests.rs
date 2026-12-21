@@ -105,6 +105,7 @@ fn cursor_changes_require_a_loaded_unobstructed_list() {
     app.query.limit = 48;
     assert!(!app.turn(&Ui::Next));
     app.page = Some(Page {
+        pagination: None,
         empty: None,
         compact: None,
         refresh_ms: None,
@@ -138,6 +139,20 @@ fn cursor_changes_require_a_loaded_unobstructed_list() {
     assert_eq!(app.query.limit, 16);
     assert_eq!(app.query.after, None);
     assert_eq!(app.cursors.number(), 1);
+    if let Some(page) = &mut app.page {
+        page.pagination = Some(sillok_core::paging::Pagination::new(14729, 16, 1));
+    }
+    app.cache.loaded(&app.query, 0, app.now);
+    app.page_input = "921".into();
+    assert!(app.turn(&Ui::JumpPage(921)));
+    assert_eq!(app.query.number, Some(921));
+    assert!(app.page_input.is_empty());
+    assert!(app.query.after.is_none());
+    app.cache.restore_page(&mut app.query);
+    assert!(app.query.number.is_none());
+    app.busy = true;
+    assert!(!app.turn(&Ui::JumpPage(4)));
+    app.busy = false;
     app.chore_index = 9;
     assert_eq!(app.chore_page(0), 0);
     assert_eq!(app.chore_page(13), 2);

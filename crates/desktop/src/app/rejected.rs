@@ -35,12 +35,26 @@ impl App {
                 self.return_from_delay()
             }
             Job::Persist(_) => return self.persistence_error(error.to_string()),
+            Job::Network
+                if error.code() == "sign_in"
+                    && self.panel == Panel::Share
+                    && self.share.info.as_ref().is_some_and(|info| info.signed_in) =>
+            {
+                self.share.tab = super::sharing::Tab::Account;
+                return self.fail("Choose Verify again on this device, then retry within five minutes. Your archive changes are still saved.");
+            }
             Job::Preferences => {
                 self.prefs_writing = false;
                 self.closing = None;
                 self.lock_after_save = false;
             }
-            Job::Stamp(_) | Job::Page(_) | Job::Report(_) => self.loading = false,
+            Job::Stamp(_) | Job::Page(_) | Job::Report(_) => {
+                self.loading = false;
+                if self.turning {
+                    self.turning = false;
+                    self.cache.restore_page(&mut self.query);
+                }
+            }
             Job::Unlock => {
                 self.error = Some(error.to_string());
                 return self.run(Job::Inspect, Work::Inspect);

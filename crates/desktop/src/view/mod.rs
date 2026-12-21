@@ -20,6 +20,7 @@ pub mod journal;
 pub mod library;
 mod marks;
 pub mod organizer;
+mod page_width;
 pub mod pager;
 pub mod parents;
 pub mod preferences;

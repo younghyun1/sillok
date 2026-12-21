@@ -147,11 +147,11 @@ impl App {
                 }
                 Task::none()
             }
-            (Job::History(read), Reply::History(rows)) => {
+            (Job::History(read), Reply::HistoryPage { pagination, rows }) => {
                 if self.selected == Some(read.key)
                     || self.editor.as_ref().is_some_and(|f| f.key == read.key)
                 {
-                    self.history.accept(read, rows);
+                    self.history.accept(read, pagination, rows);
                 }
                 Task::none()
             }

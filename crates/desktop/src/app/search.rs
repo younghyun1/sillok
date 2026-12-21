@@ -84,8 +84,7 @@ impl App {
         self.anchor = None;
         self.rail = 0;
         self.panel = Panel::Main;
-        self.query.after = None;
-        self.cursors.clear();
+        self.first_page();
         Task::batch([self.fetch(), operation::focus("search"), scroll(0.)])
     }
 

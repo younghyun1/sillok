@@ -136,6 +136,15 @@ impl Cache {
             .is_some_and(|key| !key.matches(query, days))
     }
 
+    /// The displayed rows still belong to this key if a page jump was rejected.
+    pub(super) fn restore_page(&self, query: &mut Query) {
+        if let Some(active) = &self.active {
+            query.limit = active.query.limit;
+            query.number = active.query.number;
+            query.after = active.query.after;
+        }
+    }
+
     /// Drop unpinned content without invalidating the selection or touching the durable store.
     pub(super) fn clear(&mut self) {
         self.evicted += self.entries.len() as u64;

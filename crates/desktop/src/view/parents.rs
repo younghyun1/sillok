@@ -15,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{column, row, space, text},
+    widget::{column, row, text},
 };
 use uuid::Uuid;
 
@@ -88,11 +88,24 @@ pub fn view<'a>(app: &'a App, current: Option<&'a str>) -> View<'a> {
             picker.completed,
             Ui::Parent(Pick::IncludeCompleted),
         ));
-    if picker.loading {
-        return body.push(small("Searching…")).into();
+    if let Some(position) = picker.page.pagination
+        && position.pages > 1
+    {
+        body = body.push(super::pager::numbered(
+            position,
+            None,
+            None,
+            !picker.loading,
+            |n| Ui::Parent(Pick::Page(n)),
+            Ui::PageSize,
+        ));
     }
     if picker.page.items.is_empty() {
-        body = body.push(small("No matching objectives in this archive."));
+        body = body.push(small(if picker.loading {
+            "Searching…"
+        } else {
+            "No matching objectives in this archive."
+        }));
     }
     for option in &picker.page.items {
         let mut line = row![
@@ -123,32 +136,14 @@ pub fn view<'a>(app: &'a App, current: Option<&'a str>) -> View<'a> {
                 .name("Use parent")
                 .context(&option.title)
                 .toggle(active)
-                .on_press(Ui::Parent(Pick::Choose(Some(option.id))))
+                .on_press_maybe(
+                    (!picker.loading).then_some(Ui::Parent(Pick::Choose(Some(option.id)))),
+                )
                 .style(styles::button(if active {
                     Kind::Active
                 } else {
                     Kind::Quiet
                 })),
-        );
-    }
-    if picker.trail.number() > 1 || picker.page.next.is_some() {
-        body = body.push(
-            row![
-                super::pager::step(
-                    true,
-                    false,
-                    (!picker.trail.is_empty()).then_some(Ui::Parent(Pick::Previous))
-                ),
-                small(format!("Page {}", picker.trail.number())),
-                space::horizontal(),
-                super::pager::step(
-                    false,
-                    false,
-                    picker.page.next.map(|_| Ui::Parent(Pick::Next))
-                )
-            ]
-            .spacing(8)
-            .align_y(Center),
         );
     }
     body.into()
@@ -183,9 +178,12 @@ pub fn category<'a>(
     let mut matches = choices
         .filter(|(_, _, g)| filter.is_empty() || g.name.as_ref().to_lowercase().contains(&filter));
     let size = 6;
-    let number = form
-        .parent_page
-        .min(matches.clone().count().saturating_sub(1) / size);
+    let position = sillok_core::paging::Pagination::new(
+        matches.clone().count() as u32,
+        size as u16,
+        form.parent_page.saturating_add(1) as u32,
+    );
+    let number = position.number.saturating_sub(1) as usize;
     body = body.push(
         row![
             named("Find a parent category", "Find category", query, |text| {
@@ -205,28 +203,22 @@ pub fn category<'a>(
         form.parent.is_none(),
         Ui::Organize(Edit::Parent(None)),
     ));
+    if position.pages > 1 {
+        body = body.push(super::pager::numbered(
+            position,
+            None,
+            None,
+            true,
+            |n| Ui::Organize(Edit::PageParents(n.saturating_sub(1) as usize)),
+            Ui::PageSize,
+        ));
+    }
     for (_, _, group) in matches.by_ref().skip(number * size).take(size) {
         body = body.push(choice(
             group.name.as_ref(),
             form.parent == Some(group.id),
             Ui::Organize(Edit::Parent(Some(group.id))),
         ));
-    }
-    let more = matches.next().is_some();
-    if number > 0 || more {
-        let previous = number
-            .checked_sub(1)
-            .map(|n| Ui::Organize(Edit::PageParents(n)));
-        let next = more.then_some(Ui::Organize(Edit::PageParents(number + 1)));
-        body = body.push(
-            row![
-                super::pager::step(true, false, previous),
-                small(format!("Page {}", number + 1)),
-                super::pager::step(false, false, next)
-            ]
-            .spacing(8)
-            .align_y(Center),
-        );
     }
     body.into()
 }

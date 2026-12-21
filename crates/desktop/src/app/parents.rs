@@ -7,7 +7,7 @@ use super::{
 use iced::{Task, widget::operation};
 use sillok::{
     local::api::Request,
-    vault::parents::{After, Lookup, Matches},
+    vault::parents::{Lookup, Matches},
 };
 use uuid::Uuid;
 
@@ -17,8 +17,7 @@ pub enum Pick {
     Filter(String),
     IncludeCompleted,
     Choose(Option<Uuid>),
-    Previous,
-    Next,
+    Page(u32),
 }
 
 #[derive(Default)]
@@ -29,8 +28,7 @@ pub struct Picker {
     pub text: String,
     pub completed: bool,
     pub page: Matches,
-    pub trail: super::paging::Trail<After>,
-    after: Option<After>,
+    number: u32,
 }
 
 impl Picker {
@@ -43,10 +41,7 @@ impl Picker {
     }
 
     fn restart(&mut self) {
-        self.trail.clear();
-        self.after = None;
-        self.page.items.clear();
-        self.page.next = None;
+        self.number = 1;
     }
 }
 
@@ -106,17 +101,7 @@ impl App {
                 picker.restart();
             }
             _ if picker.loading => return Task::none(),
-            Pick::Next => match picker.page.next {
-                Some(cursor) => {
-                    picker.trail.push(picker.after);
-                    picker.after = Some(cursor);
-                }
-                None => return Task::none(),
-            },
-            Pick::Previous => match picker.trail.pop() {
-                Some(cursor) => picker.after = cursor,
-                None => return Task::none(),
-            },
+            Pick::Page(number) => picker.number = number.max(1),
         }
         let lookup = self.find_parents();
         if focus {
@@ -167,7 +152,8 @@ impl App {
                     .editor
                     .as_ref()
                     .is_some_and(|form| form.creation != sillok_forms::edit::Creation::Objective),
-            after: picker.after,
+            after: None,
+            number: Some(picker.number.max(1)),
         };
         self.call(job, Request::Parents(input))
     }
