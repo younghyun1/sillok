@@ -68,7 +68,9 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
         <Input name="Times" label="First time" type="time" />
       </Show>
       <Show when={!is("Once", "DailyGoal", "WeeklyGoal")}>
-        <Input name="Step" label={is("Local", "Interval", "After") ? "Interval in minutes" : "Repeat every"} type="number" />
+        <Input name="Step" label={is("Local", "Interval", "After") ? "Interval in minutes" :
+          is("Weekly") ? "Repeat interval in weeks" : is("Yearly") ? "Repeat interval in years" :
+          is("Monthly", "LastWeekday") ? "Repeat interval in months" : "Repeat interval in days"} type="number" />
       </Show>
       <Show when={is("DailyGoal", "WeeklyGoal")}><Input name="Target" label="Check-ins per period" type="number" /></Show>
       <Show when={is("Interval")}><Input name="WindowStart" label="Limit to hours from" type="time" /></Show>

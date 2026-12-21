@@ -189,6 +189,7 @@ impl App {
             }
             Ui::Rule(key, value) => form.schedule.set(key, value),
             Ui::FocusTimes => return operation::focus("times"),
+            Ui::EditTime(edit) => return self.edit_time(edit),
             Ui::MoreSchedules => {
                 self.more_schedules = !self.more_schedules;
                 return Task::none();

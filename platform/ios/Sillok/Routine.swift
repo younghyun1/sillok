@@ -10,6 +10,16 @@ struct Routine: View {
     private var mode: String { draft.preset }
     private var minutes: Bool { ["Hourly", "Interval", "After completion"].contains(mode) }
 
+    private var intervalLabel: String {
+        switch mode {
+        case "Hourly", "Interval", "After completion": return "Interval in minutes"
+        case "Weekly": return "Repeat interval in weeks"
+        case "Monthly", "Last weekday": return "Repeat interval in months"
+        case "Yearly": return "Repeat interval in years"
+        default: return "Repeat interval in days"
+        }
+    }
+
     private func field(_ key: String) -> Binding<String> {
         Binding(get: { draft.fields[key] ?? "" }, set: { draft.fields[key] = $0 })
     }
@@ -48,7 +58,7 @@ struct Routine: View {
                 DatePicker("First time", selection: time("times"), displayedComponents: .hourAndMinute)
             } else { ReminderTimes(raw: field("times"), optional: mode.hasSuffix("goal")) }
             if !mode.hasSuffix("goal") && mode != "Once" {
-                LabeledContent(minutes ? "Interval in minutes" : "Repeat every") {
+                LabeledContent(intervalLabel) {
                     TextField("1", text: field("step")).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                 }
             }

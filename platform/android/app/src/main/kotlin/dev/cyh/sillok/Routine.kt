@@ -52,8 +52,14 @@ fun Routine(screen: Screen, draft: Composer, shared: Boolean, apply: (Composer) 
         DateControl("Start", get("start")) { set("start", it) }
         ReminderTimes(mode, get("times")) { set("times", it) }
         if (mode != "Once" && !mode.endsWith("goal")) {
-            val minutes = mode in listOf("Hourly", "Interval", "After completion")
-            Field(if (minutes) "Interval in minutes" else "Every how many periods?", get("step")) { set("step", it) }
+            val interval = when (mode) {
+                "Hourly", "Interval", "After completion" -> "Interval in minutes"
+                "Weekly" -> "Repeat interval in weeks"
+                "Monthly", "Last weekday" -> "Repeat interval in months"
+                "Yearly" -> "Repeat interval in years"
+                else -> "Repeat interval in days"
+            }
+            Field(interval, get("step")) { set("step", it) }
         }
         if (mode == "Interval") Field("Limit to hours starting at HH:mm", get("windowStart")) { set("windowStart", it) }
         if (mode == "Hourly" || mode == "Interval" && get("windowStart").isNotEmpty()) {

@@ -158,7 +158,8 @@ class NativeTests {
         phone.save(form)
         val focus = query.copy(date = future.toString(), zone = "UTC", archive = archive, only = form.identity.item)
         suspend fun week() = phone.insights(focus, 7u).chores.single()
-        val slots = phone.agenda(focus.copy(date = future.plusDays(1).toString())).timeline.mapNotNull { it.slot }
+        val day = focus.copy(date = future.plusDays(1).toString())
+        val slots = phone.agenda(day).timeline.mapNotNull { it.slot }
         assertEquals(2, slots.size)
         val before = week()
         assertEquals(List(7) { ChoreMark.PLANNED }, before.marks)
@@ -170,9 +171,11 @@ class NativeTests {
         assertEquals(0, partial.returns.toInt())
         val second = phone.record(slots.last().token, CheckIn.DONE, 1u, null)
         assertEquals(ChoreMark.DONE, week().marks[1])
+        assertEquals("Checked in", phone.agenda(day).empty?.title)
         phone.record(slots.last().token, CheckIn.UNDO, 1u, second)
         phone.record(slots.first().token, CheckIn.UNDO, 1u, first)
         assertEquals(before, week())
+        assertEquals(2, phone.agenda(day).timeline.count { it.slot?.available == true })
         phone.seal()
     }
 

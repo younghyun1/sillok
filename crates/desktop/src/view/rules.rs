@@ -5,7 +5,10 @@ use crate::{
     controls::{parts::*, styles::Kind},
     icon,
 };
-use iced::widget::{Row, column, row, rule};
+use iced::{
+    Center,
+    widget::{Row, column, container, row, rule},
+};
 use sillok_forms::{
     edit::{Editor, Field},
     schedule::{Preset, RuleField as F, Schedule},
@@ -35,16 +38,29 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
             .push(small(
                 "Reminder times are optional and do not increase the goal.",
             ));
+    } else if p == Preset::After {
+        form = form.push(value(s, F::Step, "Minutes after completion", "60"));
     } else if p != Preset::Once {
-        let step = match p {
-            Preset::After => "Minutes after completion",
-            Preset::Interval | Preset::Local => "Every N minutes",
-            Preset::Weekly => "Every N weeks",
-            Preset::Monthly | Preset::LastWeekday => "Every N months",
-            Preset::Yearly => "Every N years",
-            _ => "Every N days",
+        let (name, one, many) = match p {
+            Preset::Interval | Preset::Local => ("Repeat interval in minutes", "minute", "minutes"),
+            Preset::Weekly => ("Repeat interval in weeks", "week", "weeks"),
+            Preset::Monthly | Preset::LastWeekday => {
+                ("Repeat interval in months", "month", "months")
+            }
+            Preset::Yearly => ("Repeat interval in years", "year", "years"),
+            _ => ("Repeat interval in days", "day", "days"),
         };
-        form = form.push(value(s, F::Step, step, "1"));
+        let step = s.get(F::Step);
+        let interval = named(name, "1", step, |raw| Ui::Rule(F::Step, raw));
+        form = form.push(
+            row![
+                small("Repeat every"),
+                container(interval).width(74),
+                small(if step == "1" { one } else { many })
+            ]
+            .spacing(8)
+            .align_y(Center),
+        );
     }
     if p == Preset::Local {
         form = form.push(value(s, F::WindowEnd, "Stop before", "17:00"));

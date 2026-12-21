@@ -5,7 +5,8 @@ struct Insights: View {
     @State private var expanded = false
 
     private func describe(_ day: Daily) -> String {
-        "\(day.done) done · \(day.missed) missed · \(day.skipped) skipped · \(day.paused) paused · \(day.work) work"
+        "\(day.done) done · \(day.missed) unlogged · \(day.skipped) skipped · \(day.paused) paused" +
+            (day.work > 0 ? " · \(day.work) work events" : "")
     }
 
     var body: some View {
@@ -59,8 +60,11 @@ struct Insights: View {
                 if let first = recent.first, let last = recent.last {
                     let start = readDay(first.date).formatted(.dateTime.month().day())
                     let end = readDay(last.date).formatted(.dateTime.month().day())
-                    Text("\(start) to \(end) · Totals for all \(report.days.count) days")
-                        .font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(start) to \(end) · Totals for all \(report.days.count) days")
+                            .font(.caption).foregroundStyle(.secondary)
+                        RecentDates(days: recent)
+                    }
                 }
                 ForEach(report.chores.indices.prefix(expanded ? report.chores.count : 6), id: \.self) { index in
                     ChoreButton(model: model, chore: report.chores[index])

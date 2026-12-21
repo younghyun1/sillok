@@ -1,9 +1,21 @@
-//! Shortcuts only change visible schedule fields. Replacing several times always requires editing them.
+//! Keep the common schedule choices and the next editable reminder visible.
 use crate::{
-    app::{events::Ui, model::App},
-    controls::{parts::*, styles::Kind},
+    access::widgets::button,
+    app::{
+        events::Ui,
+        model::App,
+        times::{Edit, FIELDS},
+    },
+    controls::{
+        parts::*,
+        styles::{self, Kind},
+    },
+    icon,
 };
-use iced::widget::{Row, column, row};
+use iced::{
+    Center, Fill,
+    widget::{Row, column, row, text},
+};
 use sillok_forms::{
     edit::Editor,
     schedule::{Preset, RuleField as F, Schedule},
@@ -42,7 +54,33 @@ pub(super) fn chooser<'a>(app: &App, editor: &'a Editor) -> View<'a> {
         s.preset,
         Preset::After | Preset::Interval | Preset::Once | Preset::Local
     );
-    let label = if single { "First time" } else { "Local times" };
+    let count = times.split(',').take(FIELDS.len() + 1).count();
+    let bulk = count > FIELDS.len();
+    let label = if single {
+        "First time"
+    } else if bulk {
+        "Local times"
+    } else if count > 1 {
+        "Time 1"
+    } else {
+        "Time"
+    };
+    let first: View = if single || bulk {
+        named(
+            label,
+            if single { "09:00" } else { "09:00, 15:00" },
+            times,
+            |raw| Ui::Rule(F::Times, raw),
+        )
+        .id("times")
+        .into()
+    } else {
+        let first = match times.split_once(',') {
+            Some((value, _)) => value,
+            None => times,
+        };
+        time_field(0, first, count > 1)
+    };
     let mut form = column![
         options.wrap().vertical_spacing(5),
         row![
@@ -50,25 +88,41 @@ pub(super) fn chooser<'a>(app: &App, editor: &'a Editor) -> View<'a> {
                 F::Start,
                 raw
             )),
-            column![
-                small(label),
-                named(
-                    label,
-                    if single { "09:00" } else { "09:00, 15:00" },
-                    times,
-                    |raw| Ui::Rule(F::Times, raw)
-                )
-                .id("times")
-            ]
-            .spacing(5)
+            column![small(label), first].spacing(5)
         ]
         .spacing(8),
     ]
     .spacing(10);
-    if !single {
-        form = form.push(small(
-            "Use a comma between times. For example, 08:00, 17:30.",
-        ));
+    if bulk && !single {
+        form = form.push(small("Use a comma between times, like 08:00, 17:30."));
+    } else if !single {
+        for (index, value) in times.split(',').enumerate().skip(1) {
+            form = form.push(
+                row![
+                    small(FIELDS[index].1).width(64),
+                    time_field(index, value, true)
+                ]
+                .align_y(Center)
+                .spacing(6),
+            );
+        }
+        if count < FIELDS.len() {
+            form = form.push(
+                row![
+                    action(
+                        icon::plus(),
+                        "Add time",
+                        Ui::EditTime(Edit::Add),
+                        Kind::Quiet
+                    ),
+                    small("Or paste times separated by commas.")
+                ]
+                .align_y(Center)
+                .spacing(4),
+            );
+        } else {
+            form = form.push(small("Paste a comma-separated list to add more times."));
+        }
     }
     if editor.base.is_none()
         && !times.contains(',')
@@ -83,17 +137,64 @@ pub(super) fn chooser<'a>(app: &App, editor: &'a Editor) -> View<'a> {
     form.into()
 }
 
+/// Keep a stable focus target as the number of reminder inputs changes.
+fn time_field(index: usize, raw: &str, removable: bool) -> View<'_> {
+    let (id, label) = FIELDS[index];
+    let input = named(label, "HH:MM", raw.trim(), move |value| {
+        Ui::EditTime(Edit::Input(index, value))
+    })
+    .id(id);
+    let mut entry = row![input].align_y(Center).spacing(4);
+    if removable {
+        entry = entry.push(contextual(
+            icon::x(),
+            "Remove time",
+            label,
+            Ui::EditTime(Edit::Remove(index)),
+        ));
+    }
+    entry.into()
+}
+
 /// The weekday bitset always starts on Monday, independent of its visual order.
 pub(super) fn weekdays<'a>(app: &App, s: &Schedule) -> View<'a> {
-    let mut days = Row::new().spacing(5);
+    let mut days = Row::new().spacing(4);
     for i in 0..7u8 {
         let day = if app.preferences.sunday {
             (i + 6) % 7
         } else {
             i
         };
-        let label = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][day as usize];
-        days = days.push(choice(label, s.days & (1 << day) != 0, Ui::Weekday(day)));
+        let name = [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
+            "Sunday",
+        ][day as usize];
+        let active = s.days & (1 << day) != 0;
+        let (mark, kind) = if active {
+            (icon::check(), Kind::Active)
+        } else {
+            (icon::circle(), Kind::Outline)
+        };
+        // A choice must keep its position when its state changes.
+        days = days.push(
+            button(
+                column![text(&name[..2]).size(13), mark.size(12)]
+                    .width(Fill)
+                    .align_x(Center)
+                    .spacing(3),
+            )
+            .name(name)
+            .toggle(active)
+            .padding([6, 1])
+            .width(Fill)
+            .style(styles::button(kind))
+            .on_press(Ui::Weekday(day)),
+        );
     }
     let quick = row![
         choice("Weekdays", s.days == 31, Ui::DayMask(31)),
@@ -101,10 +202,7 @@ pub(super) fn weekdays<'a>(app: &App, s: &Schedule) -> View<'a> {
         choice("Every day", s.days == 127, Ui::DayMask(127))
     ]
     .spacing(5);
-    column![
-        days.wrap().vertical_spacing(4),
-        quick.wrap().vertical_spacing(4)
-    ]
-    .spacing(6)
-    .into()
+    column![days, quick.wrap().vertical_spacing(4)]
+        .spacing(6)
+        .into()
 }

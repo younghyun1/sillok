@@ -15,7 +15,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private fun summary(day: Daily) =
-    "${day.done} done · ${day.missed} missed · ${day.skipped} skipped · ${day.paused} paused · ${day.work} work"
+    "${day.done} done · ${day.missed} unlogged · ${day.skipped} skipped · ${day.paused} paused" +
+        if (day.work > 0uL) " · ${day.work} work events" else ""
 
 private fun displayDate(raw: String) = LocalDate.parse(raw).format(DateTimeFormatter.ofPattern("EEE, MMM d"))
 
@@ -58,6 +59,7 @@ fun Insights(screen: Screen) {
                         if (report.chores.isNotEmpty() && recent.isNotEmpty()) {
                             Caption(displayDate(recent.first().date) + " to " + displayDate(recent.last().date) +
                                 " · Totals for all ${report.days.size} days")
+                            RecentDates(recent)
                         } else if (!report.moreChores) {
                             Caption("No chores here yet. Try one small action, like stretching after breakfast.")
                         }

@@ -54,7 +54,7 @@ export function ChoreList(props: { report: Report }) {
         <div class="chore-head">
           <p>{range()[0]} to {range().at(-1)} · Totals for {props.report.days.length} days</p>
           <div class="chore-strip" aria-hidden="true">
-            <For each={recent()}>{day => <span class="strip-day" data-today={day.date === today()}>
+            <For each={recent()}>{day => <span class="strip-day" data-today={day.date === today() ? "true" : undefined}>
               <span>{weekday(day.date).slice(0, 2)}</span>
               <span>{dateOf(day.date).getDate()}</span>
             </span>}</For>

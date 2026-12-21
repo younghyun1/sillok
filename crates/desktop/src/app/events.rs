@@ -148,6 +148,7 @@ pub enum Ui {
     Rule(RuleField, String),
     Preset(Preset),
     FocusTimes,
+    EditTime(super::times::Edit),
     MoreSchedules,
     DayMask(u8),
     Weekday(u8),

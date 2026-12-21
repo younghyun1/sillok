@@ -84,6 +84,24 @@ struct ChoreKey: View {
     }
 }
 
+/// Match the overview tiles. At larger type sizes, keep the range caption and omit clipped numbers.
+struct RecentDates: View {
+    let days: ArraySlice<Daily>
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 3) {
+                ForEach(days, id: \.date) { day in
+                    Text(readDay(day.date).formatted(.dateTime.day()))
+                        .font(.caption2.monospacedDigit()).fixedSize().frame(maxWidth: .infinity)
+                }
+            }
+            Color.clear.frame(height: 0)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct ChoreButton: View {
     let model: Model
     let chore: ChoreRow

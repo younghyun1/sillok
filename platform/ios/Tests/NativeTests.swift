@@ -144,7 +144,8 @@ final class NativeTests: XCTestCase {
             return try XCTUnwrap(report.chores.first)
         }
         var day = focus
-        day.date = dayString(future.addingTimeInterval(86_400))
+        let nextDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: future))
+        day.date = dayString(nextDay)
         let slots = try await phone.agenda(browse: day).timeline.compactMap(\.slot)
         XCTAssertEqual(slots.count, 2)
         let morning = try XCTUnwrap(slots.first)
@@ -160,10 +161,14 @@ final class NativeTests: XCTestCase {
         let second = try await phone.record(token: evening.token, change: .done, amount: 1, undo: nil)
         let full = try await week()
         XCTAssertEqual(full.marks.dropFirst().first, .done)
+        let closed = try await phone.agenda(browse: day)
+        XCTAssertEqual(closed.empty?.title, "Checked in")
         _ = try await phone.record(token: evening.token, change: .undo, amount: 1, undo: second)
         _ = try await phone.record(token: morning.token, change: .undo, amount: 1, undo: first)
         let restored = try await week()
         XCTAssertEqual(initial, restored)
+        let reopened = try await phone.agenda(browse: day)
+        XCTAssertEqual(reopened.timeline.filter { $0.slot?.available == true }.count, 2)
         try await phone.seal()
     }
 

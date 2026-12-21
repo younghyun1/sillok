@@ -13,8 +13,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.cyh.sillok.nativecore.*
 import java.time.LocalDate
@@ -87,6 +89,21 @@ private fun Tile(mark: ChoreMark?, modifier: Modifier, percent: ULong? = null) {
             }
             ChoreMark.PLANNED -> drawCircle(fg, r * 0.38f)
             ChoreMark.REST, null -> Unit
+        }
+    }
+}
+
+/** Match the tiles' padding. Keep the full range caption when large type would clip the scale. */
+@Composable
+internal fun RecentDates(days: List<Daily>) {
+    val scale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+        if (maxWidth >= ((15f * scale + 3f) * days.size).dp) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics {},
+                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (day in days) Text(day.date.takeLast(2), Modifier.weight(1f),
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
         }
     }
 }
