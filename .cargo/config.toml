@@ -10,6 +10,11 @@ rustflags = ["-Ctarget-cpu=native"]
 # cc-rs uses HOST flags only when the C compiler targets the build machine.
 HOST_CFLAGS = "-O3 -march=native"
 HOST_CXXFLAGS = "-O3 -march=native"
+# Apple Clang 21 drops AES and SHA-2 with -march=native, breaking AWS-LC.
+# cc-rs appends target flags last. Match Rust's Apple M1 baseline for C and
+# C++ on arm64 macOS, including cross-builds from another architecture.
+CFLAGS_aarch64_apple_darwin = "-march=armv8.5-a+aes+sha2+sha3+fp16fml"
+CXXFLAGS_aarch64_apple_darwin = "-march=armv8.5-a+aes+sha2+sha3+fp16fml"
 # Use version-prefixed AWS-LC symbols. Some distributions also expose AWS-LC
 # as libcrypto.so, masking the OpenSSL API required by bundled SQLCipher.
 AWS_LC_SYS_USE_SYSTEM = "0"
