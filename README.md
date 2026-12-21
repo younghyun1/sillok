@@ -77,13 +77,17 @@ Ordinary journal commands use Work. A note defaults to completed. Use `--status 
 
 ```bash
 obj=$(sillok objective add "Prepare the exhibition" --tags studio)
-task=$(sillok note "Confirm gallery times" --parent "$obj" --status open)
+task=$(sillok note "Confirm gallery times" --parent "$obj" --status open --body "Ask about Saturday access")
 sillok query --open --text gallery
 sillok amend "$task" --status completed --note "Confirmed for Saturday"
 sillok objective complete "$obj" --note "Ready to open"
 sillok tree "$obj"
 sillok day
 ```
+
+**Body** holds the text previously labelled Notes. Existing text appears there automatically. Use `--body` on creation or amendment, `amend ID --clear-body` to remove it, and `query --body TEXT` to search it. Completing a record keeps its body unless you pass `--note` or `--body`, which replaces it.
+
+Use `--page-size 32` on `query`, `objective list` or `day` for a bounded read. Supply the same filters and `--cursor` with the returned `page.next_cursor` to get the next page. A null cursor ends the list. Without these switches, the commands keep their previous output.
 
 | Command | Result |
 | --- | --- |

@@ -45,8 +45,11 @@ sillok day [--date YYYY-MM-DD]   # every record touched that day, as a tree with
 sillok show <id>                 # record, children, full event history
 sillok tree <id>                 # record and its descendants
 sillok objective list            # newest open objectives everywhere; --all adds completed, --limit N
+sillok query --body "details" --page-size 32   # resume with --cursor and page.next_cursor, keeping the same filters
 sillok query --text sync --open --limit 20   # also --since, --from/--to, --date, --tag, --kind, --status, --context
 ```
+
+Use `--body` on `note`, `objective add` or `amend` for multiline text. The JSON field is still `note`. Omit it on completion to keep it. Passing `--note` or `--body` replaces it. Use `amend ID --clear-body` to clear it. For `query`, `day` and `objective list`, `--page-size 1..128` enables cursors. Stop when `page.next_cursor` is null.
 
 Reads print one line of compact JSON without empty fields. `--full` adds the work context (directory, Git state, session), `--json` the `{ok, command, data, warnings}` envelope, and `--human` text for people.
 

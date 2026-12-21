@@ -11,6 +11,12 @@ Sillok stores instants and dated schedule rules. The Work CLI uses `--tz`, `SILL
 
 `day` shows the current visible state of records with activity in the selected interval. A later edit can therefore affect the title seen on an earlier day. `export --events` preserves the historical bytes.
 
+### Cursor reads
+
+The [Work cursor](../../../src/commands/paging.rs) binds a position to a read and its filters. Treat it as a continuation, never an authorization token or a snapshot across edits. A paged query or objective list selects the newest matching records by creation time and ID. A paged day selects records by latest activity time on that day and ID. Read one extra match to determine whether another page exists. In the [day projection](../../../src/storage/sqlite/activity.rs), ancestors supply context on every page that needs them. They do not consume a result slot. Only the selected records contribute activity on that page. Resolve matches, parents and activity in one read transaction. Unpaged reads retain their existing shape.
+
+The editor's Body and the CLI's `--body` use the existing note value. A creation carrying a body writes both events in the same transaction. Existing event readers, sync peers and backups retain the previous schema. A clear is an amendment. It preserves the earlier text in history.
+
 ## Work tree
 
 `tree <id>` selects the specified root and follows visible descendants through `record_parent_idx` in a single recursive query. The selected root can be retracted, and a hidden descendant stops its branch. The output omits the selected root's external parent and the entire activity field. A missing ID returns `record_not_found`. The local helper still limits individual responses to 8 MiB. Use narrower queries or an event export for a large history.
@@ -25,7 +31,7 @@ The CLI reads the Work archive. [The application page](../../../src/vault/page.r
 
 **History → By day** pages through [all task activity](../../../src/vault/journal.rs) on that civil day, newest first. Each transition includes its operation ID, author and conflict flag. A backfill appears on the date of the action. Titles, category filters and the item opened from a row reflect the current record, including authorized items in Trash. Shared proposals isolated after losing access stay outside the feed. The [cursor](../../../crates/core/src/paging.rs) carries milliseconds, operation ID and archive ID so a repeated clock hour or the same ID in two archives cannot drop a row. The reader rejects an item cursor or a timestamp outside the day. **All items** retains the existing item browser.
 
-[Item activity](../../../src/vault/history.rs) uses local arrival order, with pages of up to 128 labels. It reads the labels validated at ingestion through a separate [index](../../../migrations/vault/0004/activity.sql) and leaves large payloads on disk.
+[Item activity](../../../src/vault/history.rs) uses local arrival order, with pages of up to 128 visible labels and an optional extra label for lookahead. It reads the labels validated at ingestion through a separate [index](../../../migrations/vault/0004/activity.sql) and leaves large payloads on disk.
 
 [Reports](../../../src/vault/report.rs) use civil boundaries in the selected zone. Schedule revisions preserve earlier history. The planned and actual day can differ. Continuations bind the local generation, and partial results stay marked until complete. [Work counts](../../../src/vault/statistics.rs) reuse one authorized unfiltered calendar window. A newly recorded backfill advances the event sequence and invalidates the window even when the event happened long ago. Text, category and item-specific filters use their own queries.
 

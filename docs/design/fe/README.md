@@ -40,6 +40,12 @@ Open **Insights**, choose **Take a walk outside**, then try **Last gap**. Inspec
 
 Use [day and history semantics](../../architecture/be/day-views.md) when a chart and a task appear to disagree. A backfill belongs to the day of the action. The title comes from the current record. A late check-in and an on-time one can close the same planned opportunity.
 
+## Lists and editors
+
+Use **Previous**, **Next** and **First** to revisit a list. Page numbers count transitions, including sparse pages. A page holds up to 16, 32, 48, 64 or 128 results. Changing its size or the filter starts at the first page. Cursors stay in memory for the last 1,024 steps. The first page stays accessible after that. A short Today view omits the footer. The list and item history have independent cursors. In the chore overview, each page has up to six rows.
+
+**Body** is the multiline text under a title. It uses the original Notes value, including line breaks. A title is enough to save. A new body can contain up to 2,048 Unicode code points. Search can include bodies explicitly. The parent control shows the current choice on one line. Expand to search the archive by objective title or ID. Results come six at a time. Completed objectives require an explicit choice. The current item and its descendants stay out of the results.
+
 ## Chore check-ins
 
 Start with a small action tied to an existing cue. The new chore editor puts the schedule near the title, suggests “Stretch after breakfast” and shows the next week before saving. A reminder can reinforce a routine, but delivery depends on the operating system. Review [Todoist’s Today workflow](https://www.todoist.com/help/todoist/get-started/plan-your-day-with-the-today-view-UVUXaiSs) and [quick capture](https://www.todoist.com/help/todoist/features/use-task-quick-add-in-todoist-va4Lhpzz) when changing the distance from finding an item to recording it.
@@ -64,7 +70,7 @@ The overview places up to 14 recent days beside each title and names the period 
 
 ![One chore over 13 weeks with a link to its last gap, the number of returns and the current day outlined](chore-linux.png)
 
-On desktop the expanded calendar keeps weekday labels visible as weeks scroll horizontally. The short ranges put the day number next to its mark. On the year view, inspect a square for the exact date. Keep **Open today** first so that coming back after a break takes one choice. Reserve **Last gap** for looking back. The [phone-sized web calendar](chore-web-phone.png) uses weekday columns for a week or four weeks.
+Read the [desktop calendar](../../../crates/desktop/src/view/calendar.rs) and [browser calendar](../../../platform/web/src/heatmap.tsx) from Monday through Sunday across the page. Each week starts a new row. Numbered dates and marks share a cell. The desktop Sunday-first preference also applies to date entry. For long ranges, switch to **Heatmap** for a compact week-by-week comparison. Keep **Open today** and **Last gap** available for acting on a gap.
 
 The strip is one large control. Provide exact dates and text in the full calendar or daily list. Follow [WCAG on use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [unobscured keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html). Keep these details usable in high contrast, with motion disabled and at 200% text size.
 
@@ -113,11 +119,13 @@ Use Ctrl on Linux and Windows and Cmd on macOS. Browser and OS shortcuts can tak
 | Shift+Space in the browser | Select rows. In selection mode Space toggles selection. |
 | Ctrl+Z | Undo the eligible action shown in the confirmation. Keep text editing undo local to the field. |
 | Escape | Dismiss the active layer, search or selection |
-| Ctrl+Enter on desktop | Save an edit |
+| Page Up, Page Down | Previous or next list page, or change month inside the date picker |
+| Arrow keys in a date picker | Left and right move one day. Up and down move one week. Enter selects and Escape cancels. |
+| Ctrl+Enter | Save an edit. Plain Enter in Body starts a new line. |
 | Ctrl+L, Ctrl+, on desktop | Confirm Lock vault or open Settings |
 | Ctrl++, Ctrl+−, Ctrl+0 on desktop | Increase, decrease or reset zoom |
 
-In the [web chart](../../../platform/web/src/heatmap.tsx), Tab enters each grid once. For one chore over a week or four weeks, left and right move a day and up and down move a week. The longer calendars and the aggregate grid use week columns, so up and down move a day and left and right move a week. In the hour table up and down change weekday and left and right change hour. Home and End select the extremes. State the chosen date and counts in text, then provide **Open day**. Respect the locale's week start.
+In the [web chart](../../../platform/web/src/heatmap.tsx), Tab enters a grid once. In the calendar, left and right move a day and up and down move a week. The optional heatmap uses week columns, so up and down move a day and left and right move a week. In the hour table up and down change weekday and left and right change hour. Home and End select the extremes. State the chosen date and counts in text, then provide **Open day**.
 
 ![Browser Insights with dated chore rows, an archive filter, range controls and a legend](insights-web.png)
 
