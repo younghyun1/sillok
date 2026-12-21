@@ -7,7 +7,10 @@ use super::{
     selection::{CATEGORY, Projection, Selection, id},
 };
 use crate::error::SillokError as Error;
-use rusqlite::{params_from_iter, types::ValueRef};
+use rusqlite::{
+    params_from_iter,
+    types::{Value, ValueRef},
+};
 use sillok_core::{
     client::{Card, Pane, Query, Ref},
     outline::{CHILDREN, Node, Outline},
@@ -36,15 +39,11 @@ pub(super) fn roots(selection: &mut Selection, query: &Query) {
 
 /// Rank just the children of the requested parents. Use narrow keys until after the page cut,
 /// so even a single large objective only materializes one screen of titles and reminder state.
-fn children(
+fn branch_query(
     vault: &Vault,
     query: &Query,
     outline: &Outline,
-) -> Result<BTreeMap<Ref, Vec<Card>>, Error> {
-    let mut groups = BTreeMap::<Ref, Vec<Card>>::new();
-    if outline.expanded.is_empty() {
-        return Ok(groups);
-    }
+) -> Result<(String, impl Iterator<Item = Value>), Error> {
     let data = match serde_json::to_string(&outline.expanded) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -54,7 +53,8 @@ fn children(
         query,
         vault.account,
         vault.personal,
-        " FROM opened CROSS JOIN item ON item_archive_id=a AND item_parent_id=p",
+        // Before ANALYZE, SQLite can prefer an archive-wide primary key range per branch.
+        " FROM opened CROSS JOIN item INDEXED BY item_parent_idx ON item_archive_id=a AND item_parent_id=p",
         Projection::Keys,
     ) {
         Ok(value) => value,
@@ -87,13 +87,30 @@ fn children(
          ORDER BY a,p,seq",
          keys.sql, cards.sql
     );
+    let args = std::iter::once(data.into())
+        .chain(keys.args)
+        .chain(cards.args);
+    Ok((sql, args))
+}
+
+/// Hydrate only a requested page of siblings. The collapsed path skips the query entirely.
+fn children(
+    vault: &Vault,
+    query: &Query,
+    outline: &Outline,
+) -> Result<BTreeMap<Ref, Vec<Card>>, Error> {
+    let mut groups = BTreeMap::<Ref, Vec<Card>>::new();
+    if outline.expanded.is_empty() {
+        return Ok(groups);
+    }
+    let (sql, args) = match branch_query(vault, query, outline) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     let mut statement = match vault.conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let args = std::iter::once(data.into())
-        .chain(keys.args)
-        .chain(cards.args);
     let mut rows = match statement.query(params_from_iter(args)) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -123,9 +140,10 @@ fn children(
 
 /// Count direct children in one statement. The outer sort is bounded by the visible rows
 /// even when a single objective has thousands of children.
-fn counts(vault: &Vault, query: &Query, cards: &[Card]) -> Result<Vec<u32>, Error> {
+fn count_query<'a>(query: &'a Query, cards: &'a [Card]) -> (String, Vec<ValueRef<'a>>) {
     let (mut sql, mut args) = range::selected(cards);
-    sql.push_str("SELECT (SELECT count(*) FROM item WHERE item_archive_id=a AND item_parent_id=i");
+    // An archive-only seek here would scan every task once per visible row.
+    sql.push_str("SELECT (SELECT count(*) FROM item INDEXED BY item_parent_idx WHERE item_archive_id=a AND item_parent_id=i");
     if query.pane == Pane::All {
         sql.push_str(" AND item_status<>'completed' AND item_reason IS NULL");
     }
@@ -135,6 +153,12 @@ fn counts(vault: &Vault, query: &Query, cards: &[Card]) -> Result<Vec<u32>, Erro
         args.push(ValueRef::Blob(category.as_bytes()));
     }
     sql.push_str(") FROM selected ORDER BY idx");
+    (sql, args)
+}
+
+/// Preserve the caller's row order, including roots with no children.
+fn counts(vault: &Vault, query: &Query, cards: &[Card]) -> Result<Vec<u32>, Error> {
+    let (sql, args) = count_query(query, cards);
     let mut statement = match vault.conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -203,3 +227,7 @@ pub(super) fn attach(
     }
     Ok(items)
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "outline_plan_tests.rs"]
+mod plans;
