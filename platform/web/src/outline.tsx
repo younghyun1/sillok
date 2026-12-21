@@ -1,7 +1,7 @@
-import { Show } from "solid-js";
-import { ChevronRight, CornerDownRight, FoldVertical, List, ListTree } from "lucide";
-import type { Card } from "./model.ts";
-import { adjacent, changes, entryId, supportsOutline } from "./hierarchy.ts";
+import { For, Show } from "solid-js";
+import { ChevronRight, FoldVertical, List, ListTree } from "lucide";
+import type { Card, OutlineNode } from "./model.ts";
+import { adjacent, changes, columns, entryId, supportsOutline } from "./hierarchy.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { Pager } from "./pager.tsx";
 import { Icon } from "./ui.tsx";
@@ -26,7 +26,7 @@ export function ListLayout() {
       </button>
       <div class="segments" role="group" aria-label="Task layout">
         <button disabled={blocked()} aria-pressed={outline() ? "true" : "false"} onClick={() => choose(false)}>
-          <Icon name={ListTree} size={15} />Outline
+          <Icon name={ListTree} size={15} />Tree
         </button>
         <button disabled={blocked()} aria-pressed={outline() ? "false" : "true"} onClick={() => choose(true)}>
           <Icon name={List} size={15} />List
@@ -56,6 +56,15 @@ export function walk(app: Workspace, card: Card, right: boolean): void {
   }
 }
 
+/** Use the full row height, including wrapped titles and the separate line of page controls. */
+function Guides(props: { node: OutlineNode; pager?: boolean }) {
+  return <span class="tree-guides" aria-hidden="true">
+    <For each={columns(props.node, props.pager)}>{edge =>
+      <span class="tree-column" data-edge={edge} />
+    }</For>
+  </span>;
+}
+
 /** One button owns the child count and expansion state, separate from editing and completion. */
 export function Disclosure(props: { card: Card }) {
   const app = useWorkspace();
@@ -64,28 +73,33 @@ export function Disclosure(props: { card: Card }) {
   const label = () => (open() ? "Collapse " : "Expand ") + count() +
     (count() === 1 ? " subtask for " : " subtasks for ") + props.card.title;
   return <Show when={props.card.node}>{node =>
-    <span class="branch-gutter" aria-hidden={!count() ? "true" : undefined}>
-      <Show when={node().depth > 0}><Icon name={CornerDownRight} size={13} /></Show>
-      <Show when={count() > 0}>
-        <button class="branch-toggle" id={"branch-" + entryId(props.card.key)}
-          aria-label={label()} title={label()} aria-expanded={open() ? "true" : "false"}
-          disabled={app.busy() || app.selecting()} onClick={() => show(app, props.card, open() ? null : 1)}>
-          <Icon name={ChevronRight} size={15} />{count()}
-        </button>
-      </Show>
+    <span class="tree-prefix">
+      <Guides node={node()} />
+      <span class="branch-gutter" data-open={open() ? "yes" : undefined} data-leaf={!count() && node().depth > 0 ? "yes" : undefined}>
+        <Show when={count() > 0}>
+          <button class="branch-toggle" id={"branch-" + entryId(props.card.key)}
+            aria-label={label()} title={label()} aria-expanded={open() ? "true" : "false"}
+            disabled={app.busy() || app.selecting()} onClick={() => show(app, props.card, open() ? null : 1)}>
+            <Icon name={ChevronRight} size={16} />{count()}
+          </button>
+        </Show>
+      </span>
     </span>
   }</Show>;
 }
 
 export function BranchPager(props: { card: Card }) {
   const app = useWorkspace();
-  const position = () => props.card.node?.page;
-  return <Show when={position()}>{page =>
-    <Show when={page().pages > 1}>
-      <div class="branch-pages">
-        <Pager caption="Subtasks" name={"Subtasks of " + props.card.title} number={page().number} pages={page().pages}
-          jump={n => show(app, props.card, n)} busy={app.busy() || app.selecting()} />
-      </div>
-    </Show>
+  return <Show when={props.card.node}>{node =>
+    <Show when={node().page}>{page =>
+      <Show when={page().pages > 1}>
+        <div class="branch-pages">
+          <Guides node={node()} pager />
+          <span class="branch-stem" aria-hidden="true" />
+          <Pager caption="Subtasks" name={"Subtasks of " + props.card.title} number={page().number} pages={page().pages}
+            jump={n => show(app, props.card, n)} busy={app.busy() || app.selecting()} />
+        </div>
+      </Show>
+    }</Show>
   }</Show>;
 }

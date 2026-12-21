@@ -30,7 +30,7 @@ type ParentLabel = { id: string; title: string; completed: boolean };
 export type Parents = { selected: ParentLabel | null; items: ParentLabel[]; next: ParentCursor | null; pagination?: Pagination };
 export type Branch = { key: Ref; number: number };
 export type Outline = { expanded: Branch[] };
-export type OutlineNode = { depth: number; children: number; page?: Pagination };
+export type OutlineNode = { depth: number; continuations: number; children: number; page?: Pagination };
 export type Query = {
   outline?: Outline | null;
   area?: "summary" | "notes" | "history";

@@ -28,8 +28,27 @@ pub struct Outline {
 pub struct Node {
     pub depth: u8,
     pub children: u32,
+    /// Bit zero continues the first child column. A set bit means a later sibling
+    /// is visible on this page, even if its row is below the current viewport.
+    #[serde(default)]
+    pub continuations: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<Pagination>,
+}
+
+impl Node {
+    /// Keep sibling lines intact through a nested subtree, including its page controls.
+    pub fn child(self, more: bool) -> Self {
+        let mut continuations = self.continuations;
+        if more && let Some(bit) = 1u16.checked_shl(u32::from(self.depth)) {
+            continuations |= bit;
+        }
+        Self {
+            depth: self.depth.saturating_add(1),
+            continuations,
+            ..Self::default()
+        }
+    }
 }
 
 impl Query {

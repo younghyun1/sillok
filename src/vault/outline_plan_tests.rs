@@ -64,7 +64,7 @@ fn both_counts_and_child_pages_seek_on_the_pair_before_analyze() -> Result<(), E
         query.pane = pane;
         for category in [None, Some(Uuid::now_v7())] {
             query.category = category;
-            let (sql, args) = count_query(&query, &page.items);
+            let (sql, args) = count_query(&query, &page.items, &vault.account);
             if let Err(error) = indexed(&vault, sql, args) {
                 return Err(error);
             }

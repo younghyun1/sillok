@@ -1,4 +1,5 @@
 //! Fixed-size disclosure targets and a stable title column for a virtualized outline.
+use super::tree::{ARROW, Guides, indent};
 use crate::{
     access::widgets::button,
     app::{
@@ -14,7 +15,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
-    widget::{column, container, row, space, text, tooltip},
+    widget::{column, container, row, space, stack, text, tooltip},
 };
 use sillok_core::{
     client::{Card, Page},
@@ -71,7 +72,7 @@ pub(super) fn layout<'a>(app: &App, page: &Page) -> View<'a> {
         .on_press_maybe((enabled && open).then_some(Ui::Outline(Action::CollapseAll)));
     row![
         tooltip(collapse, small("Collapse all"), tooltip::Position::Bottom).style(styles::surface),
-        tab("Outline", false),
+        tab("Tree", false),
         tab("List", true)
     ]
     .align_y(Center)
@@ -79,20 +80,20 @@ pub(super) fn layout<'a>(app: &App, page: &Page) -> View<'a> {
     .into()
 }
 
-/// Cap indentation on narrow windows. Chevron and count are one accessible hit target.
+/// Lay a single accessible disclosure button over the vertical and horizontal branches.
 pub(super) fn disclosure<'a>(app: &App, card: &'a Card, node: Node) -> View<'a> {
-    let tight = app.size.width < 600.;
-    let offset =
-        f32::from(node.depth.min(if tight { 3 } else { 6 })) * if tight { 10. } else { 16. };
-    let mut gutter = row![space::horizontal().width(offset)].align_y(Center);
-    if node.depth > 0 {
-        gutter = gutter.push(icon::corner_down_right().size(13).color(app.ink().soft));
-    } else {
-        gutter = gutter.push(space::horizontal().width(13));
-    }
-    let width = if node.children >= 1000 { 57. } else { 41. };
+    let offset = indent(node.depth, app.size.width);
+    let width = if node.children >= 1000 { 62. } else { 46. };
+    let height = app.row_height() * app.motion.height(card.key);
+    let lines = View::new(Guides {
+        node,
+        window: app.size.width,
+        width: offset + width,
+        height,
+        pager: false,
+    });
     if node.children == 0 {
-        return gutter.push(space::horizontal().width(width)).into();
+        return lines;
     }
     let open = node.page.is_some();
     let (arrow, name) = if open {
@@ -103,11 +104,12 @@ pub(super) fn disclosure<'a>(app: &App, card: &'a Card, node: Node) -> View<'a> 
     let action = Action::Show(card.key, (!open).then_some(1));
     let target = button(
         container(
-            row![arrow.size(15), text(node.children).size(12)]
-                .align_y(Center)
-                .spacing(1),
+            row![
+                container(arrow.size(16)).center_x(ARROW),
+                text(node.children).size(12)
+            ]
+            .align_y(Center),
         )
-        .center_x(Fill)
         .center_y(Fill),
     )
     .padding(0)
@@ -125,12 +127,18 @@ pub(super) fn disclosure<'a>(app: &App, card: &'a Card, node: Node) -> View<'a> 
         (!app.loading && !app.busy && app.bulk.is_empty() && app.panel == Panel::Main)
             .then_some(Ui::Outline(action)),
     );
-    gutter.push(target).into()
+    let target = row![space::horizontal().width(offset), target];
+    stack![lines, container(target).center_y(height)].into()
 }
 
 /// Filtered and chronological results name their parent even when it lives on a different page.
 pub(super) fn title<'a>(app: &App, card: &'a Card, select: Ui) -> View<'a> {
-    let mut title = text(card.title.as_str()).size(15).width(Fill);
+    let mut title = if card.node.is_some_and(|node| node.children > 0) {
+        heading(card.title.as_str(), 15)
+    } else {
+        text(card.title.as_str()).size(15)
+    }
+    .width(Fill);
     let wrapped = app.row_height() > 40.;
     let content: View<'a> = if let Some(parent) = &card.parent_title {
         let caption = row![
@@ -179,15 +187,20 @@ pub(super) fn pager<'a>(app: &App, card: &'a Card, page: Pagination) -> View<'a>
         move |number| Ui::Outline(Action::Show(key, Some(number))),
         |_| Ui::Press,
     );
-    if app.size.width < 550. {
+    let Some(node) = card.node else {
         return pages;
+    };
+    let width = indent(node.depth, app.size.width) + ARROW;
+    let guides = View::new(Guides {
+        node,
+        width,
+        window: app.size.width,
+        height: crate::app::viewport::PAGER,
+        pager: true,
+    });
+    let mut line = row![guides].spacing(6).align_y(Center);
+    if app.size.width - width >= 550. {
+        line = line.push(small("Subtasks").size(12));
     }
-    row![
-        space::horizontal().width(18),
-        small("Subtasks").size(12),
-        pages
-    ]
-    .spacing(6)
-    .align_y(Center)
-    .into()
+    line.push(pages).into()
 }

@@ -102,6 +102,9 @@ impl Selection {
                 "item_status<>'completed' AND item_lane<2 AND (item_lane=0 OR item_due>?)",
                 query.date.to_string().into(),
             ),
+            Pane::All if query.supports_outline() => {
+                super::outline::unfinished(&mut sel, query, &account);
+            }
             Pane::All => sel.sql.push_str(" AND item_status<>'completed'"),
             _ => {}
         }

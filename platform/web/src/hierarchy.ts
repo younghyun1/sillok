@@ -1,9 +1,20 @@
-import type { Branch, Card, Outline, Query, Ref } from "./model.ts";
+import type { Branch, Card, Outline, OutlineNode, Query, Ref } from "./model.ts";
 
 type Entry = Pick<Card, "key" | "parent" | "node">;
 
 /** This matches the Rust projection. Each open branch adds at most eight direct children. */
 export const branchLimit = 16;
+const levels = Array.from({ length: branchLimit }, (_, i) => i);
+
+/** A bit represents a later sibling on this page. Only the immediate parent draws a junction. */
+export function columns(node: OutlineNode, pager = false) {
+  return levels.slice(0, node.depth).map(level => {
+    const through = (node.continuations & (1 << level)) !== 0;
+    const turn = !pager && level + 1 === node.depth;
+    return turn ? (through ? "tee" : "elbow") : (through ? "line" : "blank");
+  });
+}
+
 export const entryId = (key: Ref) => "entry-" + key.archive + "-" + key.item;
 const same = (a: Ref, b: Ref) => a.archive === b.archive && a.item === b.item;
 

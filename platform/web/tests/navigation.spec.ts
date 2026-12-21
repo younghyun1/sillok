@@ -189,10 +189,10 @@ async function child(page: Page, name: string, parent: string, objective = false
   await expect(title(page)).toHaveCount(0);
 }
 
-test("outline navigation follows visible parents and pages only their direct children", async ({ page }) => {
+test("tree navigation follows visible parents and pages only their direct children", async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await button(page, "All tasks").click();
-  await expect(button(page, "Outline")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "Tree")).toHaveAttribute("aria-pressed", "true");
   const garden = "Garden project";
   const beds = "Plan the beds";
   const seeds = "Order seeds";
@@ -229,6 +229,12 @@ test("outline navigation follows visible parents and pages only their direct chi
   await page.keyboard.press("ArrowRight");
   await expect(leaf).toBeFocused();
   await expect(page.locator('li[data-depth="2"]')).toContainText(seeds);
+  const path = (name: string) => page.locator(".task").filter({ has: entry(name) })
+    .locator(".tree-prefix .tree-column").evaluateAll(elements => elements.map(edge => edge.getAttribute("data-edge")));
+  expect(await path(beds)).toEqual(["tee"]);
+  expect(await path(seeds)).toEqual(["line", "elbow"]);
+  expect(await path("Plant row 7")).toEqual(["elbow"]);
+  await expect(page.locator(".branch-pages .branch-stem")).toHaveCount(1);
   await page.keyboard.press("ArrowLeft");
   await expect(parent).toBeFocused();
   if (shots) await page.screenshot({ path: shots + "/web-outline.png" });
@@ -241,6 +247,12 @@ test("outline navigation follows visible parents and pages only their direct chi
   }), { timeout: 1000 }).toBe(true);
   if (shots) await page.screenshot({ path: shots + "/web-outline-narrow.png" });
   await page.setViewportSize({ width: 1360, height: 900 });
+  await button(page, "Complete " + beds).click();
+  await expect(button(page, "Reopen " + beds)).toBeVisible();
+  await expect(leaf).toBeVisible();
+  await button(page, "Complete " + garden).click();
+  await expect(button(page, "Reopen " + garden)).toBeVisible();
+  await expect(leaf).toBeVisible();
   await button(page, "Collapse all branches").click();
   await expect(parent).toHaveCount(0);
   await expect(leaf).toHaveCount(0);
@@ -250,7 +262,7 @@ test("outline navigation follows visible parents and pages only their direct chi
   await button(page, "History").click();
   await button(page, "All items").click();
   await expect(button(page, "List")).toHaveAttribute("aria-pressed", "true");
-  await button(page, "Outline").click();
+  await button(page, "Tree").click();
   await expect(toggle).toBeVisible();
   await expect(leaf).toHaveCount(0);
   await root.focus();

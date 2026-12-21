@@ -71,7 +71,7 @@ export function TaskRow(props: { card: Card; archive: string; settle: (next: () 
   }
 
   return <li class={["task", { selected: selected(), completed: checked() }]} ref={el => { container = el; }}
-    data-depth={row().node ? Math.min(6, row().node?.depth ?? 0) : undefined}
+    data-depth={row().node?.depth}
     aria-level={row().node ? (row().node?.depth ?? 0) + 1 : undefined}>
     <Disclosure card={row()} />
     <Show when={app.selecting()} fallback={

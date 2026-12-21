@@ -5,9 +5,14 @@ use jiff::Timestamp;
 use sillok_core::{
     client::{Mutation, Pane, Query, Ref},
     outline::{Branch, CHILDREN, MAX_BRANCHES, Outline},
-    task::{Category, Change, Item, Label, Status},
+    task::{Change, Item, Status},
 };
 use uuid::Uuid;
+
+#[path = "outline_filter_tests.rs"]
+mod filters;
+#[path = "outline_path_tests.rs"]
+mod paths;
 
 /// Use the same timestamps and IDs in different archives to exercise both tie breakers.
 fn row(
@@ -106,6 +111,20 @@ fn pages_count_roots_and_disclose_only_reachable_children() -> Result<(), Error>
             .filter_map(|c| c.node.map(|n| n.depth))
             .eq([0, 1, 2, 1])
     );
+    assert!(
+        full.items
+            .iter()
+            .take(4)
+            .filter_map(|c| c.node.map(|n| n.continuations))
+            .eq([0, 1, 1, 1])
+    );
+    assert_eq!(
+        full.items
+            .last()
+            .and_then(|c| c.node)
+            .map(|n| n.continuations),
+        Some(0)
+    );
     assert_eq!(
         full.items[0].node.and_then(|n| n.page).map(|p| p.pages),
         Some(2)
@@ -143,114 +162,5 @@ fn pages_count_roots_and_disclose_only_reachable_children() -> Result<(), Error>
     query.pane = Pane::Today;
     query.outline = Some(Outline::default());
     assert!(vault.page(&query, now).is_err());
-    Ok(())
-}
-
-#[test]
-fn filtered_parents_never_hide_matching_tasks_or_leak_across_archives() -> Result<(), Error> {
-    let (_dir, mut vault, _) = match fixture() {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let now = Timestamp::UNIX_EPOCH;
-    let archive = vault.personal();
-    let second = match vault.add_archive("Studio", true) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let id = Uuid::now_v7();
-    let parent = Uuid::now_v7();
-    let child = Uuid::now_v7();
-    let nested = Uuid::now_v7();
-    let hidden = Uuid::now_v7();
-    for (a, title) in [(archive, "Home"), (second, "Studio")] {
-        let name = match Label::try_new("Reading") {
-            Ok(value) => value,
-            Err(_) => return Err(sillok_core::Error::Reference.into()),
-        };
-        let group = Mutation {
-            id: Uuid::now_v7(),
-            change: Change::Group {
-                base: None,
-                category: Category {
-                    id,
-                    name,
-                    position: 0,
-                    icon: String::new(),
-                    parent: None,
-                    accent: None,
-                },
-            },
-        };
-        let rows = vec![
-            group,
-            row(parent, title, None, true, None),
-            row(child, "Read", Some(parent), false, Some(id)),
-            row(nested, "Review", Some(child), false, Some(id)),
-            row(hidden, "Other", Some(child), false, None),
-        ];
-        if let Err(error) = vault.commit(a, rows, now) {
-            return Err(error);
-        }
-    }
-    let mut query = all();
-    query.outline = Some(Outline {
-        expanded: vec![Branch {
-            key: Ref {
-                archive,
-                item: child,
-            },
-            number: 1,
-        }],
-    });
-    let active = match vault.page(&query, now) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    assert_eq!(active.items.len(), 4);
-    for c in active.items.iter().filter(|row| row.key.item == child) {
-        let local = c.key.archive == archive;
-        assert_eq!(
-            c.parent_title.as_deref(),
-            Some(if local { "Home" } else { "Studio" })
-        );
-        assert!(
-            c.node
-                .is_some_and(|n| n.depth == 0 && n.children == 2 && n.page.is_some() == local)
-        );
-    }
-    assert!(
-        active
-            .items
-            .iter()
-            .filter(|row| row.key.item != child)
-            .all(|c| c.key.archive == archive)
-    );
-    query.archive = Some(archive);
-    query.pane = Pane::History;
-    match vault.page(&query, now) {
-        Ok(page) => assert!(page.items.iter().map(|c| c.key.item).eq([parent])),
-        Err(error) => return Err(error),
-    }
-    query.category = Some(id);
-    match vault.page(&query, now) {
-        Ok(page) => {
-            assert!(page.items.iter().map(|c| c.key.item).eq([child, nested]));
-            assert!(page.items[0].node.is_some_and(|n| n.children == 1));
-        }
-        Err(error) => return Err(error),
-    }
-    query.outline = None;
-    query.category = None;
-    query.pane = Pane::Search;
-    query.text = "Review".into();
-    match vault.page(&query, now) {
-        Ok(page) => {
-            assert_eq!(page.items.len(), 1);
-            assert_eq!(page.items[0].parent_title.as_deref(), Some("Read"));
-            assert!(page.items[0].node.is_none());
-        }
-        Err(error) => return Err(error),
-    }
     Ok(())
 }

@@ -33,3 +33,4 @@ pub mod shell;
 pub mod snooze;
 pub mod timeline;
 pub mod tools;
+mod tree;

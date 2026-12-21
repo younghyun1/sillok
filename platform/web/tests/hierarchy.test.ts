@@ -1,12 +1,21 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { adjacent, branchLimit, changes, firstPage } from "../src/hierarchy.ts";
+import { adjacent, branchLimit, changes, columns, firstPage } from "../src/hierarchy.ts";
 import type { Query } from "../src/model.ts";
 
 function row(item: string, parent: string | null, depth: number, number: number, archive = "work") {
   const page = number ? { number, pages: 3, total: 17 } : undefined;
-  return { key: { archive, item }, parent, node: { depth, children: 17, ...(page && { page }) } };
+  return { key: { archive, item }, parent, node: { depth, continuations: 0, children: 17, ...(page && { page }) } };
 }
+
+test("tree lines preserve older siblings through wrapped rows and page controls", () => {
+  const node = { depth: 3, continuations: 5, children: 10 };
+  assert.deepEqual(columns(node), ["line", "blank", "tee"]);
+  assert.deepEqual(columns(node, true), ["line", "blank", "line"]);
+  assert.deepEqual(columns({ ...node, continuations: 1 }), ["line", "blank", "elbow"]);
+  assert.deepEqual(columns({ ...node, depth: 0 }), []);
+  assert.equal(columns({ ...node, depth: branchLimit, continuations: 0x8000 }).at(-1), "tee");
+});
 
 test("repaging a branch drops descendants and preserves the same ID in another archive", () => {
   const a = row("1", null, 0, 1);

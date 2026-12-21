@@ -17,8 +17,19 @@ use sillok_core::{
     paging::Pagination,
 };
 use std::collections::BTreeMap;
+use uuid::Uuid;
 
-/// Promote matching children when their parent is completed, deleted or outside this category.
+#[path = "outline_active.rs"]
+mod active;
+
+/// Unfiltered All tasks and its tree show the same unfinished work and its ancestor paths.
+pub(super) fn unfinished(selection: &mut Selection, query: &Query, account: &Uuid) {
+    active::predicate(&mut selection.sql, query, account, |key| {
+        selection.args.push(id(*key))
+    });
+}
+
+/// Promote matching children when their parent is deleted or outside this category.
 /// A tombstone cannot own a branch, even when History still displays the tombstone itself.
 pub(super) fn roots(selection: &mut Selection, query: &Query) {
     selection.sql.push_str(
@@ -26,11 +37,6 @@ pub(super) fn roots(selection: &mut Selection, query: &Query) {
           WHERE parent.item_archive_id=item.item_archive_id AND parent.item_id=item.item_parent_id
           AND parent.item_reason IS NULL",
     );
-    if query.pane == Pane::All {
-        selection
-            .sql
-            .push_str(" AND parent.item_status<>'completed'");
-    }
     if let Some(category) = query.category {
         selection.and(CATEGORY, id(category));
     }
@@ -61,7 +67,7 @@ fn branch_query(
         Err(error) => return Err(error),
     };
     if query.pane == Pane::All {
-        keys.sql.push_str(" AND item_status<>'completed'");
+        unfinished(&mut keys, query, &vault.account);
     }
     let cards = match Selection::filters(
         &vault.conn,
@@ -140,12 +146,19 @@ fn children(
 
 /// Count direct children in one statement. The outer sort is bounded by the visible rows
 /// even when a single objective has thousands of children.
-fn count_query<'a>(query: &'a Query, cards: &'a [Card]) -> (String, Vec<ValueRef<'a>>) {
+fn count_query<'a>(
+    query: &'a Query,
+    cards: &'a [Card],
+    account: &'a Uuid,
+) -> (String, Vec<ValueRef<'a>>) {
     let (mut sql, mut args) = range::selected(cards);
     // An archive-only seek here would scan every task once per visible row.
     sql.push_str("SELECT (SELECT count(*) FROM item INDEXED BY item_parent_idx WHERE item_archive_id=a AND item_parent_id=i");
     if query.pane == Pane::All {
-        sql.push_str(" AND item_status<>'completed' AND item_reason IS NULL");
+        sql.push_str(" AND item_reason IS NULL");
+        active::predicate(&mut sql, query, account, |key| {
+            args.push(ValueRef::Blob(key.as_bytes()))
+        });
     }
     if let Some(category) = &query.category {
         sql.push_str(" AND ");
@@ -158,7 +171,7 @@ fn count_query<'a>(query: &'a Query, cards: &'a [Card]) -> (String, Vec<ValueRef
 
 /// Preserve the caller's row order, including roots with no children.
 fn counts(vault: &Vault, query: &Query, cards: &[Card]) -> Result<Vec<u32>, Error> {
-    let (sql, args) = count_query(query, cards);
+    let (sql, args) = count_query(query, cards, &vault.account);
     let mut statement = match vault.conn.prepare_cached(&sql) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -193,17 +206,26 @@ pub(super) fn attach(
     } else {
         let extra: usize = groups.values().map(Vec::len).sum();
         let mut ordered = Vec::with_capacity(roots.len() + extra);
-        let mut stack: Vec<_> = roots.into_iter().rev().map(|row| (row, 0u8)).collect();
-        while let Some((mut row, depth)) = stack.pop() {
+        let mut stack: Vec<_> = roots
+            .into_iter()
+            .rev()
+            .map(|row| (row, Node::default()))
+            .collect();
+        while let Some((mut row, node)) = stack.pop() {
             if !row.trashed
                 && let Some(children) = groups.remove(&row.key)
             {
-                stack.extend(children.into_iter().rev().map(|v| (v, depth + 1)));
+                // The first entry pushed is the last visible sibling. A later page
+                // starts a new set of lines instead of leaving a dangling stem.
+                stack.extend(
+                    children
+                        .into_iter()
+                        .rev()
+                        .enumerate()
+                        .map(|(i, v)| (v, node.child(i > 0))),
+                );
             }
-            row.node = Some(Node {
-                depth,
-                ..Node::default()
-            });
+            row.node = Some(node);
             ordered.push(row);
         }
         ordered

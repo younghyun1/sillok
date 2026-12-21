@@ -28,6 +28,7 @@ fn item(id: u128, parent: Option<u128>, depth: u8, children: u32) -> Card {
         node: Some(Node {
             depth,
             children,
+            continuations: 0,
             page: (children > 0).then(|| Pagination::new(children, CHILDREN, 1)),
         }),
         objective: children > 0,
