@@ -78,18 +78,19 @@ documentation = "https://docs.rs/sillok"
 license = "MIT OR Apache-2.0"
 keywords = ["reminders", "chronicle", "cli", "journal", "tasks"]
 categories = ["command-line-utilities", "development-tools"]
+# Anchor the allowlist so Cargo cannot collect nested build output or dependency readmes.
 include = [
-    "Cargo.lock",
-    "Cargo.toml",
-    "build.rs",
-    "CHANGELOG.md",
-    "README.md",
-    "assets/brand/sillok-128.png",
-    "docs/**",
-    "examples/**",
-    "src/**",
-    "migrations/vault/**",
-    "tests/**",
+    "/Cargo.lock",
+    "/Cargo.toml",
+    "/build.rs",
+    "/CHANGELOG.md",
+    "/README.md",
+    "/assets/brand/sillok-128.png",
+    "/docs/**",
+    "/examples/**",
+    "/src/**",
+    "/migrations/vault/**",
+    "/tests/**",
 ]
 
 # Use the same Argon2id work factors in development. Unoptimized inner loops
