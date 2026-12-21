@@ -61,18 +61,75 @@ For each executable-cold start the probe requests [eviction](https://man7.org/li
 
 The 12,500 and one-million-event traces each reported 996 hits and five misses with 506 KiB peak view-cache use. In both runs the helper consumed no additional sampled process CPU ticks during the five idle minutes. The desktop used no additional ticks in the first run and one tick in the latter. Both processes had zero proportional swap in each run. [Linux memory counters](../../../crates/lab/src/resources.rs) separate private clean and dirty RSS, anonymous pages and proportional swap. A swapped process can look small without returning all of its memory. Voluntary switch totals can decrease when threads exit. Use Tokio resume counters for transport comparisons.
 
+## Native client comparison
+
+The following comparisons use the repository's host CPU settings and debug assertions. They compare the [original desktop build](https://github.com/younghyun1/sillok/commit/b8e46afaf1f3b90f096b1a8e4dbf5fdd3f7f1502) with the [updated client and relay](https://github.com/younghyun1/sillok/commit/7f61c25eec4c6649a3d4cfcec34fd4b5eda59bce). The preceding portable figures describe a different build. Use a fresh shell and separate target directories for the two revisions. Keep the nightly toolchain, disk and background load the same.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target/native-measure"
+export CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=1
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
+cargo build --locked -p sillok-lab
+lab="$CARGO_TARGET_DIR/debug/sillok-lab"
+mkdir -p "$CARGO_TARGET_DIR/fixtures"
+"$lab" local --events 12500 --parent "$CARGO_TARGET_DIR/fixtures" --samples 100 --opens 12 --interactions 500
+cargo test --locked -p sillok --lib local::frame_cost::authenticated_calls -- --ignored --exact --nocapture
+cargo test --locked -p sillok --test sharing replica::schedule::directory_cost_per_hint -- --ignored --exact --nocapture
+cargo test --locked -p sillok-lab overlap::independent_archives_finish_while_the_first_is_locked -- --ignored --exact
+```
+
+### Reporting and local writes
+
+Two pairs ran in opposite order with 12,500 original events, 50 archives, 1,000 schedules and 12,563 queued operations. Each annual query traversed every page. Durability, the encrypted store and the number of requested records stayed fixed.
+
+| Operation | Original median A / B, ms | Current median A / B, ms | Original p95 A / B, ms | Current p95 A / B, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Today | 1.996 / 1.935 | 1.916 / 1.905 | 2.099 / 2.024 | 2.264 / 2.012 |
+| Full year | 67.310 / 66.763 | 24.338 / 24.308 | 67.766 / 67.115 | 27.254 / 24.508 |
+| Durable edit | 5.743 / 5.700 | 5.774 / 5.697 | 6.741 / 6.416 | 6.713 / 6.217 |
+
+[Calendar expansion](../../../crates/core/src/schedule/clock.rs) retains one unambiguous offset interval per rule, stopping at the earlier local boundary of a transition. Folds, gaps and skipped days still go through Jiff. Moved occurrences use the same resolver. [Reports](../../../src/vault/samples.rs) borrow the slot and winning action, leaving full action tokens to the agenda. In a separate alternating comparison, the calendar change alone produced 30.5 to 31.0 ms annual medians, and borrowing brought them to 24.1 to 24.2 ms. Today and durable writes showed no consistent tail improvement.
+
+### Authenticated local sockets
+
+The [Unix socket probe](../../../src/local/frame_cost.rs) repeats fresh handshakes and single-use encrypted request and reply frames on a socket pair. It excludes process launch, socket creation, SQL and display work. Use the same probe source on the baseline. Each variant ran six times in alternating order. Each run discarded 50 warm-ups per operation and timed 10,000 profile stamps and 500 full-year report replies. Values are medians of the six corresponding run statistics.
+
+| Framing | Stamp p50 / p95, µs | Year reply p50 / p95, µs | Small transcript sends / receives |
+| --- | ---: | ---: | ---: |
+| Original | 8.992 / 12.113 | 324.509 / 379.623 | 9 / 9 |
+| Coalesced writes | 8.607 / 10.335 | 314.405 / 371.538 | 5 / 7 |
+| Coalesced writes and bounded reads | 7.975 / 9.874 | 308.443 / 371.052 | 5 / 5 |
+
+Linux `strace -f -c` counted `sendto` and `recvfrom` on the [short complete transcript](../../../src/local/frame_tests.rs) separately from timing. Short reads can require additional calls. The 512-byte read buffer handles both header and body for common commands. A larger message copies at most 508 bytes of ciphertext into one size-checked allocation. The reader wipes the mutable payload slice on success and on error. Bootstrap pipes consume exactly one frame. JSON and the authenticated local protocol remain compatible across helper upgrades.
+
+### Reconciliation
+
+The [directory probe](../../../tests/replica/schedule.rs) alternates both approaches against one unlocked SQLCipher database, with one changed head in every iteration. It times 100 comparisons per size after two warm-ups, excluding writer handoff, cryptography and network traffic. The original path models the separate per-archive pin, forwarding, outbox and error queries.
+
+| Archives | Per-archive median A / B, µs | Batched median A / B, µs |
+| ---: | ---: | ---: |
+| 1 | 11.662 / 9.388 | 5.661 / 4.629 |
+| 16 | 489.245 / 485.277 | 17.403 / 17.593 |
+| 64 | 2,035.016 / 2,022.442 | 67.648 / 69.101 |
+
+The [replica](../../../crates/replica/src/rounds.rs) overlaps up to four independent transfers on the borrowed session. Membership changes and recovery impose ordering barriers. The [PostgreSQL test](../../../crates/lab/src/overlap.rs) queues an edit in each of nine archives and locks the first stream. The other eight must receive durable upload receipts while that lock remains held. After release, all nine local cursors and remote acknowledgements must agree at position one.
+
 ## Relay and page caches
 
-The [repository drill](../../../crates/lab/src/repositories.rs) compares authenticated, already-connected HTTPS requests. Run `sillok-lab repositories --storage memory --samples 100` with each policy. The Valkey modes need `valkey-server`. The table shows two runs for the same 128-event encrypted page of about 168 kB. Valkey used a private Unix socket. TLS and failure recovery have separate drills.
+The [repository drill](../../../crates/lab/src/repositories.rs) uses an authenticated connection to a disposable PostgreSQL-backed HTTPS relay. Valkey runs over a private Unix socket. Run `"$lab" repositories --storage memory --samples 100` for each policy. Repeat with `--json-transfers` on the current client. The baseline always uses JSON. The second pass reversed the trial order. Each cell gives the two run statistics in milliseconds for warm 128-event pages.
 
-| [Page store](repositories.md) | Median, runs A / B | p95, runs A / B | Page loads across all three sizes per run |
-| --- | ---: | ---: | ---: |
-| `postgres` | 3.042 / 3.065 | 3.639 / 3.630 | 303 |
-| `memory` | 1.285 / 1.276 | 1.777 / 1.675 | 3 |
-| `valkey` | 1.907 / 1.931 | 2.488 / 2.405 | 3 |
-| `tiered` | 1.401 / 1.275 | 1.954 / 1.788 | 3 |
+| [Page store](repositories.md) | Original JSON p50 A / B | Current JSON p50 A / B | Negotiated binary p50 A / B | Negotiated binary p95 A / B |
+| --- | ---: | ---: | ---: | ---: |
+| `postgres` | 3.021 / 2.930 | 2.904 / 2.936 | 2.113 / 2.172 | 2.284 / 2.391 |
+| `memory` | 1.250 / 1.280 | 1.244 / 1.394 | 0.892 / 0.841 | 1.094 / 1.104 |
+| `valkey` | 1.874 / 1.857 | 1.852 / 1.995 | 1.167 / 1.206 | 1.337 / 1.368 |
+| `tiered` | 1.309 / 1.204 | 1.287 / 1.239 | 0.825 / 0.895 | 0.941 / 1.041 |
 
-One cold and 100 warm requests each for 1, 32 and 128 events account for the 303 requests. Each cache policy served 300 hits after its initial fills. Every request still required a PostgreSQL grant check. Tiered hits were local. Use the [expiry drill](repositories.md#verification) to check promotion from the shared cache and reloading after both copies expire. Dropping a client during an append, retrying it, stopping Valkey and revoking access are checked separately from the timed reads.
+The [negotiated encoding](protocol.md#negotiated-sealed-transfers) reduced a 128-event page from about 168,100 to 87,400 bytes and its upload from about 163,600 to 87,100 bytes. A one-event page fell from about 7,830 to 5,413 bytes. For small pages, authorization and scheduling can dominate latency. One-event p95 varied in both directions. Canonical signature inputs, storage records, Git synchronization and browser requests retain their original formats.
+
+Each run performed one cold and 100 warm reads for 1, 32 and 128 events. PostgreSQL alone loaded all 303 pages. The other policies each loaded three pages and served 300 hits, with authorization checked on every request. All 24 trials passed, including lost-response replay and logout. Eight additional runs at `--samples 400` covered 9,600 warm reads across both current encodings and all four stores without throttling. The [verification drills](repositories.md#verification) deliberately interrupt Valkey after timed reads to check authorized fallback and refill. A preliminary Valkey trial had returned HTTP 429 before the [request budgets](protocol.md) were separated. The response did not identify the exhausted counter. These local runs cannot establish production capacity or a wide-area latency guarantee.
+
+The [Linux alarm drill](../../../crates/lab/src/alarms.rs) paired the original helper with the current relay, the current helper with the original relay and both current binaries. Each pairing ran three actions over each of SSE, SSE over a Unix socket and WebTransport. All 27 actions produced matching histories, kept lock-screen content private and reached the same acknowledged position on both devices. To repeat, place each helper beside the matching lab executable for the desired relay revision. Run `sillok-lab alarms --samples 3`, then repeat separately with `--socket` and `--quic`. Each run uses its own notification buses and synthetic profiles.
 
 ## Live connections and notifications
 
