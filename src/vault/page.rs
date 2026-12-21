@@ -10,7 +10,10 @@ use uuid::Uuid;
 pub(super) const COLUMNS:&str="SELECT item_archive_id,item_id,item_version,item_title,item_icon,item_accent,item_due,
     item_parent_id,item_kind='objective',item_status='completed',item_reason IS NOT NULL,
     coalesce(schedule_frequency<>'once',0),item_updated_ms,coalesce(preference_enabled,0),muted_item_id IS NOT NULL,coalesce(schedule_enabled,0),
-    member_role IN ('editor','owner'),item_status,
+    member_role IN ('editor','owner'),item_status";
+
+/// Only rows outside an expanded branch need a separate parent label.
+pub(super) const PARENT_TITLE: &str = ",
     (SELECT substr(p.item_title,1,96) FROM item p WHERE p.item_archive_id=item.item_archive_id
      AND p.item_id=item.item_parent_id AND p.item_reason IS NULL)";
 
@@ -126,7 +129,7 @@ impl Vault {
         select: Selection,
         limit: u16,
     ) -> Result<(Vec<Card>, Option<Cursor>), Error> {
-        let sql = format!("{COLUMNS}{}", select.sql);
+        let sql = format!("{COLUMNS}{PARENT_TITLE}{}", select.sql);
         let mut stmt = match self.conn.prepare_cached(&sql) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -149,7 +152,7 @@ impl Vault {
                 let next = cards.last().map(visible::cursor);
                 return Ok((cards, next));
             }
-            let value = match card::decode(row) {
+            let value = match card::decode(row, card::Parent::Lookup) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };

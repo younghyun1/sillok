@@ -104,13 +104,11 @@ fn children(
             Ok(None) => break,
             Err(error) => return Err(error.into()),
         };
-        let mut child = match card::decode(row) {
+        let child = match card::decode(row, card::Parent::Attached) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
         if let Some(item) = child.parent {
-            // The parent row already owns the title in this projection.
-            child.parent_title = None;
             groups
                 .entry(Ref {
                     archive: child.key.archive,

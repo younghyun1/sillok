@@ -7,8 +7,14 @@ use sillok_core::{
     client::{Card, Ref},
 };
 
+/// A child reached by disclosure uses its visible parent. Independent rows read a scoped label.
+pub(super) enum Parent {
+    Attached,
+    Lookup,
+}
+
 /// Decode directly into the owned page. The view borrows these strings.
-pub(super) fn decode(row: &Row<'_>) -> Result<Card, Error> {
+pub(super) fn decode(row: &Row<'_>, relation: Parent) -> Result<Card, Error> {
     let archive = match row.get(0) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -41,16 +47,20 @@ pub(super) fn decode(row: &Row<'_>) -> Result<Card, Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let parent_title: Option<String> = match row.get(18) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let parent = match parent_title {
-        Some(_) => match row.get(7) {
+    let parent_title: Option<String> = match relation {
+        Parent::Attached => None,
+        Parent::Lookup => match row.get(18) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         },
-        None => None,
+    };
+    let parent = if matches!(relation, Parent::Attached) || parent_title.is_some() {
+        match row.get(7) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        }
+    } else {
+        None
     };
     let objective = match row.get(8) {
         Ok(value) => value,

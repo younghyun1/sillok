@@ -1,5 +1,9 @@
 //! A small LIMIT must stop the index traversal, including before ANALYZE has run.
-use super::{page::COLUMNS, selection::Selection, work_fixtures::fixture};
+use super::{
+    page::{COLUMNS, PARENT_TITLE},
+    selection::Selection,
+    work_fixtures::fixture,
+};
 use crate::error::SillokError as Error;
 use rusqlite::params_from_iter;
 use sillok_core::client::{Cursor, Pane, Query, Ref};
@@ -22,14 +26,17 @@ fn chronological_and_agenda_pages_do_not_sort_the_whole_profile() -> Result<(), 
             item: Uuid::from_u128(1),
         },
     };
-    for pane in [
-        Pane::Today,
-        Pane::Upcoming,
-        Pane::Inbox,
-        Pane::All,
-        Pane::Search,
+    for (pane, tree) in [
+        (Pane::Today, false),
+        (Pane::Upcoming, false),
+        (Pane::Inbox, false),
+        (Pane::All, false),
+        (Pane::All, true),
+        (Pane::History, true),
+        (Pane::Search, false),
     ] {
         query.pane = pane;
+        query.outline = tree.then(Default::default);
         if pane == Pane::Search {
             query.text = "노트".into();
         }
@@ -38,10 +45,10 @@ fn chronological_and_agenda_pages_do_not_sort_the_whole_profile() -> Result<(), 
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
-            let mut stmt = match v
-                .conn
-                .prepare(&format!("EXPLAIN QUERY PLAN {COLUMNS}{}", select.sql))
-            {
+            let mut stmt = match v.conn.prepare(&format!(
+                "EXPLAIN QUERY PLAN {COLUMNS}{PARENT_TITLE}{}",
+                select.sql
+            )) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
             };
@@ -57,7 +64,9 @@ fn chronological_and_agenda_pages_do_not_sort_the_whole_profile() -> Result<(), 
                     Err(error) => return Err(error.into()),
                 };
                 assert!(
-                    !detail.contains("TEMP B-TREE FOR ORDER BY"),
+                    !detail.contains("TEMP B-TREE FOR ORDER BY")
+                        && !detail.starts_with("SCAN parent")
+                        && !detail.starts_with("SCAN p "),
                     "{pane:?}: {detail}"
                 );
             }
