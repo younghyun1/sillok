@@ -130,6 +130,7 @@ pub enum Ui {
     Search(String),
     Area(sillok_core::client::SearchArea),
     Focus(i8),
+    Outline(super::outline::Action),
     OpenFocused,
     FinishFocused,
     Open(Ref),

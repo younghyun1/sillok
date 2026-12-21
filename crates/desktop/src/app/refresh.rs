@@ -175,6 +175,7 @@ impl App {
 
     /// New queries cancel old responses by revision. Local page and report sizes are independent.
     pub fn fetch(&mut self) -> Task<Message> {
+        self.align_outline();
         self.revision += 1;
         if self.search.is_some() && self.query.text.starts_with('>') {
             self.loading = false;

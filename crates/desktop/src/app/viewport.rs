@@ -1,34 +1,49 @@
 //! Shared virtual row arithmetic for keyboard, scroll restoration and
 //! the visible widget slice. A header never becomes a selectable task.
 use jiff::Timestamp;
-use sillok_core::client::{Page, Tick};
+use sillok_core::client::{Card, Page, Tick};
 pub const HEADER: f32 = 26.;
+pub const PAGER: f32 = 38.;
+
+/// A branch's page controls are part of its parent for scrolling and arrow-key movement.
+fn extra(card: &Card) -> f32 {
+    let header = if card.section.is_some() { HEADER } else { 0. };
+    if card
+        .node
+        .and_then(|node| node.page)
+        .is_some_and(|p| p.pages > 1)
+    {
+        header + PAGER
+    } else {
+        header
+    }
+}
+
+fn uniform(page: &Page) -> bool {
+    page.items
+        .first()
+        .is_none_or(|row| row.section.is_none() && row.node.is_none())
+}
 
 /// Sum headers through a bounded prefix. Without saved sections the
 /// fast path uses the number of rows alone.
 pub fn top(page: &Page, height: f32, index: usize) -> f32 {
     let n = index.min(page.items.len());
     let y = n as f32 * height;
-    if page.items.first().is_none_or(|row| row.section.is_none()) {
+    if uniform(page) {
         return y;
     }
-    y + page
-        .items
-        .iter()
-        .take(n)
-        .filter(|v| v.section.is_some())
-        .count() as f32
-        * HEADER
+    y + page.items.iter().take(n).map(extra).sum::<f32>()
 }
 
 /// Return the visible record including its optional header.
 pub fn at(page: &Page, height: f32, y: f32) -> usize {
-    if page.items.first().is_none_or(|row| row.section.is_none()) {
+    if uniform(page) {
         return ((y / height) as usize).min(page.items.len());
     }
     let mut end = 0.;
     for (n, card) in page.items.iter().enumerate() {
-        end += height + if card.section.is_some() { HEADER } else { 0. };
+        end += height + extra(card);
         if y < end {
             return n;
         }

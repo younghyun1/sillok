@@ -24,6 +24,7 @@ pub mod model;
 pub mod motion;
 pub mod navigation;
 pub mod network;
+pub mod outline;
 pub mod paging;
 pub mod parents;
 pub mod preferences;

@@ -15,6 +15,7 @@ use sillok_core::{client::Ref, schedule::slot::SlotKey};
 #[derive(PartialEq, Eq)]
 enum Target {
     Row(Ref),
+    Branch(Ref, Option<u32>),
     Slot(SlotKey, Action),
     Day(jiff::civil::Date),
     Group(uuid::Uuid, uuid::Uuid),
@@ -33,6 +34,7 @@ pub struct Mark {
     pub action: Option<Ui>,
     pub name: &'static str,
     pub toggled: Option<bool>,
+    pub expanded: Option<bool>,
     pub edit: bool,
     pub password: bool,
     pub id: u64,
@@ -67,6 +69,9 @@ impl Mark {
                 | Ui::Chore(Some(key))
                 | Ui::View(key),
             ) => Some(Target::Row(*key)),
+            Some(Ui::Outline(crate::app::outline::Action::Show(key, page))) => {
+                Some(Target::Branch(*key, *page))
+            }
             Some(Ui::Slot(slot, action)) => Some(Target::Slot(slot.key, *action)),
             Some(Ui::Date(day)) => Some(Target::Day(*day)),
             Some(Ui::Group(archive, id)) => Some(Target::Group(*archive, *id)),

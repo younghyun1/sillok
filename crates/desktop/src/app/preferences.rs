@@ -19,6 +19,7 @@ pub enum Appearance {
 pub struct Preferences {
     pub appearance: Appearance,
     pub compact: bool,
+    pub flat_list: bool,
     pub reduce_motion: bool,
     pub large: u8,
     pub clock12: bool,

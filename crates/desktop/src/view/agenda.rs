@@ -128,7 +128,9 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
     } else {
         ""
     };
-    let label = if app.query.pane == Pane::Today {
+    let label = if app.query.outline.is_some() {
+        super::outline::summary(app, page)
+    } else if app.query.pane == Pane::Today {
         format!("{n} open{suffix}")
     } else if let Some(position) = page.pagination.filter(|p| p.pages > 1) {
         let offset = position
@@ -148,6 +150,9 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
     let mut controls = row![heading(label, 14), space::horizontal()]
         .align_y(Center)
         .spacing(6);
+    if app.query.supports_outline() && app.search.is_none() {
+        controls = controls.push(super::outline::layout(app, page));
+    }
     if app.size.height <= 540. && matches!(app.query.pane, Pane::Today | Pane::Upcoming) {
         controls = controls.push(glyph(
             icon::calendar_days(),

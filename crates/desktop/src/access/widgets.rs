@@ -61,6 +61,12 @@ impl<'a> Press<'a> {
         self
     }
 
+    /// A disclosure exposes expansion without announcing a task completion checkbox.
+    pub fn expanded(mut self, open: bool) -> Self {
+        self.mark.expanded = Some(open);
+        self
+    }
+
     pub fn on_press(self, action: Ui) -> Self {
         self.on_press_maybe(Some(action))
     }

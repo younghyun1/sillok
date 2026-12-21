@@ -49,6 +49,9 @@ impl Content {
             bytes: key.query.zone.capacity() + key.query.text.capacity(),
             ..Usage::default()
         };
+        if let Some(outline) = &key.query.outline {
+            cost.bytes += allocation(&outline.expanded);
+        }
         match self {
             Self::Page(page) => {
                 cost.pages = 1;
@@ -61,6 +64,9 @@ impl Content {
                 }
                 for row in &page.items {
                     cost.bytes += row.title.capacity() + row.icon.capacity();
+                    if let Some(parent) = &row.parent_title {
+                        cost.bytes += parent.capacity();
+                    }
                     if let Some(title) = &row.section {
                         cost.bytes += title.capacity();
                     }
@@ -142,6 +148,7 @@ impl Cache {
             query.limit = active.query.limit;
             query.number = active.query.number;
             query.after = active.query.after;
+            query.outline.clone_from(&active.query.outline);
         }
     }
 

@@ -113,6 +113,15 @@ impl App {
             }
             return Task::none();
         }
+        if self.calendar.is_some()
+            && let Ui::Outline(super::outline::Action::Walk(right)) = intent
+        {
+            return self.date_input(Ui::Calendar(super::dates::Pick::Move(if right {
+                1
+            } else {
+                -1
+            })));
+        }
         if self.calendar.is_some() || matches!(intent, Ui::Calendar(_)) {
             return self.date_input(intent);
         }
@@ -179,6 +188,7 @@ impl App {
             | Ui::Clear
             | Ui::InsightDays(_) => return self.navigate(intent),
             Ui::Focus(delta) => return self.focus_row(delta),
+            Ui::Outline(event) => return self.outline(event),
             Ui::Open(key) => return self.inspect(key),
             Ui::OpenFocused
                 if self.panel == Panel::Main

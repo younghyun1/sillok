@@ -87,6 +87,7 @@ impl App {
             }
             self.cursors.clear();
             self.query.after = None;
+            self.query.outline = None;
             self.query.number = (target > 1).then_some(target);
             return true;
         }
@@ -118,10 +119,12 @@ impl App {
         if self.turning {
             self.turning = false;
             self.park();
-            self.anchor = Some(super::search::Anchor::default());
-            self.rail = 0;
-            self.earlier = false;
-            self.offset = 0.;
+            if self.anchor.is_none() {
+                self.anchor = Some(super::search::Anchor::default());
+                self.rail = 0;
+                self.earlier = false;
+                self.offset = 0.;
+            }
         }
         if let Some(position) = page.pagination {
             self.query.number = (position.number > 1).then_some(position.number);
@@ -164,6 +167,7 @@ impl App {
     pub fn first_page(&mut self) {
         self.page_input.clear();
         self.turning = false;
+        self.query.outline = None;
         self.query.number = None;
         self.cursors.clear();
         self.query.after = None;

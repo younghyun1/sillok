@@ -29,7 +29,7 @@ pub struct Anchor {
 }
 
 impl Anchor {
-    fn at(page: Option<&Page>, height: f32, offset: f32) -> Self {
+    pub(super) fn at(page: Option<&Page>, height: f32, offset: f32) -> Self {
         let Some(page) = page else {
             return Self::default();
         };

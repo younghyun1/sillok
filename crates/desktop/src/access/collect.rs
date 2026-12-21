@@ -72,6 +72,9 @@ impl Pending {
         if let Some(on) = mark.toggled {
             node.set_toggled(on.into())
         }
+        if let Some(open) = mark.expanded {
+            node.set_expanded(open);
+        }
         if mark.edit || mark.action.is_some() {
             node.add_action(Action::Focus);
             node.add_action(Action::ScrollIntoView);

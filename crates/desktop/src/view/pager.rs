@@ -185,5 +185,8 @@ pub fn numbered<'a>(
         }
         line.into()
     });
-    container(controls).height(38).width(Fill).into()
+    container(controls)
+        .height(crate::app::viewport::PAGER)
+        .width(Fill)
+        .into()
 }

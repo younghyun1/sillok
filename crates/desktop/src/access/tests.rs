@@ -214,3 +214,44 @@ fn repeated_actions_include_the_planned_time() -> Result<(), &'static str> {
     );
     Ok(())
 }
+
+/// A parent expander is a button. Only its completion control should read as a checkbox.
+#[test]
+fn disclosure_announces_the_task_name_and_branch_state() -> Result<(), &'static str> {
+    let mut op = Collect::new(
+        Size::new(200., 140.),
+        1.,
+        None,
+        jiff::tz::TimeZone::UTC,
+        false,
+    );
+    let area = Rectangle::with_size(Size::new(44., 30.));
+    let mut mark = Mark {
+        id: 48,
+        name: "Collapse subtasks",
+        expanded: Some(true),
+        action: Some(Ui::Outline(crate::app::outline::Action::Show(
+            Ref {
+                archive: Uuid::nil(),
+                item: Uuid::from_u128(8),
+            },
+            None,
+        ))),
+        ..Default::default()
+    };
+    op.custom(None, area, &mut mark);
+    op.text(None, area, "Garden project");
+    op.text(None, area, "9");
+    op.custom(None, area, &mut End);
+    let tree = match read(&op) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let Some((_, button)) = tree.nodes.last() else {
+        return Err("missing branch button");
+    };
+    assert_eq!(button.role(), Role::Button);
+    assert_eq!(button.is_expanded(), Some(true));
+    assert_eq!(button.label(), Some("Collapse subtasks Garden project 9"));
+    Ok(())
+}

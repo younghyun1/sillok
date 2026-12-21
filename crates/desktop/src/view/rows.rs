@@ -45,6 +45,11 @@ pub(super) fn list<'a>(app: &'a App, page: &'a Page) -> View<'a> {
             );
         }
         items = items.push(entry(app, card));
+        if let Some(page) = card.node.and_then(|node| node.page)
+            && page.pages > 1
+        {
+            items = items.push(super::outline::pager(app, card, page));
+        }
     }
     if end < size {
         items =
@@ -79,6 +84,9 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
         card.editable && !card.trashed
     };
     let mut line = Row::new().spacing(6).align_y(Center);
+    if let Some(node) = card.node {
+        line = line.push(super::outline::disclosure(app, card, node));
+    }
     let hit = button(
         container(
             mark.size(18)
@@ -113,20 +121,6 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     } else if let Some(accent) = card.accent {
         line = line.push(icon::tag().size(13).color(decoration(accent)));
     }
-    let wrapped = app.row_height() > 40.;
-    let title = text(card.title.as_str())
-        .size(15)
-        .wrapping(if wrapped {
-            text::Wrapping::WordOrGlyph
-        } else {
-            text::Wrapping::None
-        })
-        .width(Fill);
-    let title = if wrapped {
-        title.height(38).align_y(Center)
-    } else {
-        title
-    };
     let select = if app.shift {
         Ui::SelectRange(key)
     } else if !app.bulk.is_empty() {
@@ -134,14 +128,7 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
     } else {
         Ui::Open(key)
     };
-    line = line.push(
-        button(title)
-            .width(Fill)
-            .padding([5, 2])
-            .clip(true)
-            .style(styles::button(Kind::Quiet))
-            .on_press(select),
-    );
+    line = line.push(super::outline::title(app, card, select));
     if let Some(slot) = &card.next {
         let when = slot.list_time();
         let date = app.zone.to_datetime(when).date();
