@@ -99,6 +99,35 @@ test("a trusted browser reopens offline for 24 hours and Lock now removes its gr
   await expect(work(again)).toHaveCount(0);
 });
 
+test("reloading during automatic unlock keeps the original deadline", async ({ page }) => {
+  await unlock(page);
+  const before = await record(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("paused-once")) return;
+    const Constructor = window.Worker;
+    window.Worker = class extends Constructor {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name !== "sillok") return;
+        // Hold the first restore reply so navigation always hits a pending unlock,
+        // even with a tiny vault and a fast worker.
+        this.addEventListener("message", (event: MessageEvent<{ value?: { grant?: unknown } }>) => {
+          if (!event.data.value?.grant) return;
+          event.stopImmediatePropagation();
+          sessionStorage.setItem("paused-once", "1");
+          document.documentElement.dataset["restoring"] = "true";
+        });
+      }
+    };
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-restoring", "true");
+  await expect(work(page)).toHaveCount(0);
+  await page.reload();
+  await expect(work(page)).toBeVisible();
+  expect(await record(page)).toEqual(before);
+});
+
 test("Settings uses one detail panel and a compact selector, exports never carry trust", async ({ page }) => {
   await unlock(page);
   const grant = await record(page);

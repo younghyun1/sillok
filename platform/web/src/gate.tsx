@@ -41,10 +41,14 @@ export function Gate(props: Props) {
   async function open(answer: Access): Promise<void> {
     setBusy(true);
     setMessage("");
+    const worker = props.client;
     try {
-      const session = await props.client.call("unlock", answer);
+      const session = await worker.call("unlock", answer);
       props.opened(session, "resume" in answer ? answer.resume : undefined);
     } catch (error) {
+      // Closing the tab cancels an in-flight restore. Only a live worker can reject the
+      // stored credential. Explicit locks and worker failures are handled by Root.
+      if (worker.stopped) return;
       const occupied = error instanceof Error && error.message === "other_tab";
       setOther(occupied);
       if ("resume" in answer) {
