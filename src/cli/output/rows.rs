@@ -18,10 +18,32 @@ struct Compact<'a, T> {
     warnings: &'a [String],
 }
 
-/// List and tree projections share a top-level records field.
+/// Flat reads retain the records field and optionally include a page cursor.
 #[derive(Serialize)]
-pub(crate) struct Rows<T> {
-    pub records: T,
+pub(crate) struct Rows<'a> {
+    pub records: List<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<&'a Page>,
+}
+
+/// Continuation metadata appears only on explicitly paged reads.
+#[derive(Serialize)]
+pub(crate) struct Page {
+    pub size: usize,
+    pub next_cursor: Option<String>,
+}
+
+impl Page {
+    /// The same filters can be reused without retyping the sort key.
+    pub fn footer(&self, mut out: String) -> String {
+        if let Some(cursor) = &self.next_cursor {
+            out.push_str(&format!(
+                "\nNext page with --page-size {} --cursor {cursor}",
+                self.size
+            ));
+        }
+        out
+    }
 }
 
 /// A flat query result and the caller's context preference.
@@ -96,6 +118,7 @@ mod tests {
         let calls = Cell::new(0);
         let payload = Rows {
             records: List(&[], false),
+            page: None,
         };
         for mode in [Mode::Compact, Mode::Json, Mode::Human] {
             let outcome = match result("query", mode, vec!["timezone".into()], &payload, || {

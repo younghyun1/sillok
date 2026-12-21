@@ -31,6 +31,9 @@ pub struct Source {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Invocation {
+    // Invocation rejects unknown fields. Prevent older helpers silently dropping a create body or a page filter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    extended_fields: bool,
     source: Source,
     command: Command,
     full: bool,
@@ -76,6 +79,23 @@ fn allowed(command: &Command) -> Result<(), Error> {
     }
 }
 
+/// Omit the marker on ordinary commands so a rolling upgrade can still serve existing clients.
+fn requires_fields(command: &Command) -> bool {
+    use crate::cli::args::record::ObjectiveCommand;
+    match command {
+        Command::Note(args) => args.body.is_some(),
+        Command::Amend(args) => args.clear_body,
+        Command::Objective(args) => match &args.command {
+            ObjectiveCommand::Add(args) => args.body.is_some(),
+            ObjectiveCommand::List(args) => args.paging.page_size.is_some(),
+            ObjectiveCommand::Complete(_) => false,
+        },
+        Command::Day(args) => args.paging.page_size.is_some(),
+        Command::Query(args) => args.paging.page_size.is_some() || args.body.is_some(),
+        _ => false,
+    }
+}
+
 /// Caller-local scope and identity are required even if the helper was started in another directory.
 pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
     match allowed(&command) {
@@ -115,6 +135,7 @@ pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
         input,
     };
     let request = Invocation {
+        extended_fields: requires_fields(&command),
         source,
         command,
         full: ctx.full,

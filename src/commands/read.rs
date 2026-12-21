@@ -4,11 +4,12 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
+use super::paging;
 use crate::cli::args::read::{DayArgs, QueryArgs, TreeArgs};
 use crate::cli::args::record::ObjectiveListArgs;
 use crate::cli::human::records as human;
 use crate::cli::output::outcome::{Mode, Outcome};
-use crate::cli::output::{forest, rows, views};
+use crate::cli::output::{forest, views};
 use crate::commands::ctx::Ctx;
 use crate::domain::record::RecordKind;
 use crate::domain::text;
@@ -77,18 +78,31 @@ pub fn day(ctx: &mut Ctx, args: DayArgs) -> Result<Outcome, SillokError> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let (records, activity) = match ctx.open() {
-        Ok(Some(store)) => match store.day(start, end) {
+    let window = match paging::Window::from(args.paging, ("day", start, end)) {
+        Ok(window) => window,
+        Err(error) => return Err(error),
+    };
+    let mut next = None;
+    let (records, activity) = match (ctx.open(), window.as_ref()) {
+        (Ok(Some(store)), Some(page)) => match store.day_page(start, end, page.size, page.before) {
+            Ok(batch) => {
+                next = batch.next;
+                (batch.records, batch.activity)
+            }
+            Err(error) => return Err(error),
+        },
+        (Ok(Some(store)), None) => match store.day(start, end) {
             Ok(value) => value,
             Err(error) => return Err(error),
         },
-        Ok(None) => (Vec::new(), HashMap::new()),
-        Err(error) => return Err(error),
+        (Ok(None), _) => (Vec::new(), HashMap::new()),
+        (Err(error), _) => return Err(error),
     };
     let nodes = match build_forest(&records, activity) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let page = window.map(|window| window.page(next));
     forest::result(
         ctx.mode,
         std::mem::take(&mut ctx.warnings),
@@ -97,8 +111,15 @@ pub fn day(ctx: &mut Ctx, args: DayArgs) -> Result<Outcome, SillokError> {
         Some(forest::Day {
             date,
             tz: ctx.zone.name(),
+            page: page.as_ref(),
         }),
-        || human::forest(&format!("{date} ({})", ctx.zone.name()), &nodes, &ctx.zone),
+        || {
+            let out = human::forest(&format!("{date} ({})", ctx.zone.name()), &nodes, &ctx.zone);
+            match page.as_ref() {
+                Some(value) => value.footer(out),
+                None => out,
+            }
+        },
     )
 }
 
@@ -106,7 +127,15 @@ pub fn day(ctx: &mut Ctx, args: DayArgs) -> Result<Outcome, SillokError> {
 pub fn tree(ctx: &mut Ctx, args: TreeArgs) -> Result<Outcome, SillokError> {
     let raw = match (args.id, args.root, args.date) {
         (Some(id), _, _) | (None, Some(id), _) => id,
-        (None, None, date) => return day(ctx, DayArgs { date }),
+        (None, None, date) => {
+            return day(
+                ctx,
+                DayArgs {
+                    date,
+                    paging: Default::default(),
+                },
+            );
+        }
     };
     let record_id = match ctx.record_id(&raw) {
         Ok(value) => value,
@@ -194,10 +223,11 @@ pub fn query(ctx: &mut Ctx, args: QueryArgs) -> Result<Outcome, SillokError> {
         open_only: args.open,
         text: args.text,
         context: args.context,
-        scope: None,
+        body: args.body,
         limit: args.limit,
+        ..RecordFilter::default()
     };
-    list(ctx, "query", "Query", &filter)
+    paging::list(ctx, "query", "Query", filter, args.paging)
 }
 
 /// `objective list`.
@@ -208,30 +238,5 @@ pub fn objective_list(ctx: &mut Ctx, args: ObjectiveListArgs) -> Result<Outcome,
         limit: args.limit,
         ..RecordFilter::default()
     };
-    list(ctx, "objective", "Objectives", &filter)
-}
-
-fn list(
-    ctx: &mut Ctx,
-    command: &'static str,
-    title: &str,
-    filter: &RecordFilter,
-) -> Result<Outcome, SillokError> {
-    let records = match ctx.open() {
-        Ok(Some(store)) => match store.query(filter) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        },
-        Ok(None) => Vec::new(),
-        Err(error) => return Err(error),
-    };
-    rows::result(
-        command,
-        ctx.mode,
-        std::mem::take(&mut ctx.warnings),
-        &rows::Rows {
-            records: rows::List(&records, ctx.full),
-        },
-        || human::list(title, &records, &ctx.zone),
-    )
+    paging::list(ctx, "objective", "Objectives", filter, args.paging)
 }

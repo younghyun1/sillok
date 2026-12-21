@@ -4,9 +4,23 @@ use clap::{Args, Subcommand};
 
 use crate::cli::args::record::{KindArg, StatusArg};
 
+/// Opt in to bounded pages. Existing reads retain their original response shape.
+#[derive(Default, serde::Serialize, serde::Deserialize, Debug, Args)]
+pub struct PageArgs {
+    /// Fetch 1 to 128 matches per page. Day pages also show their ancestors.
+    #[arg(long, value_parser=clap::value_parser!(u16).range(1..=128))]
+    pub page_size: Option<u16>,
+    /// Resume with the previous page's next_cursor and the same filters.
+    #[arg(long, requires = "page_size")]
+    pub cursor: Option<String>,
+}
+
 /// `day`.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct DayArgs {
+    #[command(flatten)]
+    #[serde(default)]
+    pub paging: PageArgs,
     /// YYYY-MM-DD in --tz; defaults to today.
     #[arg(long)]
     pub date: Option<String>,
@@ -28,6 +42,9 @@ pub struct TreeArgs {
 /// `query`.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct QueryArgs {
+    #[command(flatten)]
+    #[serde(default)]
+    pub paging: PageArgs,
     /// Created at or after (RFC 3339 or naive in --tz).
     #[arg(long, alias = "since", conflicts_with = "date")]
     pub from: Option<String>,
@@ -50,11 +67,14 @@ pub struct QueryArgs {
     /// Case-insensitive text substring.
     #[arg(long)]
     pub text: Option<String>,
+    /// Case-insensitive substring of the multiline body.
+    #[arg(long)]
+    pub body: Option<String>,
     /// Substring of the repository root or working directory.
     #[arg(long)]
     pub context: Option<String>,
     /// Keep the newest N matches.
-    #[arg(long, default_value_t = 100)]
+    #[arg(long, default_value_t = 100, conflicts_with = "page_size")]
     pub limit: usize,
 }
 

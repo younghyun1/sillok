@@ -18,7 +18,7 @@ use crate::storage::sqlite::{events, records};
 pub type Activity = HashMap<RecordId, Vec<&'static str>>;
 
 /// Filters for `query` and the listing commands.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct RecordFilter {
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,
@@ -29,6 +29,9 @@ pub struct RecordFilter {
     pub open_only: bool,
     /// Case-insensitive substring of the text.
     pub text: Option<String>,
+    /// Optional body filter and exclusive boundary for descending creation order.
+    pub body: Option<String>,
+    pub before: Option<(i64, RecordId)>,
     /// Substring of the repository root, else working directory.
     pub context: Option<String>,
     /// Repository the creating event was recorded in.
@@ -86,6 +89,22 @@ impl Store<'_> {
                 &mut args,
                 "r.record_created_at_ms <= #",
                 ValueRef::Integer(to.as_millis()),
+            );
+        }
+        if let Some((millis, id)) = &filter.before {
+            let next = args.len() + 1;
+            clauses.push(format!(
+                "(r.record_created_at_ms,r.record_id) < (?{next},?{})",
+                next + 1
+            ));
+            args.extend([ValueRef::Integer(*millis), ValueRef::Blob(id.as_ref())]);
+        }
+        if let Some(body) = &filter.body {
+            bind(
+                &mut clauses,
+                &mut args,
+                "instr(lower(r.record_note),lower(#))>0",
+                ValueRef::Text(body.as_bytes()),
             );
         }
         for tag in &filter.tags {
@@ -162,7 +181,7 @@ impl Store<'_> {
 
     /// Keep event labels, records and tag batches in a common read snapshot. An enclosing
     /// transaction already guarantees this when a command runs on the owner connection.
-    fn snapshot<T>(
+    pub(super) fn snapshot<T>(
         &self,
         read: impl FnOnce(&Connection) -> Result<T, SillokError>,
     ) -> Result<T, SillokError> {
@@ -211,7 +230,7 @@ impl Store<'_> {
         end: Timestamp,
     ) -> Result<(Vec<Record>, Activity), SillokError> {
         self.snapshot(|conn|{
-            let activity=match events::activity(conn,start,end) {
+            let activity=match super::activity::labels(conn,start,end,None) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };

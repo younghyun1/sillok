@@ -52,8 +52,11 @@ pub struct NoteArgs {
     /// What was done or noticed.
     #[arg(required_unless_present = "stdin")]
     pub text: Option<String>,
+    /// Multiline body, stored in the existing note field.
+    #[arg(long, visible_alias = "note")]
+    pub body: Option<String>,
     /// Record one task per JSON line on stdin: `{"text": "...", "parent":
-    /// "<id>", "tags": ["a"], "status": "active", "purpose": "..."}`. Only
+    /// "<id>", "tags": ["a"], "status": "active", "purpose": "...", "body": "..."}`. Only
     /// `text` is required; the flags here are the defaults. All or nothing.
     #[arg(long, conflicts_with = "text")]
     pub stdin: bool,
@@ -92,6 +95,9 @@ pub enum ObjectiveCommand {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveAddArgs {
     pub text: String,
+    /// Multiline body, stored in the existing note field.
+    #[arg(long, visible_alias = "note")]
+    pub body: Option<String>,
     /// Parent objective.
     #[arg(long)]
     pub parent: Option<String>,
@@ -105,19 +111,22 @@ pub struct ObjectiveAddArgs {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveCompleteArgs {
     pub id: String,
-    /// Outcome summary.
-    #[arg(long)]
+    /// Replace the body with the outcome. Omit to keep it.
+    #[arg(long, visible_alias = "body")]
     pub note: Option<String>,
 }
 
 /// `objective list`.
 #[derive(serde::Serialize, serde::Deserialize, Debug, Args)]
 pub struct ObjectiveListArgs {
+    #[command(flatten)]
+    #[serde(default)]
+    pub paging: super::read::PageArgs,
     /// Include completed objectives.
     #[arg(long)]
     pub all: bool,
     /// Newest objectives kept.
-    #[arg(long, default_value_t = 20)]
+    #[arg(long, default_value_t = 20, conflicts_with = "page_size")]
     pub limit: usize,
 }
 
@@ -138,9 +147,13 @@ pub struct AmendArgs {
     pub tags: Vec<String>,
     #[arg(long)]
     pub clear_tags: bool,
-    /// Outcome or remark attached to this change.
-    #[arg(long)]
+    /// Replace the multiline body. Omit to keep it.
+    #[arg(long, visible_alias = "body", conflicts_with = "clear_body")]
     pub note: Option<String>,
+    /// Remove the body while retaining its history.
+    #[arg(long, visible_alias = "clear-note")]
+    #[serde(default)]
+    pub clear_body: bool,
 }
 
 /// `move`.

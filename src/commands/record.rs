@@ -1,4 +1,4 @@
-//! Commands that write one event: note, objective add/complete, amend,
+//! Commands that write one record: note, objective add/complete, amend,
 //! move, retract, restore.
 
 use serde_json::json;
@@ -9,8 +9,8 @@ use crate::cli::args::record::{
 use crate::cli::human::records as human;
 use crate::cli::output::outcome::{Mode, Outcome};
 use crate::cli::output::views;
-use crate::commands::batch;
 use crate::commands::ctx::Ctx;
+use crate::commands::{batch, creation};
 use crate::domain::event::kind::EventKind;
 use crate::domain::id::RecordId;
 use crate::domain::record::{Record, RecordKind, RecordStatus};
@@ -49,7 +49,7 @@ pub fn note(ctx: &mut Ctx, mut args: NoteArgs) -> Result<Outcome, SillokError> {
             return Err(error);
         }
     };
-    append(ctx, "note", kind)
+    creation::one(ctx, "note", kind, args.body)
 }
 
 /// `objective add`.
@@ -72,7 +72,7 @@ pub fn objective_add(ctx: &mut Ctx, args: ObjectiveAddArgs) -> Result<Outcome, S
         },
         (Err(error), ..) | (_, Err(error), _) | (.., Err(error)) => return Err(error),
     };
-    append(ctx, "objective", kind)
+    creation::one(ctx, "objective", kind, args.body)
 }
 
 /// `objective complete`.
@@ -167,6 +167,7 @@ pub fn amend(ctx: &mut Ctx, args: AmendArgs) -> Result<Outcome, SillokError> {
         && !args.clear_purpose
         && tags.is_none()
         && note.is_none()
+        && !args.clear_body
     {
         return Err(SillokError::invalid(
             "empty_amendment",
@@ -177,7 +178,7 @@ pub fn amend(ctx: &mut Ctx, args: AmendArgs) -> Result<Outcome, SillokError> {
         ctx,
         "amend",
         EventKind::RecordAmended {
-            clear_note: false,
+            clear_note: args.clear_body,
             record_id,
             text,
             status,
@@ -244,7 +245,7 @@ fn append(ctx: &mut Ctx, command: &'static str, kind: EventKind) -> Result<Outco
     Ok(written(ctx, command, &record))
 }
 
-fn written(ctx: &mut Ctx, command: &'static str, record: &Record) -> Outcome {
+pub(super) fn written(ctx: &mut Ctx, command: &'static str, record: &Record) -> Outcome {
     let data = match ctx.mode {
         Mode::Json => views::object([
             ("id", json!(record.id)),

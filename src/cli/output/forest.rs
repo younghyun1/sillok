@@ -14,6 +14,8 @@ use serde::Serialize;
 pub(crate) struct Day<'a> {
     pub date: Date,
     pub tz: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<&'a super::rows::Page>,
 }
 
 /// Write object fields, leaving space for one final member. A schema change to a scalar fails closed.

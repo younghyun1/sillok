@@ -70,6 +70,7 @@ fn close_branches_and_preserve_activity_context_and_warnings() -> Result<(), Sil
             let day = Some(Day {
                 date,
                 tz: "America/Denver",
+                page: None,
             });
             let outcome = match result(
                 mode,

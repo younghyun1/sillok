@@ -1,3 +1,5 @@
+#[cfg(not(target_arch = "wasm32"))]
+mod activity;
 mod audit;
 pub mod doctor;
 pub mod events;
