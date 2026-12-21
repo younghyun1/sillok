@@ -38,4 +38,3 @@ thiserror.workspace = true
 uuid = { workspace = true, features = ["v4","v7"] }
 blake3.workspace = true
 zeroize.workspace = true
-

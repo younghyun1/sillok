@@ -56,4 +56,3 @@ raw-window-handle = "0.6.2"
 windows = { workspace = true, features = ["ApplicationModel", "Foundation", "Win32_System_WinRT"] }
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0.12"
-
