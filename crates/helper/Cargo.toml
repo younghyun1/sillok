@@ -1,5 +1,6 @@
 [package]
 name = "sillok-helper"
+description = "Local Sillok vault, reminder and synchronization service"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true

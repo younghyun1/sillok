@@ -4,7 +4,10 @@ fn main() -> std::io::Result<()> {
     if matches!(
         std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
         Ok("windows")
-    ) {
+    ) && std::path::Path::new("../../platform/windows/icon.rc").is_file()
+    {
+        // Windows installers are assembled from the workspace. A standalone
+        // Cargo install uses the system executable icon.
         println!("cargo:rerun-if-changed=../../assets/brand/sillok.ico");
         println!("cargo:rerun-if-changed=../../platform/windows/icon.rc");
         if let Err(error) =

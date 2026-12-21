@@ -4,7 +4,10 @@ use crate::{error::SillokError as Error, storage::sqlite::open::BUSY_TIMEOUT};
 use data_encoding::HEXLOWER;
 use rusqlite::{Connection, OpenFlags, limits::Limit};
 use sillok_wire::box_key::Key;
-use std::path::Path;
+use std::{
+    ffi::{c_char, c_int, c_void},
+    path::Path,
+};
 use zeroize::Zeroizing;
 
 /// Spread passive checkpoints over a burst of durable edits. At 4 KiB per page
@@ -181,6 +184,23 @@ pub fn checkpoint(conn: &Connection) -> Result<(), Error> {
     Ok(())
 }
 
+// The SQLite-only bindings deliberately omit the two SQLCipher entry points.
+// Signatures match sqlite3.h in the pinned SQLCipher source.
+unsafe extern "C" {
+    fn sqlite3_key_v2(
+        db: *mut rusqlite::ffi::sqlite3,
+        name: *const c_char,
+        key: *const c_void,
+        len: c_int,
+    ) -> c_int;
+    fn sqlite3_rekey_v2(
+        db: *mut rusqlite::ffi::sqlite3,
+        name: *const c_char,
+        key: *const c_void,
+        len: c_int,
+    ) -> c_int;
+}
+
 /// Supply a binary key through SQLCipher's API without generating or logging SQL.
 pub(super) fn set_key(conn: &Connection, key: &Key, rekey: bool) -> Result<(), Error> {
     // SQLCipher's raw key form avoids a second password derivation on a random key.
@@ -188,10 +208,21 @@ pub(super) fn set_key(conn: &Connection, key: &Key, rekey: bool) -> Result<(), E
     raw.push_str("x'");
     HEXLOWER.encode_append(key.expose(), &mut raw);
     raw.push('\'');
-    match conn.key(Some("main"), raw.as_bytes(), rekey) {
-        Ok(_) => {}
-        Err(error) => return Err(error.into()),
-    }
+    let len = match c_int::try_from(raw.len()) {
+        Ok(value) => value,
+        Err(_) => return Err(Error::operation("cipher_key", "invalid key length")),
+    };
+    let apply = if rekey {
+        sqlite3_rekey_v2
+    } else {
+        sqlite3_key_v2
+    };
+    // SAFETY: the handle is borrowed only for this synchronous call. SQLCipher
+    // consumes exactly len bytes while raw and the static schema name are live.
+    let result = unsafe { apply(conn.handle(), c"main".as_ptr(), raw.as_ptr().cast(), len) };
     drop(raw);
+    if result != rusqlite::ffi::SQLITE_OK {
+        return Err(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(result), None).into());
+    }
     Ok(())
 }

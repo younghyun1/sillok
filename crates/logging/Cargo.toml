@@ -1,5 +1,6 @@
 [package]
 name = "sillok-logging"
+description = "Bounded structured logging for Sillok services and clients"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true

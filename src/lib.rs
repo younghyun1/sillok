@@ -3,6 +3,10 @@
 //! The command line and published formats have independent compatibility contracts.
 //! Rust modules are internal to this workspace and may change between releases.
 
+// Bring in the native link directives for the SQLCipher OpenSSL provider.
+#[cfg(all(not(target_arch = "wasm32"), not(target_vendor = "apple")))]
+extern crate openssl_sys as _;
+
 #[doc(hidden)]
 #[cfg(not(target_arch = "wasm32"))]
 pub mod app;
