@@ -61,6 +61,9 @@ pub fn view(app: &App) -> View<'_> {
     if journal {
         body = body.push(super::journal::view(app, page));
     } else if page.items.is_empty() {
+        if app.query.supports_outline() && app.search.is_none() {
+            body = body.push(summary(app, page));
+        }
         body = body.push(empty(app, page));
     } else {
         body = body.push(summary(app, page)).push(list(app, page));
@@ -214,6 +217,13 @@ fn empty<'a>(app: &'a App, page: &'a Page) -> View<'a> {
             .spacing(8)
             .wrap(),
         );
+    }
+    if !filtered && matches!(app.query.pane, Pane::Today | Pane::All) {
+        empty = empty.push(labelled(
+            "Browse all items including completed",
+            Ui::Journal(false),
+            Kind::Outline,
+        ));
     }
     if app.query.archive.is_some() {
         empty = empty.push(labelled("Show all archives", Ui::Scope(None), Kind::Muted));

@@ -58,6 +58,7 @@ pub fn list<'a>(app: &'a App, page: &Page) -> View<'a> {
         step(false, (enabled && next).then_some(Ui::Next)),
         space::horizontal(),
         pick_list(SIZES, Some(limit), Ui::PageSize)
+            .style(styles::picker)
             .text_size(13)
             .padding([6, 8]),
     ]
@@ -178,6 +179,7 @@ pub fn numbered<'a>(
         if let Some(value) = limit.filter(|_| bar.size) {
             line = line.push(
                 pick_list(SIZES, Some(value), resize)
+                    .style(styles::picker)
                     .text_size(13)
                     .padding([6, 8])
                     .width(67.),

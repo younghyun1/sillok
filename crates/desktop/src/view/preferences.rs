@@ -4,16 +4,89 @@ use crate::{
     app::{
         events::{Panel, Setting as S, Ui, Zoom},
         model::App,
-        preferences::Appearance as A,
+        preferences::{Appearance as A, Section},
     },
-    controls::{parts::*, styles::Kind, time},
+    controls::{
+        parts::*,
+        styles::{self, Kind},
+        time,
+    },
     icon,
 };
-use iced::widget::{column, row, rule};
+use iced::{
+    Fill,
+    widget::{column, container, pick_list, row, rule},
+};
 use jiff::Timestamp;
 
-/// No reminder test or plaintext export is run on opening this screen.
+/// Only the details pane scrolls. The section controls and Close stay in reach.
 pub fn settings(app: &App) -> View<'_> {
+    let section = match app.panel {
+        Panel::Share => Section::Account,
+        _ => app.settings_section,
+    };
+    let body = match section {
+        Section::Appearance => appearance(app),
+        Section::Reminders => reminders(app),
+        Section::Privacy => privacy(app),
+        Section::Diagnostics => diagnostics(app),
+        Section::Keyboard => keyboard(app),
+        Section::Account => super::share::view(app),
+    };
+    let detail = container(
+        scrollable(container(body).width(Fill).padding(16))
+            .id("settings-body")
+            .height(Fill),
+    )
+    .style(styles::surface)
+    .width(Fill);
+    let select = |section| Ui::Setting(S::Section(section));
+    let mut panel = column![panel_title("Settings")].spacing(14);
+    let modal = app.panel == Panel::Share && app.share.confirm.is_some();
+    if modal {
+        panel = panel.push(detail);
+    } else if app.size.width < 740. {
+        let picker = pick_list(Section::ALL, Some(section), select)
+            .style(styles::picker)
+            .width(Fill)
+            .padding(10)
+            .text_size(15);
+        panel = panel.push(picker).push(detail);
+    } else {
+        let mut nav = column![].spacing(4);
+        for entry in Section::ALL {
+            let symbol = match entry {
+                Section::Appearance => icon::sliders_horizontal(),
+                Section::Reminders => icon::bell(),
+                Section::Account => icon::users(),
+                Section::Privacy => icon::lock_keyhole(),
+                Section::Diagnostics => icon::list_checks(),
+                Section::Keyboard => icon::command(),
+            };
+            let active = entry == section;
+            let style = if active { Kind::Active } else { Kind::Quiet };
+            nav = nav.push(
+                action(symbol, entry.label(), select(entry), style)
+                    .toggle(active)
+                    .width(Fill),
+            );
+        }
+        let nav = scrollable(nav.width(182)).height(Fill);
+        let columns = if app.preferences.rtl {
+            row![detail, nav]
+        } else {
+            row![nav, detail]
+        };
+        panel = panel.push(columns.spacing(18).height(Fill));
+    }
+    let pad = if app.size.width < 550. { 12 } else { 24 };
+    container(panel.width(Fill).height(Fill).padding(pad).max_width(910))
+        .center_x(Fill)
+        .into()
+}
+
+/// Display choices are local to the current encrypted vault.
+fn appearance(app: &App) -> View<'_> {
     let prefs = &app.preferences;
     let mut modes = row![].spacing(6);
     for (mode, label) in [
@@ -32,13 +105,7 @@ pub fn settings(app: &App) -> View<'_> {
             Ui::Setting(S::Scale(Zoom::Level(level))),
         ));
     }
-    let mut body = column![
-        panel_title("Settings"),
-        labelled(
-            "Review conflicting changes",
-            Ui::Panel(Panel::Review),
-            Kind::Outline
-        ),
+    column![
         heading("Appearance", 17),
         modes.wrap().vertical_spacing(5),
         switch("Compact rows", prefs.compact, Ui::Setting(S::Compact)),
@@ -58,10 +125,23 @@ pub fn settings(app: &App) -> View<'_> {
             Ui::Setting(S::Pin),
             Kind::Outline
         ),
-        rule::horizontal(1),
+    ]
+    .spacing(10)
+    .into()
+}
+
+/// Keep the next actual reminder beside its local controls.
+fn reminders(app: &App) -> View<'_> {
+    let mut body = column![
         heading("Reminders on this device", 17),
         startup(app),
-        switch("Mute all reminders here", app.muted, Ui::Setting(S::Mute))
+        switch("Mute all reminders here", app.muted, Ui::Setting(S::Mute)),
+        action(
+            icon::bell(),
+            "Send a private test alert",
+            Ui::Setting(S::Test),
+            Kind::Outline
+        ),
     ]
     .spacing(10);
     let wake = app.session.as_ref().and_then(|s| s.wake);
@@ -73,7 +153,21 @@ pub fn settings(app: &App) -> View<'_> {
             time::history(app, at)
         )));
     }
-    body = body.push(small(app.cache.summary()));
+    body.into()
+}
+
+/// Diagnostic logs are retrieved on request.
+fn diagnostics(app: &App) -> View<'_> {
+    let mut body = column![
+        heading("Diagnostics", 17),
+        small(app.cache.summary()),
+        labelled(
+            "Review conflicting changes",
+            Ui::Panel(Panel::Review),
+            Kind::Outline
+        )
+    ]
+    .spacing(10);
     for issue in &app.issues {
         body = body.push(small(issue.as_str()).color(app.ink().warning));
     }
@@ -93,20 +187,36 @@ pub fn settings(app: &App) -> View<'_> {
             Kind::Muted,
         ));
     }
-    body=body.push(action(icon::bell(),"Send a private test alert",Ui::Setting(S::Test),Kind::Outline))
-        .push(rule::horizontal(1)).push(heading("Privacy and access",17))
-        .push(small("After unlock the local helper can sync, read the vault and handle private reminders while this window is closed."))
-        .push(action(icon::users(),"Accounts and archives",Ui::Setting(S::Login),Kind::Outline))
-        .push(labelled("Forget the device key",Ui::Setting(S::Forget),Kind::Danger))
-        .push(small("Lock first to make or check an encrypted backup. Restoring a lost device requires an empty profile and the original recovery key."))
-        .push(action(icon::lock_keyhole(),"Lock vault",Ui::Panel(Panel::ConfirmLock),Kind::Primary))
-        .push(rule::horizontal(1)).push(heading("Encryption and sync policy",17));
+    body.into()
+}
+
+/// Keep access decisions and the effective sync policy in the same panel.
+fn privacy(app: &App) -> View<'_> {
+    let mut body = column![
+        heading("Privacy and access",17),
+        small("After unlock the local helper can sync, read the vault and handle private reminders while this window is closed."),
+        action(icon::lock_keyhole(),"Lock vault",Ui::Panel(Panel::ConfirmLock),Kind::Primary),
+        labelled("Forget the device key",Ui::Setting(S::Forget),Kind::Danger),
+        small("Lock first to make or check an encrypted backup. Restoring a lost device requires an empty profile and the original recovery key."),
+        rule::horizontal(1),
+        heading("Encryption and sync policy",17)
+    ].spacing(10);
     for layer in &app.security {
         body = body.push(small(layer.as_str()));
     }
-    body.push(rule::horizontal(1)).push(heading("Keyboard",17))
-        .push(small("Ctrl or ⌘ with N adds a task, K searches all archives, F filters this view, Enter saves, and L locks. Type > in search for commands. Arrows select rows. Space checks in. Shift-click selects a range."))
-        .push(small(format!("Sillok {} · {}",env!("CARGO_PKG_VERSION"),app.query.zone))).into()
+    body.into()
+}
+
+/// Match the bindings dispatched by the workspace.
+fn keyboard(app: &App) -> View<'_> {
+    column![
+        heading("Keyboard",17),
+        small("Ctrl or ⌘ with N adds a task, K searches all archives, F filters this view, Enter saves, and L locks."),
+        small("Type > in search for commands. Up and Down select tasks. Right opens a branch or enters it. Left collapses a branch or moves to its parent."),
+        small("Space checks in. Shift-click selects a range."),
+        rule::horizontal(1),
+        small(format!("Sillok {} · {}",env!("CARGO_PKG_VERSION"),app.query.zone))
+    ].spacing(10).into()
 }
 
 /// Registration opens the unlock prompt. No persisted vault material is passed to the OS.

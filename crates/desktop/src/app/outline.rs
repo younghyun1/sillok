@@ -7,7 +7,7 @@ use super::{
 };
 use iced::Task;
 use sillok_core::{
-    client::{Card, Ref},
+    client::{Card, Pane, Ref},
     outline::{Branch, MAX_BRANCHES, Outline},
 };
 
@@ -53,14 +53,24 @@ fn edited(rows: &[Card], index: usize, number: Option<u32>) -> Option<Outline> {
             });
         }
     }
-    Some(Outline { expanded })
+    Some(Outline {
+        preview: false,
+        expanded,
+    })
 }
 
 impl App {
     /// Preserve a saved view's grouping and never bury a search match under a collapsed row.
     pub(super) fn align_outline(&mut self) {
-        if self.query.supports_outline() && self.search.is_none() && !self.preferences.flat_list {
-            self.query.outline.get_or_insert_default();
+        let pane = self.query.pane;
+        let flat = match pane {
+            Pane::Today => self.preferences.flat_today,
+            _ => self.preferences.flat_list,
+        };
+        if self.query.supports_outline() && self.search.is_none() && !flat {
+            self.query
+                .outline
+                .get_or_insert_with(|| Outline::initial(pane));
         } else {
             self.query.outline = None;
         }
@@ -78,10 +88,14 @@ impl App {
             return Task::none();
         }
         if let Action::Layout { flat } = action {
-            if flat == self.preferences.flat_list {
+            let preference = match self.query.pane {
+                Pane::Today => &mut self.preferences.flat_today,
+                _ => &mut self.preferences.flat_list,
+            };
+            if flat == *preference {
                 return Task::none();
             }
-            self.preferences.flat_list = flat;
+            *preference = flat;
             self.first_page();
             self.anchor = None;
             self.turning = true;

@@ -14,6 +14,7 @@ use uuid::Uuid;
 fn item(id: u128, parent: Option<u128>, depth: u8, children: u32) -> Card {
     Card {
         section: None,
+        agenda_rank: None,
         key: Ref {
             archive: Uuid::nil(),
             item: Uuid::from_u128(id),
@@ -132,6 +133,51 @@ fn arrow_keys_follow_visible_parents_and_skip_the_branch_pager() -> Result<(), &
     app.align_outline();
     assert!(app.query.outline.is_none());
     Ok(())
+}
+
+#[test]
+fn today_has_its_own_layout_and_keeps_an_explicit_collapse() {
+    let mut app = fixture(vec![item(1, None, 0, 1), item(2, Some(1), 1, 0)]);
+    app.preferences.flat_list = true;
+    app.query.pane = Pane::Today;
+    app.first_page();
+    app.align_outline();
+    assert!(app.query.outline.as_ref().is_some_and(|o| o.preview));
+    drop(app.outline(Action::CollapseAll));
+    app.align_outline();
+    assert!(
+        app.query
+            .outline
+            .as_ref()
+            .is_some_and(|o| !o.preview && o.expanded.is_empty())
+    );
+    app.preferences.flat_today = true;
+    app.align_outline();
+    assert!(app.query.outline.is_none());
+    app.preferences.flat_list = false;
+    app.query.pane = Pane::All;
+    app.first_page();
+    app.align_outline();
+    assert!(app.query.outline.as_ref().is_some_and(|o| !o.preview));
+}
+
+/// Switching settings sections must leave the current task page untouched.
+#[test]
+fn settings_sections_are_local_to_the_open_window() {
+    use crate::app::{events::Setting, preferences::Section};
+    let mut app = fixture(vec![]);
+    app.query.number = Some(2);
+    app.panel = Panel::Settings;
+    for section in Section::ALL {
+        drop(app.setting(Setting::Section(section)));
+        if section == Section::Account {
+            assert!(app.panel == Panel::Share);
+        } else {
+            assert!(app.panel == Panel::Settings);
+            assert_eq!(app.settings_section, section);
+        }
+        assert_eq!(app.query.number, Some(2));
+    }
 }
 
 #[test]

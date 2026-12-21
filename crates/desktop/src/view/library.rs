@@ -74,6 +74,7 @@ pub fn archive(app: &App, id: Uuid) -> &str {
 fn entry<'a>(app: &'a App, pane: Pane, glyph: Text<'a>) -> Press<'a> {
     let active = (app.query.pane == pane
         || (app.query.pane == Pane::History && pane == Pane::Journal))
+        && !matches!(app.panel, Panel::Settings | Panel::Share)
         && app.query.category.is_none()
         && app.query.view.is_none()
         && app.query.parent.is_none();
@@ -201,7 +202,11 @@ pub fn sidebar(app: &App) -> View<'_> {
                 icon::settings(),
                 "Settings",
                 Ui::Panel(Panel::Settings),
-                Kind::Quiet,
+                if matches!(app.panel, Panel::Settings | Panel::Share) {
+                    Kind::Active
+                } else {
+                    Kind::Quiet
+                },
             )
             .width(Fill),
         )

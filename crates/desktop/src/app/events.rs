@@ -94,7 +94,7 @@ pub enum Setting {
     Mute,
     Forget,
     Startup,
-    Login,
+    Section(super::preferences::Section),
 }
 
 /// Keyboard steps and explicit text-size selections use the same bounded scale.

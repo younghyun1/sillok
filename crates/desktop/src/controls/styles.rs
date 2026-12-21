@@ -3,7 +3,7 @@
 use super::palette::colors;
 use iced::{
     Border, Color, Theme,
-    widget::{button as press, container, text_editor, text_input},
+    widget::{button as press, container, pick_list, text_editor, text_input},
 };
 
 /// Actions have a stable hit area even while the underlying model is busy.
@@ -84,6 +84,23 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
         placeholder: c.soft,
         value: c.text,
         selection: c.accent.scale_alpha(0.2),
+    }
+}
+
+/// Give section and page-size selectors the same surface and focus ring as text inputs.
+pub fn picker(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let c = colors(theme);
+    let edge = match status {
+        pick_list::Status::Active => border(c.soft.scale_alpha(0.68), 1., 8.),
+        pick_list::Status::Hovered => border(c.soft, 1., 8.),
+        pick_list::Status::Opened { .. } => border(c.accent, 2., 8.),
+    };
+    pick_list::Style {
+        text_color: c.text,
+        placeholder_color: c.soft,
+        handle_color: c.soft,
+        background: c.paper.into(),
+        border: edge,
     }
 }
 

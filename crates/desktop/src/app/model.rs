@@ -7,7 +7,7 @@ use super::{
     gate::Gate,
     jobs::{Job, Work},
     motion::Motion,
-    preferences::Preferences,
+    preferences::{Preferences, Section},
 };
 use iced::{Size, Task, theme::Mode, widget::image::Handle};
 use jiff::{
@@ -35,6 +35,7 @@ pub struct App {
     pub size: Size,
     pub mode: Mode,
     pub preferences: Preferences,
+    pub settings_section: Section,
     pub epoch: u64,
     pub revision: u64,
     pub search_revision: u64,
@@ -126,6 +127,7 @@ impl App {
             size: Size::new(1232., 782.),
             mode: Mode::None,
             preferences: Preferences::default(),
+            settings_section: Section::default(),
             epoch: 1,
             revision: 0,
             search_revision: 0,

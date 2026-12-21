@@ -4,6 +4,7 @@ use super::{
     jobs::{Job, Write},
     model::App,
     motion::Motion,
+    preferences::Section,
 };
 use iced::{Size, Task, window};
 use sillok::local::api::Request;
@@ -99,7 +100,18 @@ impl App {
                 return self.write(Request::ForgetDevice, Write::simple("Device key removed"));
             }
             Setting::Startup => return self.startup(true),
-            Setting::Login => return self.panel(Panel::Share),
+            Setting::Section(Section::Account) => return self.panel(Panel::Share),
+            Setting::Section(section) => {
+                self.settings_section = section;
+                let scroll = iced::widget::operation::scroll_to(
+                    "settings-body",
+                    iced::widget::scrollable::AbsoluteOffset { x: 0., y: 0. },
+                );
+                if self.panel == Panel::Settings {
+                    return scroll;
+                }
+                return Task::batch([self.panel(Panel::Settings), scroll]);
+            }
         }
         self.persist_preferences()
     }

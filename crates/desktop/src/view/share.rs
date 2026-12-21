@@ -14,7 +14,7 @@ use sillok::local::network::Connections;
 /// Four short tabs fit the narrow settings sheet.
 pub fn view(app: &App) -> View<'_> {
     let form = &app.share;
-    let mut body = column![panel_title("Accounts and archives")].spacing(14);
+    let mut body = column![heading("Accounts and archives", 17)].spacing(14);
     if app.connecting {
         return body
             .push(heading("Waiting for the helper…", 17))

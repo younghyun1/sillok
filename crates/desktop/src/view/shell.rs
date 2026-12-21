@@ -45,8 +45,7 @@ pub fn view(app: &App) -> View<'_> {
         Panel::Reminders => sheet(app, super::reviews::reminders(app), 640),
         Panel::Review => sheet(app, super::reviews::view(app), 640),
         Panel::Snooze => sheet(app, super::snooze::view(app), 500),
-        Panel::Settings => sheet(app, preferences::settings(app), 620),
-        Panel::Share => sheet(app, super::share::view(app), 620),
+        Panel::Settings | Panel::Share => preferences::settings(app),
         Panel::Organize => sheet(app, organizer::view(app), 740),
         Panel::Bulk => sheet(app, tools::bulk(app), 600),
         Panel::Export | Panel::ConfirmDelete | Panel::ConfirmLock => {
