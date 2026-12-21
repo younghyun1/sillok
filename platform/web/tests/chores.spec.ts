@@ -14,6 +14,7 @@ test("a single chore reveals gaps and opens only that timeline, including on a p
   await button(page, "Insights").click();
   const rows = page.locator("button.chore-row");
   await expect(rows).toHaveCount(5);
+  await expect(page.locator(".strip-day")).toHaveCount(14);
   const water = rows.filter({ hasText: title });
   await expect(water.locator(".chore-mark")).toHaveCount(14);
   await expect(water).toContainText(/days checked in/);
@@ -32,8 +33,18 @@ test("a single chore reveals gaps and opens only that timeline, including on a p
   if (shots) await page.screenshot({ path: shots + "/web-chore.png" });
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(heading).toBeVisible();
+  await expect(calendar.getByRole("button").first()).toBeInViewport();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
   if (shots) await page.screenshot({ path: shots + "/web-chore-small.png" });
+  const cells = calendar.getByRole("button");
+  await expect(calendar.locator(".mark-date")).toHaveCount(28);
+  await cells.last().focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(cells.nth(20)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(cells.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(cells.nth(7)).toBeFocused();
   await page.getByRole("button", { name: /Last gap/ }).click();
   const rail = page.getByRole("complementary", { name: "Timeline" });
   await expect(rail).toBeVisible();
@@ -57,8 +68,13 @@ test("a quick chore can keep two local times and a weekend schedule", async ({ p
   await expect(button(page, "Weekend")).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("Time", { exact: true }).fill("09:00");
   await button(page, "Add time").click();
-  await page.getByLabel("New time").fill("15:30");
-  await button(page, "Use time").click();
+  const next = page.getByLabel("New time", { exact: true });
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await next.fill("15:30");
+
+  await expect(page.getByLabel("Time 2", { exact: true })).toBeFocused();
   await page.getByLabel("Time 1", { exact: true }).fill("08:15");
   await expect(page.getByLabel("Time 2", { exact: true })).toHaveValue("15:30");
   await expect(page.locator(".preview-body")).toContainText("08:15");

@@ -47,6 +47,22 @@
 .hours button.cell { width: 1.5rem; height: 1.5rem; }
 button.cell:is([data-state="Partial"], [data-state="Complete"], [data-state="Missed"], [data-state="Paused"]) { border-width: 0; }
 .calendar-heatmap > span { font-size: .6875rem; color: var(--soft); }
+.calendar-heatmap.compact {
+  grid-template-rows: 1.5rem; grid-auto-rows: 2.75rem; grid-auto-flow: row;
+  grid-template-columns: repeat(7, minmax(1.625rem, 1fr));
+}
+.calendar-heatmap.compact > .weekday {
+  position: static; justify-content: center; box-shadow: none; font-weight: 600; font-size: .8125rem;
+}
+.compact .chore-mark { gap: .375rem; }
+.mark-date { font-size: .875rem; font-variant-numeric: tabular-nums; font-weight: 500; }
+.calendar-scroll:has(.compact) { scroll-padding-inline: .25rem; }
+@media (max-width: 34rem) {
+  .calendar-heatmap.compact { gap: .3125rem; grid-auto-rows: 3rem; }
+  .calendar-heatmap.compact > .weekday { font-size: .6875rem; overflow: hidden; }
+  .compact .chore-mark { gap: .1875rem; flex-direction: column; }
+  .mark-date { font-size: .75rem; }
+}
 .cell { display: inline-block; width: 100%; height: 1rem; min-height: 0; padding: 0; border-radius: .2rem; vertical-align: middle; }
 .cell[data-state="Empty"] { background: var(--nav); border: 1px solid var(--line); }
 .cell[data-state="Paused"] { background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--edge) 3px 5px); }

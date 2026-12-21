@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { ChevronRight, Plus } from "lucide";
-import { displayDay, today } from "./calendar.ts";
+import { dateOf, displayDay, today, weekday } from "./calendar.ts";
 import type { Chore, Mark, Report } from "./model.ts";
 import { Icon } from "./ui.tsx";
 import { useWorkspace } from "./workspace.tsx";
@@ -15,8 +15,11 @@ const symbols: Record<Mark, string> = {
   done: "✓", partial: "◐", gap: "×", open: "○", planned: "•", skipped: "/", paused: "Ⅱ", rest: "",
 };
 
-export function MarkIcon(props: { mark: Mark }) {
-  return <span class="chore-mark" data-mark={props.mark} aria-hidden="true">{symbols[props.mark]}</span>;
+export function MarkIcon(props: { mark: Mark; date?: string | undefined }) {
+  return <span class="chore-mark" data-mark={props.mark} aria-hidden="true">
+    <Show when={props.date} keyed>{date => <span class="mark-date">{dateOf(date).getDate()}</span>}</Show>
+    {symbols[props.mark]}
+  </span>;
 }
 
 export function Legend() {
@@ -35,7 +38,7 @@ export function ChoreList(props: { report: Report }) {
   const [expanded, setExpanded] = createSignal(false);
   const rows = () => props.report.chores.rows;
   const visible = () => expanded() ? rows() : rows().slice(0, 6);
-  const recent = () => props.report.days.slice(-14);
+  const recent = createMemo(() => props.report.days.slice(-14));
   const range = createMemo(() => recent().map(d => displayDay(d.date)));
   return <section class="panel stack chores">
     <div class="section-head">
@@ -47,15 +50,23 @@ export function ChoreList(props: { report: Report }) {
     <Show when={rows().length} fallback={<Show when={!props.report.chores.more}>
       <p>No chores in this range. Try one small action after something you already do, like stretching after breakfast.</p>
     </Show>}>
-      <p>{range()[0]} to {range().at(-1)} · Totals for all {props.report.days.length} days</p>
       <div class="chore-list">
+        <div class="chore-head">
+          <p>{range()[0]} to {range().at(-1)} · Totals for {props.report.days.length} days</p>
+          <div class="chore-strip" aria-hidden="true">
+            <For each={recent()}>{day => <span class="strip-day" data-today={day.date === today()}>
+              <span>{weekday(day.date).slice(0, 2)}</span>
+              <span>{dateOf(day.date).getDate()}</span>
+            </span>}</For>
+          </div>
+        </div>
         <For each={visible()}>{row => <button class="chore-row" id={"chore-" + row.key.archive + "-" + row.key.item}
           onClick={() => app.filter({ only: row.key })}>
           <span class="chore-id">
             <strong>{row.title}</strong>
             <small>{app.state().archives.find(a => a.scope.archive === row.key.archive)?.name} · {totals(row)}</small>
           </span>
-          <span class="chore-strip">
+          <span class="chore-strip" aria-hidden="true">
             <For each={row.marks.slice(-14)}>{(mark, i) =>
               <span title={range()[i()] + " · " + labels[mark]}><MarkIcon mark={mark} /></span>}</For>
           </span>

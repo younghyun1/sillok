@@ -151,45 +151,42 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
   </section>;
 }
 
-/** Each input keeps its index while typing. Save only complete, distinct times. */
+/** Keep each field mounted while typing. A new time joins the draft as soon as it is valid. */
 function ReminderTimes(props: { value: string; optional: boolean; set: (raw: string) => void }) {
   const times = () => props.value ? props.value.split(",").map(t => t.trim()) : [];
-  const [next, setNext] = createSignal("");
   const [adding, setAdding] = createSignal(false);
-  function edit(index: number, value?: string): void {
+  const pending = () => adding() || (!props.optional && !times().length);
+  const indices = () => Array.from({ length: times().length + Number(pending()) }, (_, i) => i);
+  const duplicate = () => new Set(times()).size !== times().length;
+  function change(index: number, value: string): void {
+    if (!value) return; // The native required field blocks saving an unfinished edit.
     const values = times();
-    if (value === undefined) values.splice(index, 1);
-    else if (value) values[index] = value;
+    if (index === values.length) setAdding(false);
+    values[index] = value;
     props.set(values.join(","));
   }
+  function remove(index: number): void {
+    if (index === times().length) setAdding(false);
+    else props.set(times().filter((_, i) => i !== index).join(","));
+  }
   return <div class="schedule-times">
-    <For each={times().map((_, index) => index)}>{index =>
-      <div class="time-field">
-        <label>{times().length === 1 ? "Time" : "Time " + (index + 1)}
+    <For each={indices()}>{index => {
+      const extra = () => adding() && index === times().length;
+      return <div class="time-field">
+        <label>{extra() ? "New time" : indices().length === 1 ? "Time" : "Time " + (index + 1)}
           <input type="time" required value={times()[index] ?? ""}
-            onChange={e => edit(index, e.currentTarget.value)} /></label>
-        <Show when={props.optional || times().length > 1}>
-          <button type="button" class="quiet" aria-label={"Remove " + times()[index]}
-            onClick={() => edit(index)}>Remove</button>
+            ref={el => { if (extra()) queueMicrotask(() => el.focus()); }}
+            onInput={e => change(index, e.currentTarget.value)} /></label>
+        <Show when={extra() || props.optional || times().length > 1}>
+          <button type="button" class="quiet" aria-label={extra() ? "Cancel new time" : "Remove " + times()[index]}
+            onClick={() => remove(index)}>{extra() ? "Cancel" : "Remove"}</button>
         </Show>
-      </div>
-    }</For>
-    <Show when={times().length < 96}>
-      <Show when={adding()} fallback={
-        <button type="button" class="outline" onClick={() => setAdding(true)}>Add time</button>
-      }>
-        <div class="time-field">
-          <label>New time<input type="time" value={next()} onInput={e => setNext(e.currentTarget.value)} /></label>
-          <button type="button" class="outline" disabled={!next() || times().includes(next())} onClick={() => {
-            edit(times().length, next());
-            setNext("");
-            setAdding(false);
-          }}>Use time</button>
-          <button type="button" class="quiet" onClick={() => setAdding(false)}>Cancel</button>
-        </div>
-        <Show when={times().includes(next())}><small role="alert">This time is already scheduled.</small></Show>
-      </Show>
+      </div>;
+    }}</For>
+    <Show when={!pending() && times().length < 96}>
+      <button type="button" class="outline" onClick={() => setAdding(true)}>Add time</button>
     </Show>
+    <Show when={duplicate()}><small role="alert">Each reminder needs a different time.</small></Show>
     <Show when={props.optional}><small>Times are optional. Extra reminders do not change the goal.</small></Show>
   </div>;
 }

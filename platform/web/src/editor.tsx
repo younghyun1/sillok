@@ -131,7 +131,7 @@ export default function Edit(props: { draft: Draft }) {
 
   return <Dialog title={existing() ? trash() ? "Trashed item" : "Details" : "Quick capture"} close={close}>
     <form class="edit" onSubmit={e => { e.preventDefault(); submit(); }}
-      onKeyDown={e => { if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); submit(); } }}>
+      onKeyDown={e => { if (!e.isComposing && (e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); e.currentTarget.requestSubmit(); } }}>
       <div class="edit-body">
         <fieldset disabled={busy() || !controls()} class="stack">
           <div class="segments" role="group" aria-label="Item type">

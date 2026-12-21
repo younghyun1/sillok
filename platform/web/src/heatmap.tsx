@@ -16,8 +16,8 @@ const columns = Array.from({ length: 7 }, (_, index) => {
   return { monday, label: weekday("2024-01-0" + (monday + 1)) };
 });
 
-/** Each grid has one Tab stop. Calendar columns advance by a week. Hour rows use local weekdays. */
-export function navigation(down: number, across: number) {
+/** A single Tab stop per grid. Include leading blank cells when guarding row ends. */
+export function navigation(down: number, across: number, leading = 0) {
   return (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     if (!(event.target instanceof HTMLButtonElement)) return;
@@ -31,7 +31,8 @@ export function navigation(down: number, across: number) {
     event.preventDefault();
     const items = Array.from(event.currentTarget.querySelectorAll("button"));
     const index = items.indexOf(event.target);
-    if (down > 1 && Math.abs(step) === 1 && Math.floor(index / down) !== Math.floor((index + step) / down)) return;
+    const offset = index + leading;
+    if (down > 1 && Math.abs(step) === 1 && Math.floor(offset / down) !== Math.floor((offset + step) / down)) return;
     const next = Math.min(items.length - 1, Math.max(0, index + step));
     items[next]?.focus();
   };
@@ -50,6 +51,7 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
   const end = props.days.at(-1);
   if (!begin || !end) return <p>No days in this range.</p>;
   const [selection, setSelection] = createSignal(end);
+  const compact = !!props.chore && props.days.length <= 28;
   const selected = () => props.chore?.marks[props.days.indexOf(selection())];
   const padding = (dateOf(begin.date).getDay() + 7 - first) % 7;
   const slots = [...Array<undefined>(padding).fill(undefined), ...props.days];
@@ -63,7 +65,7 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
   }
   let viewport: HTMLDivElement | undefined;
   onSettled(() => {
-    if (!viewport) return;
+    if (!viewport || compact) return;
     const region = viewport;
     // Keep selected dates in view on rotation without scrolling the document or moving focus.
     const resize = new ResizeObserver(() => {
@@ -87,12 +89,12 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
     <div class="section-head"><h2>{props.chore ? "Chore calendar" : "Daily check-ins"}</h2><span>{displayDay(begin.date)} to {displayDay(end.date)} · {props.zone}</span></div>
     <div class={["check-ins", { annual: props.days.length > 91 }]}>
       <div class="scroll calendar-scroll" ref={el => { viewport = el; }}>
-        <div class="calendar-heatmap" role="group" aria-label="Daily check-ins. Use arrows to move by day or week."
-          onKeyDown={navigation(1, 7)} onFocusIn={tabStop}>
-          <span class="weekday" />
+        <div class={["calendar-heatmap", { compact }]} role="group" aria-label="Daily check-ins. Use arrows to move by day or week."
+          onKeyDown={compact ? navigation(7, 1, padding) : navigation(1, 7)} onFocusIn={tabStop}>
+          <Show when={!compact}><span class="weekday" /></Show>
           <For each={columns}>{column => <span class="weekday">{column.label}</span>}</For>
           <For each={slots}>{(day, index) => <>
-            <Show when={index() % 7 === 0}><span class="week-label">{headers[index() / 7]}</span></Show>
+            <Show when={!compact && index() % 7 === 0}><span class="week-label">{headers[index() / 7]}</span></Show>
             <Show when={day} keyed fallback={<span />}>{row => {
               const mark = props.chore?.marks[index() - padding];
               const label = row.date + " · " + (mark ? labels[mark] + ", " + row.counts.done + " due check-ins completed" :
@@ -101,7 +103,7 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
                 data-current={selection() === row ? "true" : undefined} tabindex={row === end ? 0 : -1}
                 onMouseEnter={() => setSelection(row)} onFocus={() => setSelection(row)}
                 onClick={() => props.inspect(row.date)}>
-                <Show when={mark} keyed>{value => <MarkIcon mark={value} />}</Show>
+                <Show when={mark} keyed>{value => <MarkIcon mark={value} date={compact ? row.date : undefined} />}</Show>
               </button>;
             }}</Show>
           </>}</For>
@@ -113,7 +115,7 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
           <Show when={selected()} keyed>{mark => <p><strong>{labels[mark]}</strong></p>}</Show>
           <p>{selection().counts.done} done · {selection().counts.missed} unlogged</p>
           <p>{selection().counts.skipped} skipped · {selection().counts.paused} paused</p>
-          <p>{selection().counts.upcoming} upcoming · {selection().work} work events</p>
+          <p>{selection().counts.upcoming} upcoming<Show when={!props.chore}> · {selection().work} work events</Show></p>
         </div>
         <button class="outline" onClick={() => props.inspect(selection().date)}>Open day <Icon name={ArrowRight} size={16} /></button>
       </div>

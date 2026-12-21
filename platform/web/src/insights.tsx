@@ -77,16 +77,17 @@ export default function Insights() {
         <Icon name={Download} />CSV
       </button>
     </div>
-    <Show when={app.query().only}>
-      <button class="quiet back-check-ins" onClick={() => app.filter({ only: null })}>
-        <Icon name={ArrowLeft} size={16} />All check-ins
-      </button>
-    </Show>
-    <div class="fields filters">
-      <label>Archive<select value={app.query().archive ?? ""} onChange={e => app.filter({ archive: e.currentTarget.value || null, category: null, view: null })}>
-        <option value="">All archives</option>
-        <For each={app.state().archives}>{a => <option value={a.scope.archive}>{a.name}</option>}</For>
-      </select></label>
+    <div class="fields filters report-filters">
+      <Show when={app.query().only} fallback={
+        <label>Archive<select value={app.query().archive ?? ""} onChange={e => app.filter({ archive: e.currentTarget.value || null, category: null, view: null })}>
+          <option value="">All archives</option>
+          <For each={app.state().archives}>{a => <option value={a.scope.archive}>{a.name}</option>}</For>
+        </select></label>
+      }>
+        <button class="quiet back-check-ins" onClick={() => app.filter({ only: null })}>
+          <Icon name={ArrowLeft} size={16} />All check-ins
+        </button>
+      </Show>
       <label>Range<select value={length()} onChange={e => setLength(Number(e.currentTarget.value))}>
         <option value="7">7 days</option><option value="28">4 weeks</option>
         <option value="91">13 weeks</option><option value="365">365 days</option>
@@ -107,13 +108,16 @@ export default function Insights() {
           <h2 id="chore-title" tabindex="-1">One task</h2>
           <button class="outline" onClick={() => void app.open(key)}>View details</button>
         </section>}</Show>
-        <div class="metrics">
-          <section><strong>{rate(total())}</strong><span>{total().done} of {count} due check-ins</span></section>
-          <section><strong>{total().missed}</strong><span>Unlogged</span></section>
-          <section><strong>{total().skipped}</strong><span>Skipped</span></section>
-          <section><strong>{total().late}</strong><span>After planned time</span></section>
-        </div>
         <CheckIns days={value.days} zone={app.query().zone} inspect={inspect} chore={selected} />
+        <div>
+          <div class="metrics">
+            <section><strong>{rate(total())}</strong><span>{count ? total().done + " of " + count + " due check-ins" : "Nothing due yet"}</span></section>
+            <section><strong>{total().missed}</strong><span>Unlogged</span></section>
+            <section><strong>{total().skipped}</strong><span>Skipped</span></section>
+            <section><strong>{total().late}</strong><span>After planned time</span></section>
+          </div>
+          <Show when={selected}><small>Unlogged counts individual times already due, including today. Gaps count past days without a check-in.</small></Show>
+        </div>
         <Show when={value.amounts.length}>
           <section class="panel"><h2>Recorded amounts</h2>
             <For each={value.amounts}>{row => <p>{amount(row.amount, row.scale)} {row.unit}</p>}</For>
@@ -122,7 +126,7 @@ export default function Insights() {
         <ByHour samples={value.hours} />
         <details class="panel"><summary>Daily totals and work activity</summary>
           <div class="scroll"><table onKeyDown={navigation(1, 1)} onFocusIn={tabStop}>
-            <thead><tr><th>Date</th><th>Done</th><th>Missed</th><th>Skipped</th><th>Paused</th><th>Upcoming</th><th>Late</th><th>Work events</th></tr></thead>
+            <thead><tr><th>Date</th><th>Done</th><th>Unlogged</th><th>Skipped</th><th>Paused</th><th>Upcoming</th><th>Late</th><th>Work events</th></tr></thead>
             <tbody><For each={value.days}>{(day, i) => <tr>
               <th scope="row"><button tabindex={i() === 0 ? 0 : -1} onClick={() => inspect(day.date)}>{day.date}
                 <Show when={selected?.marks[i()]} keyed>{mark => " · " + labels[mark]}</Show></button></th>
