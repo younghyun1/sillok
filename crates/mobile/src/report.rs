@@ -168,7 +168,14 @@ impl Mobile {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let reply = match self.request(Request::History { key, before }).await {
+        let reply = match self
+            .request(Request::History {
+                key,
+                before,
+                limit: None,
+            })
+            .await
+        {
             Ok(value) => value,
             Err(error) => return Err(error),
         };

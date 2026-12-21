@@ -27,6 +27,8 @@ pub enum CatalogEdit {
     AddDue,
     Repository(String),
     Parent(Option<Uuid>),
+    FilterParents(Option<String>),
+    PageParents(usize),
     Condition(Predicate),
     Remove(u8, usize),
     Clause(u8),
@@ -47,6 +49,8 @@ pub struct Organizer {
     pub icon: String,
     pub color: String,
     pub parent: Option<Uuid>,
+    pub parent_search: Option<String>,
+    pub parent_page: usize,
     pub clause: u8,
     pub terms: [Vec<Predicate>; 3],
     pub tag: String,
@@ -210,7 +214,15 @@ impl App {
             Name(value) => form.name = value,
             Icon(value) => form.icon = value,
             Color(value) => form.color = value,
-            Parent(value) => form.parent = value,
+            Parent(value) => {
+                form.parent = value;
+                form.parent_search = None;
+            }
+            FilterParents(text) => {
+                form.parent_search = text;
+                form.parent_page = 0;
+            }
+            PageParents(page) => form.parent_page = page,
             Tag(value) => form.tag = value,
             Order(value) => form.order = value,
             Repository(value) => form.repository = value,

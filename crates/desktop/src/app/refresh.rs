@@ -61,6 +61,7 @@ impl App {
             self.query.archive = None;
             self.clear_filters();
             self.editor = None;
+            self.load_fields();
             self.history.clear();
             self.panel = Panel::Main;
         }
@@ -104,6 +105,7 @@ impl App {
                 })
         }) {
             fresh.editor = self.editor.take();
+            fresh.load_fields();
             fresh.unsaved = true;
             fresh.draft_available = true;
         }
@@ -242,6 +244,21 @@ impl App {
     /// Keep the last selection if still present and move focus to its nearest sibling on removal.
     pub fn received_page(&mut self, page: Page) -> Task<Message> {
         self.loading = false;
+        let gone = if self.query.pane == Pane::Journal {
+            page.timeline.is_empty()
+        } else {
+            page.items.is_empty()
+        };
+        if gone
+            && page.next.is_none()
+            && self.query.after.is_some()
+            && self.panel == Panel::Main
+            && !self.cursors.is_empty()
+        {
+            self.bulk.clear();
+            self.page = Some(page);
+            return self.navigate(super::events::Ui::Previous);
+        }
         let index = self.page.as_ref().and_then(|p| {
             p.items
                 .iter()

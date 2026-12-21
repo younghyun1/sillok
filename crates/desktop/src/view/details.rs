@@ -63,9 +63,12 @@ pub fn view(app: &App) -> View<'_> {
     if editable && !trashed {
         fields = fields.push(editor(app, form));
     } else {
-        fields = fields
-            .push(heading(form.item.title.as_str(), 18))
-            .push(small(form.note.as_str()));
+        fields = fields.push(heading(form.item.title.as_str(), 18));
+        if !form.note.is_empty() {
+            fields = fields
+                .push(small("Body"))
+                .push(text(form.note.as_str()).size(14));
+        }
         if !editable {
             fields = fields.push(small("Your archive role does not allow editing."));
         }
@@ -183,6 +186,28 @@ fn editor<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
         ]
         .spacing(5),
     );
+    let used = form.note.chars().count();
+    let mut body_label = row![small("Body")].align_y(Center);
+    if used > 1536 {
+        body_label = body_label
+            .push(space::horizontal())
+            .push(small(format!("{used} / 2048")));
+    }
+    body = body.push(
+        column![
+            body_label,
+            iced::widget::text_editor(&app.body)
+                .id("body")
+                .placeholder("Add details, steps or context…")
+                .on_action(Ui::Body)
+                .key_binding(crate::app::body::binding)
+                .size(14)
+                .padding(10)
+                .height(if app.size.height < 640. { 84. } else { 112. })
+                .wrapping(text::Wrapping::WordOrGlyph)
+        ]
+        .spacing(5),
+    );
     if chore {
         if form.base.is_none() {
             body = body.push(small("Link one small action to something you already do."));
@@ -207,16 +232,14 @@ fn editor<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
         body = body.push(statuses.wrap().vertical_spacing(4));
     }
     if !chore || !form.date.is_empty() {
-        body = body.push(field("Due date", "YYYY-MM-DD", &form.date, |v| {
-            Ui::Field(Field::Date, v)
-        }));
+        body = body.push(super::dates::field_for(
+            crate::app::dates::Target::Due,
+            &form.date,
+        ));
     }
     body = body
         .push(field("Purpose", "Why this matters", &form.purpose, |v| {
             Ui::Field(Field::Purpose, v)
-        }))
-        .push(field("Notes", "Context or next step", &form.note, |v| {
-            Ui::Field(Field::Notes, v)
         }))
         .push(field("Tags", "Separate with commas", &form.tags, |v| {
             Ui::Field(Field::Tags, v)
@@ -239,29 +262,7 @@ fn editor<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
 
 /// Choose an existing parent without permitting a cross-archive link.
 fn relationships<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
-    let mut body = column![field(
-        "Parent objective",
-        "Optional ID",
-        &form.parent,
-        |v| Ui::Field(Field::Parent, v)
-    )]
-    .spacing(8);
-    let mut parents = Row::new().spacing(5);
-    if !form.parent.is_empty() {
-        parents = parents.push(labelled("No parent", Ui::Move(None), Kind::Muted));
-    }
-    if let Some(page) = &app.page {
-        for row in page.items.iter().filter(|r| {
-            r.objective && r.key != form.key && r.key.archive == form.key.archive && !r.trashed
-        }) {
-            parents = parents.push(labelled(
-                row.title.as_str(),
-                Ui::Choose(row.key),
-                Kind::Outline,
-            ));
-        }
-    }
-    body = body.push(parents.wrap().vertical_spacing(4));
+    let mut body = column![super::parents::view(app, Some(&form.parent))].spacing(8);
     if let Some(state) = &app.session {
         let mut tags = Row::new().spacing(6);
         for (_, _, group) in state

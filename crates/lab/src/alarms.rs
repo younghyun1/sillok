@@ -207,7 +207,11 @@ async fn sample(
 /// Count one and only one completed operation. Compare the signed operation IDs as well.
 async fn history(participant: &Participant, key: Ref) -> Result<Uuid> {
     let result = match participant
-        .call(Request::History { key, before: None })
+        .call(Request::History {
+            key,
+            before: None,
+            limit: None,
+        })
         .await
     {
         Ok(value) => value,

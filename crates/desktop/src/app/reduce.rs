@@ -6,7 +6,6 @@ use super::{
     model::App,
 };
 use iced::{Task, widget::operation};
-use jiff::Timestamp;
 use sillok::local::api::Request;
 use sillok_forms::edit::Field;
 
@@ -47,6 +46,12 @@ impl App {
             Message::Presented(revision) => return self.rendered(revision),
             #[cfg(feature = "probe")]
             Message::EndProbe => return iced::exit(),
+            Message::FindParents(revision)
+                if revision == self.parents.revision && self.parents.open =>
+            {
+                return self.find_parents();
+            }
+            Message::FindParents(_) => return Task::none(),
             Message::Ui(input) => return self.input(input),
             Message::UndoShortcut => {
                 if self.panel == Panel::Main
@@ -85,34 +90,6 @@ impl App {
         Task::none()
     }
 
-    /// Re-read the named system zone on focus or a scheduled wake. The vault remains unchanged.
-    fn update_clock(&mut self, tick: bool) -> Task<Message> {
-        let zone = jiff::tz::TimeZone::system();
-        let now = Timestamp::now();
-        let today = self.today();
-        let changed = self.zone != zone || today != zone.to_datetime(now).date();
-        if !changed && !tick {
-            return self.call(Job::Metadata, Request::State);
-        }
-        if changed {
-            self.query.after = None;
-            self.cursors.clear();
-            self.cache.clear();
-        }
-        if let Some(name) = zone.iana_name() {
-            self.query.zone = name.to_owned();
-            self.zone = zone;
-        }
-        self.now = now;
-        if today == self.query.date {
-            self.query.date = self.today();
-        }
-        if self.report_end == Some(today) {
-            self.report_end = Some(self.today());
-        }
-        self.fetch()
-    }
-
     /// Keep locked and unlocked intents disjoint, including global keyboard actions.
     fn input(&mut self, intent: Ui) -> Task<Message> {
         if self.busy || self.closing.is_some() || self.lock_after_save {
@@ -135,6 +112,9 @@ impl App {
                 _ => {}
             }
             return Task::none();
+        }
+        if self.calendar.is_some() || matches!(intent, Ui::Calendar(_)) {
+            return self.date_input(intent);
         }
         if self.panel == Panel::Share
             && !matches!(
@@ -185,6 +165,8 @@ impl App {
             | Ui::Group(..)
             | Ui::Previous
             | Ui::Next
+            | Ui::FirstPage
+            | Ui::PageSize(_)
             | Ui::ToggleSearch(_)
             | Ui::Search(_)
             | Ui::Area(_)
@@ -217,7 +199,8 @@ impl App {
             }
             Ui::Select(key) => self.select(key, false),
             Ui::SelectRange(key) => self.select(key, true),
-            Ui::Choose(key) => return self.choose_parent(key.archive, key.item),
+            Ui::Parent(action) => return self.parent_event(action),
+            Ui::Body(action) if self.panel == Panel::Editor => return self.edit_body(action),
             Ui::Toggle(key) => return self.toggle(key, Action::Done),
             Ui::DelayText(text) => {
                 if let Some(d) = &mut self.delay {
@@ -254,9 +237,9 @@ impl App {
                     Write::simple("Marked as reviewed"),
                 );
             }
-            Ui::MoreHistory => {
+            Ui::History(turn) => {
                 if let Some(key) = self.editor.as_ref().map(|e| e.key) {
-                    return self.history_page(key, true);
+                    return self.history_page(key, turn);
                 }
             }
             Ui::EditAgain => return self.show_editor(),
@@ -278,8 +261,9 @@ impl App {
             }
             Ui::Scrolled(offset) => self.offset = offset,
             Ui::Explain => self.explain = !self.explain,
+            Ui::Months => self.months = !self.months,
             Ui::Table => self.table = !self.table,
-            Ui::ExpandChores => self.all_chores = !self.all_chores,
+            Ui::ChoresPage(index) => self.chore_index = index,
             Ui::Export => self.panel = Panel::Export,
             Ui::ConfirmExport => return self.export(),
             Ui::Organize(value) => return self.organize(value),

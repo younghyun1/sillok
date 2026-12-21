@@ -9,7 +9,7 @@ use crate::{
     controls::{parts::*, styles::Kind},
     icon,
 };
-use iced::widget::{Column, Row, column, row, rule};
+use iced::widget::{Column, Row, column, rule};
 use sillok_core::client::Ref;
 use sillok_forms::edit::Field;
 
@@ -48,11 +48,9 @@ pub fn bulk(app: &App) -> View<'_> {
             Ui::Bulk(Bulk::Complete),
             Kind::Primary,
         ))
-        .push(field(
-            "Due date",
-            "YYYY-MM-DD, leave empty to clear",
+        .push(super::dates::field_for(
+            crate::app::dates::Target::Bulk,
             &app.bulk_date,
-            |v| Ui::Field(Field::BulkDate, v),
         ))
         .push(labelled(
             "Apply due date",
@@ -69,27 +67,8 @@ pub fn bulk(app: &App) -> View<'_> {
             ));
         }
     }
-    let mut parents = row![labelled(
-        "No parent",
-        Ui::Bulk(Bulk::Move(None)),
-        Kind::Outline
-    )]
-    .spacing(6);
-    if let Some(page) = &app.page {
-        for row in page
-            .items
-            .iter()
-            .filter(|r| r.key.archive == archive && r.objective && !app.bulk.contains(&r.key))
-        {
-            parents = parents.push(labelled(
-                row.title.as_str(),
-                Ui::Bulk(Bulk::Move(Some(row.key.item))),
-                Kind::Outline,
-            ));
-        }
-    }
     form.push(heading("Add a category",15)).push(groups.wrap().vertical_spacing(6))
-        .push(heading("Move to an objective",15)).push(parents.wrap().vertical_spacing(6))
+        .push(super::parents::view(app,None))
         .push(rule::horizontal(1)).push(small("Moving these items to Trash cancels their scheduled alerts. Children keep their status and become roots. History is retained."))
         .push(action(icon::trash_2(),"Move selection to Trash",Ui::Bulk(Bulk::Trash),Kind::Danger)).into()
 }

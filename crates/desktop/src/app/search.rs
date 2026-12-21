@@ -7,14 +7,14 @@ use iced::{
     Task,
     widget::operation::{self, AbsoluteOffset},
 };
-use sillok_core::client::{Cursor, Page, Pane, Query, Ref};
+use sillok_core::client::{Page, Pane, Query, Ref};
 use sillok_forms::edit::Creation;
 use std::collections::BTreeSet;
 
 /// Store only IDs and the original bounded predicates. Header permissions are checked again on read.
 pub struct Origin {
     query: Query,
-    cursors: Vec<Option<Cursor>>,
+    cursors: super::paging::Trail,
     selected: Option<Ref>,
     bulk: BTreeSet<Ref>,
     rail: usize,

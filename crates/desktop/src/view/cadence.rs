@@ -83,14 +83,8 @@ pub(super) fn chooser<'a>(app: &App, editor: &'a Editor) -> View<'a> {
     };
     let mut form = column![
         options.wrap().vertical_spacing(5),
-        row![
-            field("Start date", "YYYY-MM-DD", s.get(F::Start), |raw| Ui::Rule(
-                F::Start,
-                raw
-            )),
-            column![small(label), first].spacing(5)
-        ]
-        .spacing(8),
+        super::dates::field_for(crate::app::dates::Target::Rule(F::Start), s.get(F::Start)),
+        column![small(label), first].spacing(5),
     ]
     .spacing(10);
     if bulk && !single {

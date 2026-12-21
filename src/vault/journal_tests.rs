@@ -81,6 +81,23 @@ fn every_change_can_be_read_past_the_rail_limit() -> Result<(), Error> {
     }
     assert_eq!(seen, (1..=259).rev().collect::<Vec<_>>());
     let key = Ref { archive, item };
+    for invalid in [0, 130, u16::MAX] {
+        assert!(vault.history_slice(key, None, invalid).is_err());
+    }
+    let first = match vault.history_slice(key, None, 17) {
+        Ok(rows) => rows,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(first.len(), 17);
+    let following = match vault.history_slice(key, first.get(15).map(|row| row.0), 129) {
+        Ok(rows) => rows,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(following.len(), 129);
+    assert_eq!(
+        following.first().map(|row| row.0),
+        first.last().map(|row| row.0)
+    );
     let mut before = None;
     let mut events = Vec::new();
     for _ in 0..3 {

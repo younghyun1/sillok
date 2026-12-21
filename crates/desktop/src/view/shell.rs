@@ -24,6 +24,9 @@ pub fn view(app: &App) -> View<'_> {
     if app.session.is_none() {
         return gate::screen(app);
     }
+    if let Some(picker) = app.calendar {
+        return sheet(app, super::dates::month(app, picker), 436);
+    }
     let mut main = Column::new().width(Fill).height(Fill);
     if let Some(error) = app.error.as_deref() {
         main = main.push(feedback(app, error, true));
@@ -157,7 +160,7 @@ fn toolbar(app: &App) -> View<'_> {
         .align_y(Center);
         for (label, area) in [
             ("Titles, tags, categories", Summary),
-            ("+ Notes", Notes),
+            ("+ Body", Notes),
             ("+ History", History),
         ] {
             choices = choices.push(choice(label, app.query.area == area, Ui::Area(area)));

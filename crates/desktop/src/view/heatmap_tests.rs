@@ -23,7 +23,7 @@ fn every_calendar_cell_opens_its_planned_day() -> Result<(), jiff::Error> {
         };
     }
     for sunday in [false, true] {
-        for count in [0, 7, 28, 91, 365] {
+        for count in [0, 7, 28, 29, 30, 31, 32, 91, 365] {
             let rows = &days[..count];
             let grid = Grid {
                 rows,
@@ -35,7 +35,7 @@ fn every_calendar_cell_opens_its_planned_day() -> Result<(), jiff::Error> {
                 let bounds = Rectangle::with_size(grid.size(width));
                 let leading = 2 + usize::from(sunday);
                 let weeks = (leading + count).div_ceil(7);
-                let short = count <= 28;
+                let short = count <= 31;
                 assert_eq!(grid.weekday(0), if sunday { "Sun" } else { "Mon" });
                 let columns = if short { 7 } else { weeks };
                 let pitch = bounds.width / columns as f32;

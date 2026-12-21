@@ -94,8 +94,8 @@ impl App {
     /// Deletion of an older saved draft must come after its last in-flight write.
     pub fn discard(&mut self) -> Task<Message> {
         self.editor = None;
+        self.load_fields();
         self.history.clear();
-        self.more_history = false;
         self.panel = Panel::Main;
         self.draft_revision += 1;
         self.unsaved = self.draft_available || self.persisting || self.unsaved;
@@ -128,6 +128,7 @@ impl App {
         editor.dirty = true;
         let reload = editor.base.is_some();
         self.editor = Some(editor);
+        self.load_fields();
         self.draft_available = true;
         self.preview();
         if reload {

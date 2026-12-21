@@ -156,7 +156,7 @@ fn escape_restores_the_filtered_list_after_global_search() {
     assert!(app.search.is_none() && app.anchor.is_some());
     assert_eq!(before, app.query);
     assert_eq!(app.selected, Some(key));
-    assert_eq!(app.cursors, vec![None]);
+    assert_eq!(app.cursors.number(), 2);
     assert!(app.bulk.contains(&key));
 }
 

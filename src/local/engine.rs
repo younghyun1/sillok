@@ -106,8 +106,12 @@ impl Vault {
                 };
                 Ok(Reply::Changed(generation))
             }
-            Request::History { key, before } => {
-                let history = match self.history(key, before) {
+            Request::History { key, before, limit } => {
+                let count = match limit {
+                    Some(n) => n,
+                    None => 128,
+                };
+                let history = match self.history_slice(key, before, count) {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };

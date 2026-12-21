@@ -103,27 +103,7 @@ pub fn view(app: &App) -> View<'_> {
             ]
             .spacing(8),
         );
-        let mut parents = row![choice(
-            "No parent",
-            form.parent.is_none(),
-            Ui::Organize(Edit::Parent(None))
-        )]
-        .spacing(6);
-        for (_, _, category) in state
-            .catalog
-            .groups
-            .iter()
-            .filter(|g| g.0 == archive && Some(g.2.id) != form.id)
-        {
-            parents = parents.push(choice(
-                category.name.as_ref(),
-                form.parent == Some(category.id),
-                Ui::Organize(Edit::Parent(Some(category.id))),
-            ));
-        }
-        body = body
-            .push(small("Parent category"))
-            .push(parents.wrap().vertical_spacing(6));
+        body = body.push(super::parents::category(form, archive, &state.catalog));
     }
     body = body.push(action(
         icon::check(),

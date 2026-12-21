@@ -2,22 +2,17 @@
 
 use super::{library, rows::list};
 use crate::{
-    access::widgets::button,
     app::{
         events::{Panel, Ui},
         model::App,
     },
-    controls::{
-        parts::*,
-        styles::{self, Kind},
-    },
+    controls::{parts::*, styles::Kind},
     icon,
 };
 use iced::{
     Center, Fill,
-    widget::{Column, Row, column, container, row, space, text},
+    widget::{Column, column, container, row, space},
 };
-use jiff::SignedDuration;
 use sillok_core::client::{Page, Pane};
 use sillok_forms::edit::Creation;
 
@@ -46,10 +41,10 @@ pub fn view(app: &App) -> View<'_> {
     if matches!(app.query.pane, Pane::Journal | Pane::History) {
         body = body.push(super::journal::tabs(app));
     }
-    if (app.query.pane == Pane::Today && app.size.height > 520.)
+    if (matches!(app.query.pane, Pane::Today | Pane::Upcoming) && app.size.height > 540.)
         || (journal && app.size.height > 630. && app.size.width >= 600.)
     {
-        body = body.push(week(app));
+        body = body.push(super::dates::week(app));
     }
     if app.search.is_some() && app.query.text.starts_with('>') {
         return commands(app);
@@ -76,26 +71,8 @@ pub fn view(app: &App) -> View<'_> {
     {
         body = body.push(disclosure);
     }
-    if page.next.is_some() || app.query.after.is_some() {
-        let mut pager = Row::new().align_y(Center).spacing(10);
-        if app.query.after.is_some() {
-            pager = pager.push(action(
-                icon::chevron_left(),
-                "Previous",
-                Ui::Previous,
-                Kind::Muted,
-            ));
-        }
-        pager = pager.push(space::horizontal());
-        if page.next.is_some() {
-            pager = pager.push(action(
-                icon::chevron_right(),
-                if journal { "Earlier" } else { "More" },
-                Ui::Next,
-                Kind::Muted,
-            ));
-        }
-        body = body.push(pager);
+    if super::pager::visible(app, page) {
+        body = body.push(super::pager::list(app, page));
     }
     if !page.items.is_empty() && app.query.pane != Pane::Trash && app.size.height > 480. {
         let add = action(
@@ -127,66 +104,6 @@ fn commands(app: &App) -> View<'_> {
         results = results.push(small("No matching commands. Press Escape to return."));
     }
     scrollable(results).height(Fill).into()
-}
-
-/// Anchor on the configured week start without assuming a 24-hour day in a time zone.
-fn week(app: &App) -> View<'_> {
-    let selected = app.query.date;
-    let offset = i64::from(selected.weekday().to_monday_zero_offset());
-    let offset = if app.preferences.sunday {
-        (offset + 1) % 7
-    } else {
-        offset
-    };
-    let single = app.size.width < 430.;
-    let (previous, next, delta) = if single {
-        ("Previous day", "Next day", 1)
-    } else {
-        ("Previous week", "Next week", 7)
-    };
-    let mut strip = row![glyph(icon::chevron_left(), previous, Ui::Day(-delta))]
-        .align_y(Center)
-        .spacing(4);
-    if single {
-        strip = strip.push(
-            labelled(
-                selected.strftime("%a, %-d %b").to_string(),
-                Ui::Today,
-                Kind::Active,
-            )
-            .width(Fill),
-        );
-    } else {
-        for i in 0..7 {
-            if let Ok(date) = selected.checked_add(SignedDuration::from_hours(24 * (i - offset))) {
-                let active = date == selected;
-                let kind = if active {
-                    Kind::Primary
-                } else if date == app.today() {
-                    Kind::Active
-                } else {
-                    Kind::Quiet
-                };
-                let label = column![
-                    text(date.strftime("%a").to_string()).size(12),
-                    heading(date.day().to_string(), 16)
-                ]
-                .align_x(Center)
-                .spacing(3);
-                strip = strip.push(
-                    button(container(label).center_x(Fill))
-                        .padding([8, 1])
-                        .width(Fill)
-                        .style(styles::button(kind))
-                        .toggle(active)
-                        .on_press(Ui::Date(date)),
-                );
-            }
-        }
-    }
-    strip
-        .push(glyph(icon::chevron_right(), next, Ui::Day(delta)))
-        .into()
 }
 
 /// Count eligible rows on this page, never every future repetition.
@@ -221,7 +138,14 @@ fn summary<'a>(app: &'a App, page: &'a Page) -> View<'a> {
     let mut controls = row![heading(label, 14), space::horizontal()]
         .align_y(Center)
         .spacing(6);
-    if app.query.date != app.today() {
+    if app.size.height <= 540. && matches!(app.query.pane, Pane::Today | Pane::Upcoming) {
+        controls = controls.push(glyph(
+            icon::calendar_days(),
+            "Go to date",
+            super::dates::agenda(),
+        ));
+    }
+    if app.query.date != app.today() && app.size.height <= 540. {
         controls = controls.push(labelled("Today", Ui::Today, Kind::Active));
     }
     if app.search.is_some() {

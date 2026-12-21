@@ -38,7 +38,7 @@ impl Grid<'_> {
 
     /// Short ranges use a conventional weekday header. Longer ranges grow horizontally.
     pub(super) fn short(&self) -> bool {
-        self.rows.len() <= 28
+        self.rows.len() <= 31
     }
 
     /// Week labels and cells must use the same local week start.
@@ -54,7 +54,13 @@ impl Grid<'_> {
         } else {
             (self.weeks(), 7)
         };
-        let pitch = (available / cols as f32).clamp(38., 68.);
+        let pitch = if self.short() {
+            (available / 7.).clamp(34., 58.)
+        } else if self.rows.len() > 91 {
+            (available / cols as f32).clamp(20., 30.)
+        } else {
+            (available / cols as f32).clamp(38., 48.)
+        };
         Size::new(pitch * cols as f32, TOP + PITCH * rows as f32)
     }
 
@@ -110,7 +116,10 @@ pub(super) fn paint(
         r = r.min(area.width * 0.15);
         frame.fill_text(canvas::Text {
             content: day.to_string(),
-            position: Point::new(area.x + area.width * 0.34, middle),
+            position: Point::new(
+                area.x + area.width * (if mark == Mark::Rest { 0.5 } else { 0.34 }),
+                middle,
+            ),
             color: fg,
             size: if area.width >= 42. { 13. } else { 11. }.into(),
             align_x: text::Alignment::Center,
@@ -237,8 +246,9 @@ impl canvas::Program<Ui> for Grid<'_> {
                     value
                 }
             };
-            let number = (self.rows.len() <= 91 || hover.is_some_and(|v| v.date == day.date))
-                .then_some(day.date.day());
+            let number = (self.rows.len() <= 91
+                || (step >= 36. && hover.is_some_and(|v| v.date == day.date)))
+            .then_some(day.date.day());
             paint(&mut frame, ink, cell, mark, number);
             if hover.is_some_and(|v| v.date == day.date) || day.date == self.today {
                 frame.stroke_rectangle(

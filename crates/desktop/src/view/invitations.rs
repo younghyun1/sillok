@@ -51,8 +51,8 @@ pub fn grant(app: &App, shared: bool) -> View<'_> {
             history = history.push(choice(label, policy == form.history, L(History(policy))));
         }
         body=body.push(history.wrap().vertical_spacing(5)).push(small(match form.history{
-            Access::Current=>"Share visible tasks, notes and schedules now, plus future changes. Excludes old activity.",
-            Access::Full=>"Include prior versions, deletions, private notes in this archive and earlier check-ins.",
+            Access::Current=>"Share visible tasks, bodies and schedules now, plus future changes. Excludes old activity.",
+            Access::Full=>"Include prior versions, deletions, item bodies in this archive and earlier check-ins.",
             Access::New=>"Create a separate empty archive for you and the recipient. Existing items stay in the original archive.",
         }));
     } else {

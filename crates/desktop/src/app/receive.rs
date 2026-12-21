@@ -2,7 +2,7 @@
 
 use super::{
     events::{Message, Panel},
-    jobs::{Job, Payload, Work, Write},
+    jobs::{Job, Payload, Write},
     model::App,
 };
 use iced::{Task, widget::operation};
@@ -14,6 +14,20 @@ use sillok::{
 impl App {
     /// A result is accepted exactly once and only in its original session.
     pub fn receive(&mut self, job: Job, result: Result<Payload, Error>) -> Task<Message> {
+        if let Job::History(read) = job {
+            if read.revision != self.history.revision {
+                return Task::none();
+            }
+            self.history.loading = false;
+        }
+        if let Job::Parents(revision) = job {
+            if revision != self.parents.revision
+                || !matches!(self.panel, Panel::Editor | Panel::Bulk)
+            {
+                return Task::none();
+            }
+            self.parents.loading = false;
+        }
         if matches!(job,Job::Stamp(r)|Job::Page(r)|Job::Report(r) if r!=self.revision) {
             return Task::none();
         }
@@ -106,6 +120,10 @@ impl App {
                 }
                 self.reuse(generation)
             }
+            (Job::Parents(_), Reply::Parents(value)) => {
+                self.parents.page = value;
+                Task::none()
+            }
             (Job::Page(_), Reply::Page(value)) => self.received_page(value),
             (Job::Report(_), Reply::Report(value)) => self.combine(value),
             (Job::InspectItem(key), Reply::Detail(detail)) => {
@@ -129,17 +147,11 @@ impl App {
                 }
                 Task::none()
             }
-            (Job::History(key, append), Reply::History(rows)) => {
-                if self.selected == Some(key) || self.editor.as_ref().is_some_and(|f| f.key == key)
+            (Job::History(read), Reply::History(rows)) => {
+                if self.selected == Some(read.key)
+                    || self.editor.as_ref().is_some_and(|f| f.key == read.key)
                 {
-                    self.more_history = rows.len() == 128;
-                    if !append {
-                        self.history.clear();
-                    }
-                    self.history.extend(rows);
-                    if self.history.len() > 256 {
-                        self.history.drain(..self.history.len() - 256);
-                    }
+                    self.history.accept(read, rows);
                 }
                 Task::none()
             }
@@ -149,6 +161,7 @@ impl App {
                 };
                 let had_base = form.prior.is_some();
                 if form.reconcile(latest, false) {
+                    self.load_fields();
                     self.preview();
                     if had_base {
                         self.error = Some("Merged independent changes. Review and save.".into());
@@ -230,7 +243,7 @@ impl App {
         if let Some(key) = write.key
             && self.panel == Panel::Editor
         {
-            tasks.push(self.history_page(key, false));
+            tasks.push(self.history_page(key, super::history::Turn::First));
             if self.editor.as_ref().is_some_and(|e| !e.dirty) {
                 tasks.push(self.call(Job::InspectItem(key), Request::Detail(key)));
             }
@@ -238,58 +251,5 @@ impl App {
         tasks.push(self.toast(write.label, write.undo));
         tasks.push(self.call(Job::Metadata, Request::State));
         Task::batch(tasks)
-    }
-
-    /// Preserve drafts and report actionable failures. Never automatically retry a mutation.
-    fn rejected(&mut self, job: Job, error: Error) -> Task<Message> {
-        if self.session.is_some()
-            && (matches!(error.code(), "vault_locked" | "screen_locked")
-                || matches!(job, Job::Watch))
-        {
-            let task = self.locked();
-            self.error = Some("The helper session ended. Unlock or reconnect.".into());
-            return task;
-        }
-        match job {
-            Job::Write(write) if error.code() == "edit_conflict" => {
-                if let Some(key) = write.key
-                    && self.editor.as_ref().is_some_and(|f| f.key == key)
-                {
-                    return self.call(Job::Reconcile(key), Request::Detail(key));
-                }
-                self.error = Some("This row changed. Review its current value.".into());
-                return self.fetch();
-            }
-            Job::Snooze(id)
-                if self.delay.as_ref().is_some_and(|d| d.id == id)
-                    && self.panel == Panel::Snooze =>
-            {
-                self.return_from_delay()
-            }
-            Job::Persist(_) => return self.persistence_error(error.to_string()),
-            Job::Preferences => {
-                self.prefs_writing = false;
-                self.closing = None;
-                self.lock_after_save = false;
-            }
-            Job::Stamp(_) | Job::Page(_) | Job::Report(_) => self.loading = false,
-            Job::Unlock => {
-                self.error = Some(error.to_string());
-                return self.run(Job::Inspect, Work::Inspect);
-            }
-            Job::Settings => {
-                self.settings_ready = true;
-                self.error = Some(error.to_string());
-                return self.fetch();
-            }
-            _ => {}
-        }
-        if error.code() == "missing_reference" && self.query.view.is_some() {
-            self.page = None;
-            self.report = None;
-            return self
-                .fail("A filter refers to unavailable data. Edit the saved view in Organize.");
-        }
-        self.fail(error.to_string())
     }
 }

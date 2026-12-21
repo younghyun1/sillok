@@ -170,16 +170,19 @@ fn alarms<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
 fn advanced(editor: &Editor) -> View<'_> {
     let s = &editor.schedule;
     let mut form = column![
-        row![
-            value(s, F::Through, "Final day", "Optional"),
-            value(s, F::Count, "Occurrence limit", "Optional")
-        ]
-        .spacing(8),
-        row![
-            value(s, F::PauseFrom, "Pause from", "YYYY-MM-DD"),
-            value(s, F::PauseUntil, "Through", "YYYY-MM-DD")
-        ]
-        .spacing(8)
+        super::dates::field_for(
+            crate::app::dates::Target::Rule(F::Through),
+            s.get(F::Through)
+        ),
+        value(s, F::Count, "Occurrence limit", "Optional"),
+        super::dates::field_for(
+            crate::app::dates::Target::Rule(F::PauseFrom),
+            s.get(F::PauseFrom)
+        ),
+        super::dates::field_for(
+            crate::app::dates::Target::Rule(F::PauseUntil),
+            s.get(F::PauseUntil)
+        )
     ]
     .spacing(10);
     if matches!(s.preset, Preset::Weekly | Preset::WeeklyGoal) {

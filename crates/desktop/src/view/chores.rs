@@ -2,7 +2,7 @@
 use super::{heatmap, library};
 use crate::{
     access::widgets::button,
-    app::{events::Ui, model::App},
+    app::{events::Ui, model::App, paging::CHORES},
     controls::{
         palette::colors,
         parts::*,
@@ -162,8 +162,8 @@ pub fn overview<'a>(app: &'a App, report: &'a Report) -> View<'a> {
             .len()
             .min(if app.size.width < 480. { 7 } else { 14 });
         body = body.push(dates(app, report, n));
-        let visible = if app.all_chores { rows.len() } else { 6 };
-        for chore in rows.iter().take(visible) {
+        let index = app.chore_page(rows.len());
+        for chore in rows.iter().skip(index * CHORES).take(CHORES) {
             let label = column![
                 heading(chore.title.as_str(), 15)
                     .wrapping(text::Wrapping::None)
@@ -199,13 +199,21 @@ pub fn overview<'a>(app: &'a App, report: &'a Report) -> View<'a> {
                     .on_press(Ui::Chore(Some(chore.key))),
             );
         }
-        if rows.len() > 6 {
-            let label = if app.all_chores {
-                "Show fewer".to_owned()
-            } else {
-                format!("Show all {} chores", rows.len())
-            };
-            body = body.push(labelled(label, Ui::ExpandChores, Kind::Outline));
+        if rows.len() > CHORES {
+            let total = rows.len().div_ceil(CHORES);
+            body = body.push(
+                row![
+                    super::pager::step(true, false, index.checked_sub(1).map(Ui::ChoresPage)),
+                    small(format!("Chores · Page {} of {total}", index + 1)),
+                    super::pager::step(
+                        false,
+                        false,
+                        (index + 1 < total).then_some(Ui::ChoresPage(index + 1))
+                    )
+                ]
+                .align_y(Center)
+                .spacing(10),
+            );
         }
         if report.chores.more {
             body = body.push(

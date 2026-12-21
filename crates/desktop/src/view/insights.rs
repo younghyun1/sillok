@@ -35,7 +35,11 @@ pub fn view(app: &App) -> View<'_> {
             "Previous range",
             Ui::Day(-(app.days as i16))
         ),
-        small(format!("Through {}", app.query.date.strftime("%b %-d, %Y"))),
+        labelled(
+            format!("Through {}", app.query.date.strftime("%b %-d, %Y")),
+            super::dates::agenda(),
+            Kind::Muted
+        ),
         glyph(
             icon::chevron_right(),
             "Next range",
@@ -177,7 +181,20 @@ fn calendar<'a>(
         sunday: app.preferences.sunday,
         today: app.today(),
     };
-    let chart = super::calendar::view(grid);
+    let chart = super::calendar::view(grid, app.months);
+    let title = if selected.is_some() {
+        "Chore calendar"
+    } else {
+        "All planned days"
+    };
+    let mut head = row![heading(title, 16)].align_y(Center).spacing(12);
+    if !grid.short() {
+        head = head.push(labelled(
+            if app.months { "Heatmap" } else { "Months" },
+            Ui::Months,
+            Kind::Outline,
+        ));
+    }
     let range = match (report.days.first(), report.days.last()) {
         (Some(first), Some(last)) => format!(
             "{} to {}",
@@ -188,14 +205,7 @@ fn calendar<'a>(
     };
     column![]
         .spacing(8)
-        .push(heading(
-            if selected.is_some() {
-                "Chore calendar"
-            } else {
-                "All planned days"
-            },
-            16,
-        ))
+        .push(head.wrap().vertical_spacing(5))
         .push(small(range))
         .push(chart)
         .push(chores::legend())

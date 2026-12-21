@@ -20,7 +20,7 @@ pub fn changes(prior: &Detail, current: &Detail) -> Vec<String> {
     let item = &current.item;
     changed!(title, "Title", &item.title);
     changed!(purpose, "Purpose", optional(item.purpose.as_deref()));
-    changed!(note, "Notes", optional(item.note.as_deref()));
+    changed!(note, "Body", optional(item.note.as_deref()));
     changed!(status, "Status", format!("{:?}", item.status));
     changed!(kind, "Kind", format!("{:?}", item.kind));
     changed!(

@@ -13,6 +13,19 @@ use uuid::Uuid;
 impl Vault {
     /// Return the newest 128 changes before an optional monotonic local sequence.
     pub fn history(&self, key: Ref, before: Option<i64>) -> Result<Vec<(i64, Entry)>, Error> {
+        self.history_slice(key, before, 128)
+    }
+
+    /// An explicit page may include one extra change to prove that another page exists.
+    pub(crate) fn history_slice(
+        &self,
+        key: Ref,
+        before: Option<i64>,
+        limit: u16,
+    ) -> Result<Vec<(i64, Entry)>, Error> {
+        if !(1..=129).contains(&limit) {
+            return Err(Domain::Limit.into());
+        }
         match archive::access(&self.conn, key.archive, self.account) {
             Ok(_) => {}
             Err(error) => return Err(error),
@@ -28,11 +41,11 @@ impl Vault {
             FROM ledger WHERE ledger_archive_id=?1 AND ledger_item_id=?2 AND ledger_sequence<=?3
             AND NOT EXISTS(SELECT 1 FROM isolated JOIN archive a ON a.archive_id=isolated_archive_id
             WHERE isolated_archive_id=ledger_archive_id AND isolated_operation_id=ledger_id AND a.archive_kind='shared')
-            ORDER BY ledger_sequence DESC LIMIT 128") {
+            ORDER BY ledger_sequence DESC LIMIT ?4") {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        let rows = match stmt.query_map(params![key.archive, key.item, upper], |row| {
+        let rows = match stmt.query_map(params![key.archive, key.item, upper, limit], |row| {
             <(i64, Uuid, Uuid, i64, String, bool)>::try_from(row)
         }) {
             Ok(value) => value,

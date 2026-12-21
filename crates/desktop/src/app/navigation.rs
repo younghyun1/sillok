@@ -9,7 +9,6 @@ use iced::{
     Task,
     widget::operation::{self, AbsoluteOffset},
 };
-use jiff::SignedDuration;
 use sillok::local::api::Request;
 use sillok_core::client::Pane;
 
@@ -25,9 +24,15 @@ impl App {
 
     /// Reset keyset navigation on a scope change.
     pub fn navigate(&mut self, intent: Ui) -> Task<Message> {
+        let turning = matches!(
+            intent,
+            Ui::FirstPage | Ui::PageSize(_) | Ui::Next | Ui::Previous
+        );
+        if turning && !self.turn(&intent) {
+            return Task::none();
+        }
         self.error = None;
         self.search_revision += 1;
-        let mut reset = true;
         let inspect_day = self.query.pane == Pane::Insights
             && matches!(intent, Ui::Date(_))
             && self.size.width < 820.;
@@ -123,52 +128,35 @@ impl App {
                     self.report_end = Some(self.query.date);
                 }
                 self.query.date = day;
-                if self.query.pane != Pane::Journal {
+                if !matches!(self.query.pane, Pane::Journal | Pane::Upcoming) {
                     self.query.pane = Pane::Today;
                 }
             }
             Ui::Day(delta) => {
-                self.query.date = match self
-                    .query
-                    .date
-                    .checked_add(SignedDuration::from_hours(24 * i64::from(delta)))
-                {
-                    Ok(value) => value,
-                    Err(_) => return self.fail("Date is outside the supported range."),
+                self.query.date = match super::dates::step(self.query.date, i64::from(delta)) {
+                    Some(value) => value,
+                    None => return self.fail("Date is outside the supported range."),
                 };
             }
             Ui::Today => {
                 self.query.only = None;
                 self.report_end = None;
                 self.query.date = self.today();
-                if self.query.pane != Pane::Journal {
+                if !matches!(self.query.pane, Pane::Journal | Pane::Upcoming) {
                     self.query.pane = Pane::Today;
                 }
             }
-            Ui::InsightDays(days) => self.days = days.clamp(1, 366),
-            Ui::Next => {
-                let Some(next) = self.page.as_ref().and_then(|p| p.next) else {
-                    return Task::none();
-                };
-                if self.cursors.len() == 32 {
-                    self.cursors.remove(0);
-                }
-                self.cursors.push(self.query.after);
-                self.query.after = Some(next);
-                reset = false;
+            Ui::InsightDays(days) => {
+                self.days = days.clamp(1, 366);
             }
-            Ui::Previous => {
-                self.query.after = match self.cursors.pop() {
-                    Some(cursor) => cursor,
-                    None => None,
-                };
-                reset = false;
-            }
+            Ui::FirstPage | Ui::PageSize(_) | Ui::Next | Ui::Previous => {}
             _ => return Task::none(),
         }
-        if reset {
-            self.cursors.clear();
-            self.query.after = None;
+        if !turning {
+            self.first_page();
+            if !matches!(intent, Ui::Chore(_) | Ui::Date(_)) {
+                self.chore_index = 0;
+            }
         }
         self.panel = if inspect_day {
             Panel::Timeline
@@ -202,6 +190,9 @@ impl App {
 
     /// Drawer and sheet navigation remains usable at narrow widths.
     pub fn panel(&mut self, panel: Panel) -> Task<Message> {
+        if panel == Panel::Bulk {
+            self.parents.clear();
+        }
         self.panel = panel;
         self.error = None;
         match panel {
@@ -237,6 +228,9 @@ impl App {
         if self.error.take().is_some() {
             return Task::none();
         }
+        if self.parents.open && matches!(self.panel, Panel::Editor | Panel::Bulk) {
+            return self.parent_event(super::parents::Pick::Toggle);
+        }
         match self.panel {
             Panel::Reminders => {
                 self.reminders = None;
@@ -252,6 +246,9 @@ impl App {
                     self.panel = Panel::Main;
                 }
             }
+            Panel::Organize if self.organizer.parent_search.is_some() => {
+                self.organizer.parent_search = None
+            }
             Panel::Snooze => self.return_from_delay(),
             Panel::ConfirmDelete => self.panel = Panel::Editor,
             Panel::Main if self.search.is_some() => return self.navigate(Ui::Clear),
@@ -260,6 +257,7 @@ impl App {
                 self.panel = Panel::Main;
                 if self.editor.as_ref().is_none_or(|e| !e.dirty) {
                     self.editor = None;
+                    self.load_fields();
                     self.history.clear();
                 }
                 return self.flush();

@@ -13,7 +13,6 @@ use sillok_core::{
     policy::Class,
 };
 use sillok_forms::edit::{Creation, Editor, Field};
-use uuid::Uuid;
 
 impl App {
     /// Keep an unfinished editor reachable across navigation.
@@ -71,13 +70,13 @@ impl App {
         self.selected = Some(key);
         self.history.clear();
         self.editor = None;
-        self.more_history = false;
+        self.load_fields();
         self.panel = Panel::Editor;
         self.more_schedules = false;
         self.error = None;
         Task::batch([
             self.call(Job::InspectItem(key), Request::Detail(key)),
-            self.history_page(key, false),
+            self.history_page(key, super::history::Turn::First),
         ])
     }
 
@@ -85,18 +84,9 @@ impl App {
     pub fn show_editor(&mut self) -> Task<Message> {
         self.motion.begin(None, self.preferences.reduce_motion);
         self.panel = Panel::Editor;
+        self.load_fields();
         self.preview();
-        operation::focus("title")
-    }
-
-    /// Keep at most two history pages resident.
-    pub fn history_page(&self, key: Ref, more: bool) -> Task<Message> {
-        let before = if more {
-            self.history.last().map(|entry| entry.0)
-        } else {
-            None
-        };
-        self.call(Job::History(key, more), Request::History { key, before })
+        Task::batch([operation::focus("title"), self.find_parents()])
     }
 
     /// A background write cannot replace an in-progress form.
@@ -167,6 +157,7 @@ impl App {
             Some(value) => value,
             None => return Task::none(),
         };
+        let reset = matches!(input, Ui::Target(_) | Ui::Copy(_) | Ui::KeepProposed);
         let mut preview = true;
         match input {
             Ui::Field(field, value) => {
@@ -271,22 +262,12 @@ impl App {
             _ => return Task::none(),
         }
         form.dirty = true;
+        if reset {
+            self.load_fields();
+        }
         if preview {
             self.preview();
         }
         self.changed()
-    }
-
-    /// ID-only operations are restricted to the currently visible archive.
-    pub fn choose_parent(&mut self, archive: Uuid, item: Uuid) -> Task<Message> {
-        if self
-            .editor
-            .as_ref()
-            .is_some_and(|form| form.key.archive == archive)
-        {
-            self.edit(Ui::Move(Some(item)))
-        } else {
-            self.fail("Choose a parent in this archive.")
-        }
     }
 }

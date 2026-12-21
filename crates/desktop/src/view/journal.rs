@@ -33,7 +33,7 @@ pub(super) fn tabs(app: &App) -> View<'_> {
     bar = bar
         .push(space::horizontal())
         .push(glyph(icon::chevron_left(), "Previous day", Ui::Day(-1)))
-        .push(labelled(date, Ui::Today, Kind::Muted))
+        .push(labelled(date, super::dates::agenda(), Kind::Muted))
         .push(glyph(icon::chevron_right(), "Next day", Ui::Day(1)));
     bar.wrap().vertical_spacing(5).into()
 }
