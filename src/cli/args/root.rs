@@ -40,7 +40,7 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub full: bool,
 
-    /// When the work happened: RFC 3339, or YYYY-MM-DDTHH:MM[:SS] in --tz.
+    /// When the work happened, in RFC 3339 or local YYYY-MM-DDTHH:MM with optional seconds in --tz.
     #[arg(long, global = true)]
     pub at: Option<String>,
 

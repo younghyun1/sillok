@@ -4,7 +4,7 @@
 
 Sillok combines a daily task list, recurring reminders and a work journal. Today opens beside a timeline of planned and actual activity. Keep Personal, Work and shared lists in separate archives, then use categories and saved views to read them together. The name comes from the Joseon *sillok*, chronicles that recorded what happened, when and why.
 
-**Sillok 2.0.0** is a source release. Start with a copy of your data. The [security and recovery paths](docs/architecture/be/security.md) still need independent review. Desktop targets Linux, macOS and Windows. Android 17, iOS and the browser are available as previews. See the [verification record](docs/planning/v2-release.md) for platform coverage, signing and remaining checks. Before upgrading from 1.2.0, [read the migration notes](#upgrading-from-120).
+[**Sillok 2.0.0**](https://github.com/younghyun1/sillok/releases/tag/v2.0.0) is a source release. Start with a copy of your data. The [security and recovery paths](docs/architecture/be/security.md) still need independent review. Desktop targets Linux, macOS and Windows. Android 17, iOS and the browser are available as previews. See the [verification record](docs/planning/v2-release.md) for platform coverage, signing and remaining checks. Before upgrading from 1.2.0, [read the migration notes](#upgrading-from-120).
 
 ## Start a small routine
 
@@ -14,11 +14,11 @@ Open **Insights → Chore check-ins** to see which days went by without a check-
 
 ![Sillok showing two weeks of check-ins for five chores, with gaps marked by crosses](docs/design/fe/check-ins-linux.png)
 
-See the [calendar for one chore](docs/design/fe/chore-linux.png) or [the four-week view on a phone](docs/design/fe/chore-web-phone.png).
+[Try six weeks of example check-ins](docs/design/fe/README.md#try-the-calendar-with-example-data) without waiting for your own history to accumulate. See the [calendar for one chore](docs/design/fe/chore-linux.png) or [the four-week view on a phone](docs/design/fe/chore-web-phone.png).
 
 ## Try the desktop
 
-Use a checkout of the `v2.0.0` tag. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl, Make and your platform's development libraries. Linux needs pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
+Use a checkout of the `v2.0.0` tag or extract the [source archive](https://github.com/younghyun1/sillok/releases/download/v2.0.0/sillok-2.0.0-source.tar.gz). [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl, Make and your platform's development libraries. Linux needs pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
 
 ### Build for this machine
 

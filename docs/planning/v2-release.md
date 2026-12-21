@@ -2,6 +2,14 @@
 
 The [2.0.0 tag](https://github.com/younghyun1/sillok/tree/v2.0.0) contains the clients, local helper, relay, deployment tools and source tests. Read the [changelog](../../CHANGELOG.md) and use a separate profile or an independent copy before upgrading. Verification used development builds and disposable profiles. Signed installers, an independent security review and the full [usability study](sillok-2.0.md#verification-matrix) remain open.
 
+## Published files
+
+The [source archive](https://github.com/younghyun1/sillok/releases/download/v2.0.0/sillok-2.0.0-source.tar.gz) expands to the 1,051 tracked files at [0c71cf2](https://github.com/younghyun1/sillok/commit/0c71cf2594b4ac26a98d3c048e82b05c18d5ab99). Two independent archive runs produced SHA-256 `bc184228fe0940551b531730a438749777f13a29b37b751a789524946f67319d`. The [checksum file](https://github.com/younghyun1/sillok/releases/download/v2.0.0/SHA256SUMS) covers this archive only. GitHub also generates its own archives. A checksum comparison requires a trusted reference.
+
+A fresh public download matched the local source archive byte for byte. All eight crate downloads matched the local package digests and the same Git commit. An isolated installation of [sillok](https://crates.io/crates/sillok/2.0.0) and [sillok-helper](https://crates.io/crates/sillok-helper/2.0.0) created, locked and reopened a vault. The installed CLI upgraded the original 1.2.0 test data, including the committed WAL-only entry. All 12 events and the day, query and tree outputs matched the original bytes.
+
+The extracted tree passed the 352 default workspace tests with an empty target directory and Cargo network access disabled after dependencies had been cached. Its desktop passed the Linux accessibility checks. A disposable profile written by 2.0.0-alpha.1 opened with the new helper, returned byte-identical query output and retained a second encrypted entry after a lock and reopen.
+
 ## What passed
 
 | Area | Evidence | Boundary |
@@ -17,6 +25,7 @@ The [2.0.0 tag](https://github.com/younghyun1/sillok/tree/v2.0.0) contains the c
 | Swift | Seven host XCTest cases passed against regenerated UniFFI bindings. | The Linux package excludes SwiftUI, Apple notification delegates, Keychain and AlarmKit. |
 | Browser | Eleven unit tests and 34 applicable Playwright cases passed. The application contributed six Chromium, five Firefox and five WebKit checks. The synthetic demo contributed six for each engine. | Chromium exercised account enrollment and MFA. WebKit used a compatible disposable listener. Actual Safari, Edge and installed mode still need validation. |
 | Relay | Private TLS over Unix sockets, client acknowledgements, authenticated SSE and WebTransport, fallback under blocked UDP, QUIC port rebinding and replay after restart. Previous deployment checks covered standalone Linux, Compose, PostgreSQL 18 and 19 and optional Valkey. | [SSE over HTTP/2](../architecture/be/performance.md) remains the default. QUIC and WebTransport are optional. |
+| Linux reminders | Two helpers completed 24 private notification drills over HTTP/2 SSE, SSE over a Unix socket and QUIC. A local snooze kept the peer alert active. Done closed it. Both histories agreed after every trial. | Private D-Bus notification hosts on loopback. This does not measure a phone network or the system notification center. |
 | Push | APNs and FCM request construction, provider-independent registration validation, opt-in Compose profiles and startup with synthetic credentials | No provider messages sent. External credentials, live delivery, cancellation and permission changes still need device evidence. |
 | Server recovery | A shared two-account restore recovered an earlier Git revision, enforced the owner fence and reconciled an encrypted suffix. A separate PostgreSQL 19 run recovered both escrowed secrets. SSH host pinning, writer replacement, rollback refusal, bounded historical fetches and no-change suppression passed. | The new reader also verified a scheduled snapshot from the previous writer in an isolated PostgreSQL 19 cluster. Recheck a new writer after installation. |
 

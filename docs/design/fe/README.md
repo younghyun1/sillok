@@ -6,6 +6,26 @@ Open Today with the current date, an actionable list and a slim timeline. A pers
 
 The examples on this page use disposable data. The desktop uses [iced](../../../crates/desktop/src/view/shell.rs), the browser uses [Solid and a WASM worker](../../../platform/web/src/frame.tsx), and [SwiftUI](../../../platform/ios/Sillok/Root.swift) and [Compose](../../../platform/android/app/src/main/kotlin/dev/cyh/sillok/Root.kt) provide the mobile interfaces. Keep dates, permissions and action semantics in the shared Rust model.
 
+## Try the calendar with example data
+
+The [sample profile](../../../crates/lab/src/local.rs) includes six weeks of check-ins, skips and gaps. It uses a public test password. Leave your personal data and accounts out of the sample. These Bash commands use a new private directory for each run and keep the store selection inside a subshell. Run them at the repository root on Linux or macOS with the [desktop prerequisites](../../../README.md#try-the-desktop).
+
+```bash
+(
+  set -eu
+  umask 077
+  cargo build --locked -p sillok -p sillok-desktop -p sillok-helper -p sillok-lab
+  sample=$(target/debug/sillok-lab demo "${TMPDIR:-/tmp}")
+  test -n "$sample" && test -f "$sample/tasks.db" || exit 1
+  printf 'Sample directory %s\n' "$sample"
+  export SILLOK_STORE="$sample/tasks.db" SILLOK_AUTOSYNC=0 SILLOK_SKILL_AUTOUPDATE=0
+  printf '%s\n' 'Only synthetic test rows in this local cluster' | target/debug/sillok --password-stdin vault unlock
+  target/debug/sillok-desktop
+)
+```
+
+Open **Insights**, choose **Take a walk outside**, then try **Last gap**. Inspect the timeline, go back and choose **Open today**. Finish one scheduled time and try Undo. Choose **Lock vault** before closing the sample. The temporary directory printed by the command contains the sample and can then be discarded.
+
 ## Information and actions
 
 | Surface | Primary action | What must stay visible |
