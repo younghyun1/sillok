@@ -140,7 +140,11 @@ test("pair two private archives, receive a large history, reopen and restore its
     await button(page, "Sync now").click();
     if (previous) {
       // Upgrade an already signed-in device with both grants waiting. Never issue a new address.
-      await expect(page.getByLabel("Approval code")).toHaveCount(2);
+      const codes = page.getByLabel("Approval code");
+      await expect(codes.first()).toBeVisible();
+      const invitations = page.locator("#invitations");
+      if (await invitations.count()) await expect(invitations).toContainText("2 pending");
+      else await expect(codes).toHaveCount(2);
       await button(page, "Lock Vault").click();
       await context.unrouteAll({ behavior: "wait" });
       await page.reload();

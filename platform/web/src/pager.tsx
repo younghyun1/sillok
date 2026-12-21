@@ -5,7 +5,7 @@ import { Icon } from "./ui.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
 type Props = {
-  name: string; number: number; pages: number;
+  name: string; caption?: string; number: number; pages: number;
   jump: (number: number) => void;
   size?: number; keys?: boolean; busy?: boolean;
   resize?: (limit: number) => void;
@@ -40,6 +40,7 @@ export function Pager(props: Props) {
 
   return <nav ref={node => { rail = node; }} class="pager numbered"
     aria-label={props.name} aria-busy={props.busy ? "true" : "false"}>
+    <Show when={props.caption}><span class="branch-label">{props.caption}</span></Show>
     <Show when={props.size !== undefined}>
       <label class="page-size"><select aria-label="Items per page" value={props.size} disabled={props.busy}
         onChange={event => props.resize?.(Number(event.currentTarget.value))}>

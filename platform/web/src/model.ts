@@ -28,7 +28,11 @@ export type ParentLookup = {
 };
 type ParentLabel = { id: string; title: string; completed: boolean };
 export type Parents = { selected: ParentLabel | null; items: ParentLabel[]; next: ParentCursor | null; pagination?: Pagination };
+export type Branch = { key: Ref; number: number };
+export type Outline = { expanded: Branch[] };
+export type OutlineNode = { depth: number; children: number; page?: Pagination };
 export type Query = {
+  outline?: Outline | null;
   area?: "summary" | "notes" | "history";
   pane: Pane; date: string; zone: string; archive: string | null; text: string; category: string | null;
   view: Ref | null; only?: Ref | null; parent: Ref | null; after: Cursor | null; limit: number; number?: number;
@@ -45,6 +49,8 @@ export type Summary = {
 };
 export type Card = {
   section?: string;
+  parent_title?: string;
+  node?: OutlineNode;
   key: Ref; version: string; title: string; icon: string; accent: number | null; due: string | null;
   objective: boolean; completed: boolean; status: Status; trashed: boolean; recurring: boolean; scheduled: boolean;
   amount: number; editable: boolean; next: Occasion | null; updated: number; alert: boolean; muted: boolean;

@@ -38,7 +38,6 @@
   flex: 1; min-width: 0; justify-content: space-between; text-align: start; min-height: 2.875rem;
   padding: .4rem .25rem; font-size: .9375rem; font-weight: 455;
 }
-.row-open:focus-visible .ellipsis { white-space: normal; overflow-wrap: anywhere; }
 .tick { padding: .5rem; min-width: 2.25rem; }
 .tick span {
   width: 1.0625rem; height: 1.0625rem; border-radius: 50%; border: 1.5px solid var(--edge);

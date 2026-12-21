@@ -2,7 +2,9 @@ import { createContext, createEffect, createSignal, lazy, Loading, onSettled, Sh
 import { createRouter, hashHistory } from "@solidjs/router";
 import type { Client } from "./client.ts";
 import { focusList, retainRow, sizes, type Turn } from "./paging.ts";
-import type { Card, Creation, Draft, Occasion, Outcome, Page, Patch, Query, Ref, State } from "./model.ts";
+import { firstPage } from "./hierarchy.ts";
+import { preferences } from "./preferences.ts";
+import type { Card, Creation, Draft, Occasion, Outcome, Outline, Page, Patch, Query, Ref, State } from "./model.ts";
 import { civil, initial, nowTime, today, zone } from "./calendar.ts";
 import { demo } from "./messages.ts";
 import { explain } from "./ui.tsx";
@@ -25,9 +27,6 @@ export type SessionProps = {
   lock: (reason?: string, broadcast?: boolean) => void;
 };
 type Toast = { text: string; undo?: () => Promise<unknown>; failed?: boolean };
-type Theme = "system" | "dark" | "light" | "contrast";
-type Preferences = { theme: Theme; compact: boolean; reduce: boolean; quiet: boolean };
-const defaults: Preferences = { theme: "system", compact: false, reduce: false, quiet: false };
 const Context = createContext<ReturnType<typeof createWorkspace>>();
 export const useWorkspace = () => useContext(Context);
 
@@ -45,8 +44,6 @@ function createWorkspace(props: SessionProps) {
   const [session, setSession] = createSignal(demo ? "example" : props.readonly ? "read_only" : "local");
   const [form, setForm] = createSignal<Draft>();
   const [manager, setManager] = createSignal(false);
-  const [loaded, setLoaded] = createSignal(false);
-  const [prefs, setPrefs] = createSignal<Preferences>(defaults);
   const [refresh, setRefresh] = createSignal(0);
   const [saved, setSaved] = createSignal<Draft>();
   const [selected, setSelected] = createSignal<Card[]>([]);
@@ -73,6 +70,7 @@ function createWorkspace(props: SessionProps) {
   }
   const key = (item: string) => ({ archive: props.initial.personal, item });
   const prefKey = key("15508459-1b2c-4511-90fb-41125051868a");
+  const { prefs, loaded, appearance, loadPreferences } = preferences(client, prefKey, props.readonly, fail);
   const draftKey = key("5a5f6752-0902-478d-a44e-401ce4756772");
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let lastDay = today();
@@ -134,8 +132,9 @@ function createWorkspace(props: SessionProps) {
         row.key.archive === card.key.archive && row.key.item === card.key.item && row.version === card.version)));
     } catch (error) {
       if (number === revision) {
-        if (moving && loadedQuery) setQuery(loadedQuery);
+        if ((moving || pending) && loadedQuery) setQuery(loadedQuery);
         else setPage(undefined);
+        pending = undefined;
         moving = false;
         fail(error);
       }
@@ -144,7 +143,7 @@ function createWorkspace(props: SessionProps) {
     }
   }
 
-  function filter(input: Partial<Query>): void {
+  function filter(input: Partial<Query>, flat = prefs().flatList): void {
     pending = undefined;
     if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
     if (input.only !== undefined && input.only !== query().only) setPage(undefined);
@@ -152,7 +151,15 @@ function createWorkspace(props: SessionProps) {
     moving = false;
     if (input.archive !== undefined || input.text !== undefined || input.category !== undefined ||
         input.view !== undefined || input.parent !== undefined) setChorePage(1);
-    setQuery(old => ({ ...old, ...input, after: null, number: 1 }));
+    setQuery(old => firstPage(old, input, flat));
+  }
+
+  function disclose(outline: Outline, fallback?: string): void {
+    if (!query().outline || query() !== loadedQuery || selecting() || busy() || form() || moving) return;
+    const focus = document.activeElement?.id || fallback;
+    const scroll = document.getElementById("content")?.scrollTop ?? 0;
+    pending = { query: query(), choosing: false, selected: [], scroll, ...(focus ? { focus } : {}) };
+    setQuery(old => ({ ...old, outline }));
   }
 
   function jump(number: number, limit = query().limit): boolean {
@@ -163,7 +170,7 @@ function createWorkspace(props: SessionProps) {
         (number === position.number && limit === input.limit)) return false;
     pending = undefined;
     moving = true;
-    setQuery({ ...input, after: null, number, limit });
+    setQuery({ ...input, after: null, number, limit, outline: input.outline ? { expanded: [] } : null });
     return true;
   }
 
@@ -234,11 +241,6 @@ function createWorkspace(props: SessionProps) {
     setSaved(draft);
   }
 
-  function appearance(next: Preferences): void {
-    setPrefs(next);
-    if (!props.readonly) void client.request("draft", { key: prefKey, content: JSON.stringify(next) }).catch(fail);
-  }
-
   createEffect(() => ({ input: query(), version: refresh() }), ({ input }) => { void snapshot(input); });
   // Recompute a visible schedule on the next slot or local midnight. Hidden tabs have no view timer.
   const [foreground, setForeground] = createSignal(!document.hidden);
@@ -267,10 +269,7 @@ function createWorkspace(props: SessionProps) {
     client.update = reload;
     client.status = setSession;
     void client.request("resume", draftKey).then(d => { if (d) setSaved(JSON.parse(d.content) as Draft); }).catch(fail);
-    void client.request("resume", prefKey).then(d => {
-      if (d) setPrefs({ ...defaults, ...JSON.parse(d.content) as Preferences });
-      setLoaded(true);
-    }).catch(fail);
+    loadPreferences();
     return () => {
       ++revision;
       ++request;
@@ -281,7 +280,7 @@ function createWorkspace(props: SessionProps) {
 
   return { client, sync, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
     range, setRange, through, setThrough,
-    query, filter, turn, jump, chorePage, setChorePage, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
+    query, filter, turn, jump, disclose, chorePage, setChorePage, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
     act, snooze, setSnooze, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
 

@@ -6,6 +6,11 @@
 .workspace > main > .agenda { flex: 1 0 auto; }
 .agenda .list-view { align-self: stretch; display: flex; flex-direction: column; overflow-anchor: none; }
 .list-view > .pager { position: sticky; bottom: 0; background: var(--canvas); z-index: 2; border-top: 1px solid var(--line); margin-top: auto; }
+/* The list pager is sticky. Leave its controls clickable while a save or undo is announced. */
+.workspace > main:has(.list-view > .pager) + .toast { bottom: calc(6.625rem + env(safe-area-inset-bottom)); }
+@media (min-width: 72rem) {
+  .workspace > main:has(.list-view > .pager) + .toast { bottom: calc(4.125rem + env(safe-area-inset-bottom)); }
+}
 .list-view .task { scroll-margin-block: 6rem 7rem; }
 .list-view .group-title .count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .page-buttons { flex-wrap: wrap; justify-content: center; margin-inline-start: auto; }

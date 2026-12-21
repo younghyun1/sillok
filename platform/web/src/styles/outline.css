@@ -1,0 +1,57 @@
+/* The layout switch and the collapse action keep their width across page and disclosure changes. */
+.task-layout { display: flex; gap: .25rem; align-items: center; }
+.task-layout .segments button { min-width: 5rem; padding-inline: .5rem; gap: .375rem; }
+.task-layout > button:disabled { opacity: .35; }
+.task-label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; gap: .125rem; }
+.parent-context {
+  display: flex; align-items: center; gap: .25rem; min-width: 0; font-size: .75rem; color: var(--soft);
+}
+.parent-context .ellipsis { min-width: 0; }
+.task .parent-context > svg, .branch-toggle svg { flex: none; }
+.task[data-depth] { --step: 1.375rem; --level: 0; --gutter: 3rem; }
+.task[data-depth="1"] { --level: 1; }
+.task[data-depth="2"] { --level: 2; }
+.task[data-depth="3"] { --level: 3; }
+.task[data-depth="4"] { --level: 4; }
+.task[data-depth="5"] { --level: 5; }
+.task[data-depth="6"] { --level: 6; }
+.branch-gutter {
+  position: relative; margin-inline-start: calc(var(--step) * var(--level));
+  display: flex; flex: none; min-width: var(--gutter); color: var(--soft); justify-content: center;
+}
+.branch-gutter > svg {
+  position: absolute; inset-inline-end: calc(100% + .0625rem); top: 50%; translate: 0 -50%; color: var(--edge);
+}
+:dir(rtl) .branch-gutter > svg, :dir(rtl) .branch-toggle[aria-expanded="false"] svg { transform: scaleX(-1); }
+.branch-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.task .branch-toggle {
+  min-height: 2rem; padding: .1875rem; min-width: var(--gutter); gap: .0625rem;
+  font-size: .8125rem; font-variant-numeric: tabular-nums; color: var(--accent);
+}
+.task .branch-toggle[aria-expanded="true"] { background: var(--tint); }
+.task .branch-toggle:not(:disabled):hover { background: var(--hover); }
+.task:has(.branch-toggle[aria-expanded="true"]) .title-line { font-weight: 620; }
+.task:has(.branch-pages) { flex-wrap: wrap; }
+.branch-pages { flex: 1 0 100%; min-width: 0; container-type: inline-size; }
+.branch-pages .branch-label { padding-inline-start: .75rem; color: var(--soft); grid-column: 1; }
+.branch-pages > .pager { background: transparent; padding-block: .125rem .375rem; }
+.branch-pages .page-buttons button { height: 2rem; min-height: 2rem; }
+@container (max-width: 40rem) {
+  .task[data-depth] { --step: .875rem; --gutter: 2.625rem; }
+  .task .row-open { flex-direction: column; align-items: start; gap: .25rem; }
+  .task-context { flex-wrap: wrap; gap: .375rem .625rem; max-width: 100%; }
+  .task-context .time { min-width: 0; }
+  .task .title-line .ellipsis { overflow-wrap: anywhere; white-space: normal; }
+  .branch-pages .page-jump, .branch-pages .branch-label { display: none; }
+}
+@container (max-width: 24rem) {
+  .task-layout .segments button { min-width: 3.5rem; padding-inline: .375rem; }
+  .task-layout .segments svg { display: none; }
+  .task[data-depth] { --step: .6875rem; }
+  .branch-gutter { margin-inline-start: calc(var(--step) * min(4, var(--level))); }
+  .task[data-depth] .square { min-width: 1.875rem; padding-inline: .125rem; }
+  .group-title { flex-wrap: wrap; gap: .25rem; }
+}
+@media (hover: none) {
+  .task .branch-toggle, .task-layout button { min-height: 2.75rem; }
+}

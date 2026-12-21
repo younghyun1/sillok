@@ -52,6 +52,10 @@ In browser Settings, choose **Sync now** and paste the verification code under *
 
 ## Lists and editors
 
+**All tasks** and **History → All items** open in **Outline**. Select the arrow and count beside a task to reveal its direct subtasks. The number counts children visible in this view. A completed parent can leave its open children at the top level in All tasks. **List** shows every matching item in its usual order with the parent name underneath. The layout choice applies to both views on this device.
+
+Numbered pages in Outline count top-level tasks. Expanding a branch keeps that page in place. Each branch shows eight children at a time with its own page controls. Up to 16 branches can be open on the current page. **Collapse all** closes them together. Changing the main page or filter clears the open branches. Searches, saved groups and calendar lists keep matching children visible independently of their parents.
+
 Desktop and browser lists show numbered pages. Choose a number, use the first, previous, next or last controls, or enter a page and press Enter. The active number stays visible. Changing the filter or page size starts at page one. Search remembers the original position. The page size options are 16, 32, 48, 64 and 128. Chores and parent pickers show up to six choices. Activity on a single item pages independently.
 
 Keep rows mounted during each read. Hold navigation in place on short pages, including during background refresh. Reserve space for edge controls while disabled. Page numbers and buttons should use consistent widths. Preserve the first visible item during a refresh when possible. An explicit jump starts at the top of the new page.
@@ -133,6 +137,7 @@ Use Ctrl on Linux and Windows and Cmd on macOS. Browser and OS shortcuts can tak
 | Shift+Space in the browser | Select rows. In selection mode Space toggles selection. |
 | Ctrl+Z | Undo the eligible action shown in the confirmation. Keep text editing undo local to the field. |
 | Escape | Dismiss the active layer, search or selection |
+| Right, Left in Outline | Expand or enter the first child, collapse or return to the parent |
 | Page Up, Page Down | Previous or next list page, or change month inside the date picker |
 | Arrow keys in a date picker | Left and right move one day. Up and down move one week. Enter selects and Escape cancels. |
 | Ctrl+Enter | Save an edit. Plain Enter in Body starts a new line. |
