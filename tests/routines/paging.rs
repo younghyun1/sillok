@@ -99,6 +99,7 @@ fn today_paginates_across_sections_and_preserves_completed_activity() -> Result<
         only: None,
         after: None,
         number: None,
+        outline: None,
         limit: 3,
     };
     let count = expected.len() as u32;

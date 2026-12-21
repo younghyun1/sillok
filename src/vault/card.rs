@@ -41,9 +41,16 @@ pub(super) fn decode(row: &Row<'_>) -> Result<Card, Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let parent = match row.get(7) {
+    let parent_title: Option<String> = match row.get(18) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
+    };
+    let parent = match parent_title {
+        Some(_) => match row.get(7) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        },
+        None => None,
     };
     let objective = match row.get(8) {
         Ok(value) => value,
@@ -102,6 +109,8 @@ pub(super) fn decode(row: &Row<'_>) -> Result<Card, Error> {
         accent,
         due,
         parent,
+        parent_title,
+        node: None,
         objective,
         completed,
         trashed,

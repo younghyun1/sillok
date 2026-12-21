@@ -65,6 +65,9 @@ pub mod migration;
 mod mirror;
 mod numbered;
 pub mod outcomes;
+mod outline;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod outline_tests;
 pub mod page;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod paging_tests;

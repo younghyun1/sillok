@@ -63,6 +63,13 @@ pub(super) fn collect(
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        // The continuation belongs to the last root. Expanded rows share the same schedule read.
+        if let Some(outline) = &query.outline {
+            batch = match super::outline::attach(vault, query, outline, batch) {
+                Ok(value) => value,
+                Err(error) => return Err(error),
+            };
+        }
         let schedules = match range::fetch(&vault.conn, &batch, span, vault.account) {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -122,7 +129,7 @@ pub(super) fn collect(
             .items
             .extend(batch.into_iter().filter(|c| visible(c, query)));
         if result.next.is_none()
-            || result.items.len() == target
+            || result.items.len() >= target
             || (attempts == 8 && query.number.is_none())
         {
             break;

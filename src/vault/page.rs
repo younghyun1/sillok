@@ -8,14 +8,20 @@ use sillok_core::client::{Card, Cursor, Page, Pane, Query};
 use uuid::Uuid;
 
 pub(super) const COLUMNS:&str="SELECT item_archive_id,item_id,item_version,item_title,item_icon,item_accent,item_due,
-    CASE WHEN EXISTS(SELECT 1 FROM item p WHERE p.item_archive_id=item.item_archive_id AND p.item_id=item.item_parent_id AND p.item_reason IS NULL)
-    THEN item_parent_id END,item_kind='objective',item_status='completed',item_reason IS NOT NULL,
+    item_parent_id,item_kind='objective',item_status='completed',item_reason IS NOT NULL,
     coalesce(schedule_frequency<>'once',0),item_updated_ms,coalesce(preference_enabled,0),muted_item_id IS NOT NULL,coalesce(schedule_enabled,0),
-    member_role IN ('editor','owner'),item_status";
+    member_role IN ('editor','owner'),item_status,
+    (SELECT substr(p.item_title,1,96) FROM item p WHERE p.item_archive_id=item.item_archive_id
+     AND p.item_id=item.item_parent_id AND p.item_reason IS NULL)";
 
 impl Vault {
     /// A response has one consistent local generation, including the outbox and timeline.
     pub fn page(&self, query: &Query, now: Timestamp) -> Result<Page, Error> {
+        if let Some(outline) = &query.outline
+            && (!query.supports_outline() || !outline.valid())
+        {
+            return Err(sillok_core::Error::Invalid("task outline").into());
+        }
         let generation = match self.generation() {
             Ok(value) => value,
             Err(error) => return Err(error),

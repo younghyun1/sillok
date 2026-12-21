@@ -73,6 +73,9 @@ pub struct Query {
     /// Opt in to exact page numbers for interactive lists. Cursor-only readers pay no count cost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u32>,
+    /// A missing outline keeps the original chronological list and cursor contract.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<crate::outline::Outline>,
     pub limit: u16,
 }
 
@@ -104,6 +107,11 @@ pub struct Card {
     pub accent: Option<u32>,
     pub due: Option<Date>,
     pub parent: Option<Uuid>,
+    /// A bounded, authorized label for a parent outside the visible branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<crate::outline::Node>,
     pub objective: bool,
     pub completed: bool,
     pub status: crate::task::Status,

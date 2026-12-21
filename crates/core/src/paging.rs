@@ -21,6 +21,7 @@ impl Query {
             only: None,
             after: None,
             number: None,
+            outline: None,
             limit: 48,
         }
     }

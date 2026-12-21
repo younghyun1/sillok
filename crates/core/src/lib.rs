@@ -6,6 +6,7 @@ pub mod analytics;
 pub mod chores;
 pub mod empty;
 pub mod error;
+pub mod outline;
 pub mod policy;
 pub mod schedule;
 pub mod task;

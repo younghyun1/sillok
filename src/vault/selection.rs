@@ -35,7 +35,7 @@ pub(super) enum Projection {
 }
 
 /// The category traversal is scoped even if another archive uses an identical UUID.
-const CATEGORY:&str="EXISTS(SELECT 1 FROM item_category WHERE item_category_archive_id=item_archive_id AND item_category_item_id=item_id
+pub(super) const CATEGORY:&str="EXISTS(SELECT 1 FROM item_category WHERE item_category_archive_id=item_archive_id AND item_category_item_id=item_id
     AND item_category_category_id IN (WITH RECURSIVE children(node) AS (SELECT ? UNION ALL SELECT category_id FROM category JOIN children
         ON category_parent_id=node AND category_archive_id=item_archive_id) SELECT node FROM children))";
 
@@ -104,6 +104,9 @@ impl Selection {
             ),
             Pane::All => sel.sql.push_str(" AND item_status<>'completed'"),
             _ => {}
+        }
+        if query.outline.is_some() {
+            super::outline::roots(&mut sel, query);
         }
         Ok(sel)
     }
