@@ -12,7 +12,7 @@ Use this job to recover the entire Sillok database, including shared lists. It r
 | Deployment | Preserve the HTTPS origin, software version, SQL scripts, OS account mapping and infrastructure configuration. Reissue TLS and provider credentials separately. |
 | Device-only data, unsubmitted edits and archive decryption keys | Independent client backups, device recovery material and trusted devices |
 
-Keep encrypted base backups and continuous WAL archiving for point-in-time recovery. Logical dumps exclude cluster-wide roles, operating system files, caches and changes made after the snapshot. A successful upload does not establish that the service can be recovered. Perform the isolated restore below before relying on this job. The preview still needs independent security review.
+Keep encrypted base backups and continuous WAL archiving for point-in-time recovery. Logical dumps exclude cluster-wide roles, operating system files, caches and changes made after the snapshot. A successful upload does not establish that the service can be recovered. Perform the isolated restore below before relying on this job. The backup protocol still needs independent security review.
 
 ## Prepare two offline recovery keys
 

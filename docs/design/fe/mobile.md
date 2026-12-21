@@ -26,7 +26,7 @@ gradle -p platform/android :app:assembleStandaloneDebug :app:assembleFcmDebug :a
 
 The [application](../../../platform/android/app/build.gradle.kts) requires API 37 and targets API 37. Packaged ABIs are arm64-v8a and x86_64. Standalone omits Firebase. The FCM variant reads the public Gradle properties `FIREBASE_PROJECT`, `FIREBASE_APP`, `FIREBASE_SENDER` and `FIREBASE_API_KEY`. Keep service credentials on the relay.
 
-Use an **isolated emulator** with the chosen serial in `ANDROID_SERIAL`. Installing with `-r` replaces the matching preview application and preserves its stored data. Instrumentation stops a running instance. The [five instrumented tests](../../../platform/android/app/src/androidTest/kotlin/dev/cyh/sillok/NativeTests.kt) use temporary profiles and unique Keystore aliases. They check key storage and malformed envelopes, encrypted backup and recovery, conflict review reminder handles across mute and reactivation, and the actual installed manifest for each delivery profile. They never submit a notification.
+Use an **isolated emulator** with the chosen serial in `ANDROID_SERIAL`. Installing with `-r` replaces the matching preview application and preserves its stored data. Instrumentation stops a running instance. The [six instrumented tests](../../../platform/android/app/src/androidTest/kotlin/dev/cyh/sillok/NativeTests.kt) use temporary profiles and unique Keystore aliases. They check key storage and malformed envelopes, encrypted backup and recovery, completion and Undo for a chore with multiple times, conflict review, reminder handles across mute and reactivation, and the actual installed manifest for each delivery profile. They never submit a notification.
 
 ```bash
 apk=platform/android/app/build/outputs/apk
@@ -40,11 +40,11 @@ done
 adb -s "$ANDROID_SERIAL" shell am start -W -n dev.cyh.sillok/.MainActivity
 ```
 
-Expect `OK (5 tests)` for each flavor. An API 37 x86_64 emulator with 16,384-byte pages passed this run. The application sets the secure-window flag. Inspect content using the accessible labels on the test device.
+Expect `OK (6 tests)` for each flavor. An API 37 x86_64 emulator with 16,384-byte pages passed this run. The application sets the secure-window flag. Inspect content using the accessible labels on the test device.
 
 ## Swift and iOS
 
-On Linux or macOS with a Swift toolchain, run `cargo run --locked -p sillok-pack -- test-swift`. This command regenerates the host bindings, stages [a local Swift package](../../../platform/ios/Bridge/Package.swift) and runs [the same XCTest cases](../../../platform/ios/Tests/NativeTests.swift) against the Rust library, including recovery, stale edits, notification reservations, sheet identity and date conversion. The test package contains the portable Swift sources. It does not link SwiftUI, Keychain, AlarmKit or notification delegates.
+On Linux or macOS with a Swift toolchain, run `cargo run --locked -p sillok-pack -- test-swift`. This command regenerates the host bindings, stages [a local Swift package](../../../platform/ios/Bridge/Package.swift) and runs [seven XCTest cases](../../../platform/ios/Tests/NativeTests.swift) against the Rust library, including multiple reminder times, completion, Undo, recovery, stale edits, notification reservations, sheet identity and date conversion. The test package contains the portable Swift sources. It does not link SwiftUI, Keychain, AlarmKit or notification delegates.
 
 For a device or simulator build, use Apple Silicon, Xcode with the iOS 26 SDK or newer and XcodeGen 2.49.1 or newer. Run `cargo run --locked -p sillok-pack -- ios` to stage the device and simulator archives, generate Swift bindings and artwork and generate `platform/ios/Sillok.xcodeproj`. Select the Sillok scheme and a dedicated destination. Run the test action before opening a synthetic profile. The [project](../../../platform/ios/project.yml) targets iOS 17 and weak-links AlarmKit. Device testing requires the correct team, application identifier and notification entitlements.
 

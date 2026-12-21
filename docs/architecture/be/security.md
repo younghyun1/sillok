@@ -1,6 +1,6 @@
 # Sillok security model
 
-This development preview still needs independent review. Use test data. The accounts service authenticates devices, stores encrypted changes and orders them. The devices decide whether a change can be decrypted and applied. A passkey can get a new installation as far as the device directory. Only an approved grant or a valid local restore makes an existing archive readable.
+The 2.0.0 source release still needs independent review. Evaluate it with test data or an independent copy. The accounts service authenticates devices, stores encrypted changes and orders them. The devices decide whether a change can be decrypted and applied. A passkey can get a new installation as far as the device directory. Only an approved grant or a valid local restore makes an existing archive readable.
 
 ## Assets and trust
 

@@ -12,6 +12,10 @@ Press Ctrl+Shift+N or Cmd+Shift+N on desktop, or choose **Add chore** in Insight
 
 Open **Insights → Chore check-ins** to see which days went by without a check-in. Choose a row to see every day in the range. A cross marks a gap, a half circle means partial and a hollow circle means there is still time today. Rest days, pauses and skips stay separate. **Last gap** opens the actual timeline for review. **Open today** lets you resume without filling in yesterday.
 
+![Sillok showing two weeks of check-ins for five chores, with gaps marked by crosses](docs/design/fe/check-ins-linux.png)
+
+See the [calendar for one chore](docs/design/fe/chore-linux.png) or [the four-week view on a phone](docs/design/fe/chore-web-phone.png).
+
 ## Try the desktop
 
 Use a checkout of the `v2.0.0` tag. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl, Make and your platform's development libraries. Linux needs pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.

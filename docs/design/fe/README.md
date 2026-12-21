@@ -24,7 +24,11 @@ Use [day and history semantics](../../architecture/be/day-views.md) when a chart
 
 Start with a small action tied to an existing cue. The new chore editor puts the schedule near the title, suggests “Stretch after breakfast” and shows the next week before saving. A reminder can reinforce a routine, but delivery depends on the operating system. Review [Todoist’s Today workflow](https://www.todoist.com/help/todoist/get-started/plan-your-day-with-the-today-view-UVUXaiSs) and [quick capture](https://www.todoist.com/help/todoist/features/use-task-quick-add-in-todoist-va4Lhpzz) when changing the distance from finding an item to recording it.
 
+The desktop editor offers individual fields for up to eight times. Pasting comma-separated times also works. Make a quick change to one time without retyping the others. On mobile use [the platform time picker](mobile.md). Check the weekday labels when switching cadence so a change of layout never moves a selected day.
+
 The [Loop calendar](https://loophabits.org/) and [Streaks](https://streaks.app/) show the value of making a routine visible over time. Sillok counts returns after a gap. A single missed opportunity need not erase earlier progress, and repeating an action in the same context can help it become habitual. See [UCL’s summary of the habit formation research](https://blogs.ucl.ac.uk/bsh/2012/06/29/busting-the-21-days-habit-formation-myth/). Avoid countdowns to a promised result, guilt prompts or automatic changes to a schedule.
+
+![Two weeks of dated chore check-ins and totals for the selected range on Linux](check-ins-linux.png)
 
 The overview places up to 14 recent days beside each title and names the period used for totals. On a narrow desktop the strip shrinks to seven days. Pick a row to open the full calendar, the schedule itself, today or the latest gap. Opening a day must never record a completion. The return control preserves the range. [Day semantics](../../architecture/be/day-views.md#chore-check-ins) define closed days, skips and quota deadlines.
 
@@ -37,6 +41,10 @@ The overview places up to 14 recent days beside each title and names the period 
 | Dot | An occurrence is ahead. |
 | Slash or two bars | Skipped or paused. |
 | Blank | No scheduled opportunity. |
+
+![One chore over 13 weeks with a link to its last gap, the number of returns and the current day outlined](chore-linux.png)
+
+On desktop the expanded calendar keeps weekday labels visible as weeks scroll horizontally. The short ranges put the day number next to its mark. On the year view, inspect a square for the exact date. Keep **Open today** first so that coming back after a break takes one choice. Reserve **Last gap** for looking back. The [phone-sized web calendar](chore-web-phone.png) uses weekday columns for a week or four weeks.
 
 The strip is one large control. Provide exact dates and text in the full calendar or daily list. Follow [WCAG on use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [unobscured keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html). Keep these details usable in high contrast, with motion disabled and at 200% text size.
 
@@ -89,9 +97,9 @@ Use Ctrl on Linux and Windows and Cmd on macOS. Browser and OS shortcuts can tak
 | Ctrl+L, Ctrl+, on desktop | Confirm Lock vault or open Settings |
 | Ctrl++, Ctrl+−, Ctrl+0 on desktop | Increase, decrease or reset zoom |
 
-In the [web chart](../../../platform/web/src/heatmap.tsx), Tab enters each grid once. In the day grid up and down move one day and left and right move one week. In the hour table up and down change weekday and left and right change hour. Home and End select the extremes. State the chosen date and counts in text, then provide **Open day**. Respect the locale's week start.
+In the [web chart](../../../platform/web/src/heatmap.tsx), Tab enters each grid once. For one chore over a week or four weeks, left and right move a day and up and down move a week. The longer calendars and the aggregate grid use week columns, so up and down move a day and left and right move a week. In the hour table up and down change weekday and left and right change hour. Home and End select the extremes. State the chosen date and counts in text, then provide **Open day**. Respect the locale's week start.
 
-![Browser Insights with a 13-week check-in grid, a selected day and numeric completion, miss, skip and timing counts](insights-web.png)
+![Browser Insights with dated chore rows, an archive filter, range controls and a legend](insights-web.png)
 
 ## State and feedback
 
