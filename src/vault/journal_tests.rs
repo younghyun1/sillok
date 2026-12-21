@@ -109,6 +109,43 @@ fn every_change_can_be_read_past_the_rail_limit() -> Result<(), Error> {
         events.extend(rows.into_iter().map(|(_, entry)| entry.id.as_u128()));
     }
     assert_eq!(events, seen);
+    for n in [16, 2, 12, 1, u32::MAX] {
+        query.number = Some(n);
+        let direct = match vault.page(&query, now) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let history = match vault.history_page(key, n, query.limit) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let pagination = sillok_core::paging::Pagination::new(259, 17, n);
+        assert_eq!(direct.pagination, Some(pagination));
+        assert_eq!(history.pagination, pagination);
+        let expected = seen
+            .iter()
+            .skip((pagination.number as usize - 1) * 17)
+            .take(17)
+            .copied();
+        assert!(
+            direct
+                .timeline
+                .iter()
+                .filter_map(|t| t.activity.map(|a| a.operation.as_u128()))
+                .eq(expected.clone())
+        );
+        assert!(
+            history
+                .rows
+                .iter()
+                .map(|(_, e)| e.id.as_u128())
+                .eq(expected)
+        );
+        assert_eq!(direct.next.is_none(), n >= 16);
+    }
+    query.number = None;
+    assert!(vault.history_page(key, 0, 1).is_err());
+    assert!(vault.history_page(key, 1, 129).is_err());
     let empty = match vault.history(key, Some(i64::MIN)) {
         Ok(value) => value,
         Err(error) => return Err(error),

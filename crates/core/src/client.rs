@@ -70,6 +70,9 @@ pub struct Query {
     #[serde(default)]
     pub only: Option<Ref>,
     pub after: Option<Cursor>,
+    /// Opt in to exact page numbers for interactive lists. Cursor-only readers pay no count cost.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
     pub limit: u16,
 }
 
@@ -128,6 +131,9 @@ impl Card {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
+    /// Omitted by cursor-only callers, including background readers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pagination: Option<crate::paging::Pagination>,
     /// Present only for empty task lists. Activity and reports have their own views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Box<crate::empty::Message>>,
@@ -257,25 +263,6 @@ pub struct Draft {
     pub content: String,
 }
 
-impl Query {
-    /// The first fetch is a small, bounded viewport.
-    pub fn today(date: Date, zone: String) -> Self {
-        Self {
-            pane: Pane::Today,
-            date,
-            zone,
-            archive: None,
-            text: String::new(),
-            area: SearchArea::Summary,
-            category: None,
-            view: None,
-            parent: None,
-            only: None,
-            after: None,
-            limit: 48,
-        }
-    }
-}
 /// Keyset selections carry the versions seen on screen, including the id of the new mutation.
 #[derive(Debug, Copy, Clone, Serialize, Deserialize)]
 pub struct Target {

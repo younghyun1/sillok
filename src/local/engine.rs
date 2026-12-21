@@ -106,6 +106,15 @@ impl Vault {
                 };
                 Ok(Reply::Changed(generation))
             }
+            Request::HistoryPage { key, number, limit } => {
+                match self.history_page(key, number, limit) {
+                    Ok(page) => Ok(Reply::HistoryPage {
+                        pagination: page.pagination,
+                        rows: page.rows,
+                    }),
+                    Err(error) => Err(error),
+                }
+            }
             Request::History { key, before, limit } => {
                 let count = match limit {
                     Some(n) => n,

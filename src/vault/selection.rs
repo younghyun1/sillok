@@ -20,11 +20,19 @@ pub(crate) struct Selection {
 // Drive the cursor from the ordered item or schedule index. With ordinary inner
 // joins SQLite can start at member and sort every authorized item before LIMIT.
 // CROSS JOIN with ON fixes the loop order while preserving the membership filter.
-const JOINS:&str=" CROSS JOIN archive ON archive_id=item_archive_id
-    CROSS JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?
-    LEFT JOIN schedule ON schedule_archive_id=item_archive_id AND schedule_item_id=item_id AND schedule_current=1
-    LEFT JOIN preference ON preference_archive_id=item_archive_id AND preference_item_id=item_id
-    LEFT JOIN muted ON muted_archive_id=item_archive_id AND muted_item_id=item_id WHERE 1";
+const ACCESS:&str=" CROSS JOIN archive ON archive_id=item_archive_id
+    CROSS JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch AND member_account_id=?";
+const SCHEDULE: &str = " LEFT JOIN schedule ON schedule_archive_id=item_archive_id AND schedule_item_id=item_id AND schedule_current=1";
+const ALERTS: &str =
+    " LEFT JOIN preference ON preference_archive_id=item_archive_id AND preference_item_id=item_id
+    LEFT JOIN muted ON muted_archive_id=item_archive_id AND muted_item_id=item_id";
+
+/// Key-only counts never need reminder preferences or muted flags.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Projection {
+    Cards,
+    Keys,
+}
 
 /// The category traversal is scoped even if another archive uses an identical UUID.
 const CATEGORY:&str="EXISTS(SELECT 1 FROM item_category WHERE item_category_archive_id=item_archive_id AND item_category_item_id=item_id
@@ -46,10 +54,32 @@ impl Selection {
         after: Option<Cursor>,
         limit: u16,
     ) -> Result<Self, Error> {
-        if !(1..=128).contains(&limit) || query.text.len() > 512 {
+        if !(1..=128).contains(&limit) {
             return Err(Domain::Limit.into());
         }
-        let mut sel = match Self::filters(conn, query, account, personal, " FROM item") {
+        let mut sel = match Self::matching(conn, query, account, personal, Projection::Cards) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match sel.order(query.pane, after, limit + 1) {
+            Ok(()) => Ok(sel),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Counts and boundary seeks use the same predicates and membership checks as row reads.
+    pub(super) fn matching(
+        conn: &Connection,
+        query: &Query,
+        account: Uuid,
+        personal: Uuid,
+        projection: Projection,
+    ) -> Result<Self, Error> {
+        if !(1..=128).contains(&query.limit) || query.text.len() > 512 {
+            return Err(Domain::Limit.into());
+        }
+        let mut sel = match Self::filters(conn, query, account, personal, " FROM item", projection)
+        {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -57,7 +87,7 @@ impl Selection {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
-        if matches!(after, Some(Cursor::Activity { .. })) || query.pane == Pane::Journal {
+        if query.pane == Pane::Journal {
             return Err(Domain::Invalid("task page cursor").into());
         }
         match query.pane {
@@ -69,46 +99,12 @@ impl Selection {
                 query.date.to_string().into(),
             ),
             Pane::Upcoming => sel.and(
-                "item_status<>'completed' AND (item_lane=0 OR item_due>?)",
+                "item_status<>'completed' AND item_lane<2 AND (item_lane=0 OR item_due>?)",
                 query.date.to_string().into(),
             ),
             Pane::All => sel.sql.push_str(" AND item_status<>'completed'"),
             _ => {}
         }
-        // Inbox has one constant lane. Use the exact index expression to let
-        // SQLite stop at the limit instead of sorting the full backlog.
-        if matches!(query.pane, Pane::Today | Pane::Upcoming | Pane::Inbox) {
-            if query.pane == Pane::Upcoming {
-                sel.sql.push_str(" AND item_lane<2");
-            }
-            if let Some(Cursor::Item { lane, updated, key }) = after {
-                if lane > 2 {
-                    return Err(Domain::Invalid("page section").into());
-                }
-                sel.sql.push_str(
-                    " AND (item_lane,-item_updated_ms,item_archive_id,item_id)>(?,-?,?,?)",
-                );
-                sel.args.extend([
-                    i64::from(lane).into(),
-                    updated.into(),
-                    id(key.archive),
-                    id(key.item),
-                ]);
-            }
-            sel.sql
-                .push_str(" ORDER BY item_lane,-item_updated_ms,item_archive_id,item_id LIMIT ?");
-        } else {
-            if let Some(Cursor::Item { updated, key, .. }) = after {
-                sel.and("item_updated_ms<=?", updated.into());
-                sel.sql
-                    .push_str(" AND (item_updated_ms<? OR (item_archive_id,item_id)>(?,?))");
-                sel.args
-                    .extend([updated.into(), id(key.archive), id(key.item)]);
-            }
-            sel.sql
-                .push_str(" ORDER BY item_updated_ms DESC,item_archive_id,item_id LIMIT ?");
-        }
-        sel.args.push((i64::from(limit) + 1).into());
         Ok(sel)
     }
 
@@ -119,9 +115,20 @@ impl Selection {
         account: Uuid,
         personal: Uuid,
         source: &'static str,
+        projection: Projection,
     ) -> Result<Self, Error> {
+        let schedule = if projection == Projection::Cards || query.view.is_some() {
+            SCHEDULE
+        } else {
+            ""
+        };
+        let alerts = if projection == Projection::Cards {
+            ALERTS
+        } else {
+            ""
+        };
         let mut sel = Self {
-            sql: format!("{source}{JOINS}"),
+            sql: format!("{source}{ACCESS}{schedule}{alerts} WHERE 1"),
             args: vec![id(account)],
         };
         if let Some(value) = query.archive {
@@ -171,7 +178,7 @@ impl Selection {
     }
 
     /// Add a bound conjunct.
-    fn and(&mut self, sql: &str, value: Value) {
+    pub(super) fn and(&mut self, sql: &str, value: Value) {
         self.sql.push_str(" AND ");
         self.sql.push_str(sql);
         self.args.push(value);

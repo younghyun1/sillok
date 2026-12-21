@@ -53,6 +53,7 @@ impl Vault {
     ) -> Result<Option<Travel>, Error> {
         if query.pane != Pane::Today
             || query.after.is_some()
+            || query.number.is_some_and(|number| number > 1)
             || query.only.is_some()
             || !query.text.is_empty()
         {

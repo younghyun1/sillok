@@ -61,6 +61,11 @@ pub enum Request {
         archive: Uuid,
         operation: Uuid,
     },
+    HistoryPage {
+        key: Ref,
+        number: u32,
+        limit: u16,
+    },
     History {
         key: Ref,
         before: Option<i64>,
@@ -157,6 +162,10 @@ pub enum Reply {
     Detail(Box<Detail>),
     Snooze(crate::vault::snooze::Bounds),
     Conflicts(Vec<crate::vault::review::Review>),
+    HistoryPage {
+        pagination: sillok_core::paging::Pagination,
+        rows: Vec<(i64, Entry)>,
+    },
     History(Vec<(i64, Entry)>),
     Archive(Uuid),
     Draft(Option<Draft>),

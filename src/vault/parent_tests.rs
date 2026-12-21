@@ -75,6 +75,7 @@ fn parents_are_bounded_authorized_and_cycle_free() -> Result<(), Error> {
         completed: false,
         exact_task: false,
         after: None,
+        number: None,
     };
     let first = match vault.parents(&lookup) {
         Ok(page) => page,
@@ -92,6 +93,25 @@ fn parents_are_bounded_authorized_and_cycle_free() -> Result<(), Error> {
         Ok(page) => page,
         Err(e) => return Err(e),
     };
+    lookup.number = Some(2);
+    assert!(vault.parents(&lookup).is_err());
+    lookup.after = None;
+    lookup.number = Some(u32::MAX);
+    let direct = match vault.parents(&lookup) {
+        Ok(page) => page,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(
+        direct.pagination,
+        Some(sillok_core::paging::Pagination::new(7, 6, 2))
+    );
+    assert!(
+        direct
+            .items
+            .iter()
+            .map(|row| row.id)
+            .eq(last.items.iter().map(|row| row.id))
+    );
     assert_eq!(last.items.len(), 1);
     assert!(last.next.is_none());
     let mut expected = ids[..7].to_vec();
@@ -105,6 +125,7 @@ fn parents_are_bounded_authorized_and_cycle_free() -> Result<(), Error> {
     actual.sort();
     assert_eq!(actual, expected);
     lookup.after = None;
+    lookup.number = Some(1);
     lookup.completed = true;
     for (term, matches) in [
         ("CAFE\u{301} (done)", 1),

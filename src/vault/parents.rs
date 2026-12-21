@@ -3,7 +3,7 @@ use super::{archive, profile::Vault, search, selection::id};
 use crate::error::SillokError as Error;
 use rusqlite::{OptionalExtension, Row, params, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
-use sillok_core::Error as Domain;
+use sillok_core::{Error as Domain, paging::Pagination};
 use uuid::Uuid;
 
 const PER_PAGE: usize = 6;
@@ -21,6 +21,8 @@ pub struct Lookup {
     #[serde(default)]
     pub exact_task: bool,
     pub after: Option<After>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
 }
 
 /// Keep 64-bit millisecond ordering and a unique tiebreaker for bulk imports.
@@ -43,6 +45,8 @@ pub struct Matches {
     pub selected: Option<Label>,
     pub items: Vec<Label>,
     pub next: Option<After>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pagination: Option<Pagination>,
 }
 
 fn label(row: &Row<'_>) -> rusqlite::Result<Label> {
@@ -64,9 +68,7 @@ const CHOSEN: &str = "SELECT item_id,substr(item_title,1,140),item_status='compl
 impl Lookup {
     /// A literal title or exact UUID is matched before the lookahead. Never page through unrelated tasks.
     fn query(&self) -> (String, Vec<Value>) {
-        let mut sql = format!(
-            "{FIELDS},item_updated_ms FROM item WHERE item_archive_id=? AND item_reason IS NULL"
-        );
+        let mut sql = String::from(" FROM item WHERE item_archive_id=? AND item_reason IS NULL");
         let mut values = vec![id(self.archive)];
         let term = self.text.trim();
         match Uuid::parse_str(term) {
@@ -115,8 +117,6 @@ impl Lookup {
             sql.push_str(" AND item_updated_ms<=? AND (item_updated_ms<? OR item_id>?)");
             values.extend([after.updated.into(), after.updated.into(), id(after.item)]);
         }
-        sql.push_str(" ORDER BY item_updated_ms DESC,item_id LIMIT ?");
-        values.push(((PER_PAGE + 1) as i64).into());
         (sql, values)
     }
 }
@@ -142,7 +142,33 @@ impl Vault {
             },
             None => None,
         };
-        let (sql, args) = input.query();
+        let (filter, mut args) = input.query();
+        let pagination = match input.number {
+            Some(0) => return Err(Domain::Invalid("parent page").into()),
+            Some(_) if input.after.is_some() => return Err(Domain::Invalid("parent cursor").into()),
+            Some(number) => {
+                let mut count = match self
+                    .conn
+                    .prepare_cached(&format!("SELECT count(*){filter}"))
+                {
+                    Ok(value) => value,
+                    Err(error) => return Err(error.into()),
+                };
+                match count.query_row(params_from_iter(&args), |r| r.get(0)) {
+                    Ok(total) => Some(Pagination::new(total, PER_PAGE as u16, number)),
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            None => None,
+        };
+        let offset = match pagination {
+            Some(position) => i64::from(position.number - 1) * PER_PAGE as i64,
+            None => 0,
+        };
+        let sql = format!(
+            "{FIELDS},item_updated_ms{filter} ORDER BY item_updated_ms DESC,item_id LIMIT ? OFFSET ?"
+        );
+        args.extend([((PER_PAGE + 1) as i64).into(), offset.into()]);
         let mut statement = match self.conn.prepare_cached(&sql) {
             Ok(stmt) => stmt,
             Err(e) => return Err(e.into()),
@@ -158,6 +184,7 @@ impl Vault {
                 Ok(Some(r)) => r,
                 Ok(None) => {
                     return Ok(Matches {
+                        pagination,
                         selected,
                         items,
                         next: None,
@@ -167,6 +194,7 @@ impl Vault {
             };
             if items.len() == PER_PAGE {
                 return Ok(Matches {
+                    pagination,
                     selected,
                     items,
                     next: after,

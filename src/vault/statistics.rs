@@ -54,11 +54,17 @@ impl Vault {
         if !(1..=128).contains(&query.limit) || query.text.len() > 512 {
             return Err(Domain::Limit.into());
         }
-        let mut select =
-            match Selection::filters(&self.conn, query, self.account, self.personal, HEADS) {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
+        let mut select = match Selection::filters(
+            &self.conn,
+            query,
+            self.account,
+            self.personal,
+            HEADS,
+            super::selection::Projection::Cards,
+        ) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
         if let Some(cursor) = query.after {
             let Cursor::Item { key, .. } = cursor else {
                 return Err(Domain::Invalid("report cursor").into());
@@ -163,6 +169,7 @@ impl Vault {
                 self.account,
                 self.personal,
                 FILTERED,
+                super::selection::Projection::Keys,
             ) {
                 Ok(value) => value,
                 Err(error) => return Err(error),

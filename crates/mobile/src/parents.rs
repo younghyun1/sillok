@@ -80,6 +80,7 @@ impl ParentFilter {
             completed: self.completed,
             exact_task: self.exact_task,
             after,
+            number: None,
         })
     }
 }

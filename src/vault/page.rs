@@ -1,13 +1,10 @@
 //! Keyset paging over authorized projections. No remote reads or full event hydration.
 
-use super::{detail, profile::Vault, report::Span, selection::Selection, visible};
+use super::{card, profile::Vault, report::Span, selection::Selection, visible};
 use crate::error::SillokError as Error;
 use jiff::Timestamp;
-use rusqlite::{Connection, Row, params_from_iter};
-use sillok_core::{
-    analytics::Summary,
-    client::{Card, Cursor, Page, Pane, Query, Ref},
-};
+use rusqlite::{Connection, params_from_iter};
+use sillok_core::client::{Card, Cursor, Page, Pane, Query};
 use uuid::Uuid;
 
 pub(super) const COLUMNS:&str="SELECT item_archive_id,item_id,item_version,item_title,item_icon,item_accent,item_due,
@@ -27,16 +24,28 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let (pagination, start, boundary) = match query.number {
+            None => (None, query.after, None),
+            Some(number) => match super::numbered::seek(self, query, &span, now, number) {
+                Ok(position) => (Some(position.info), position.after, position.refresh),
+                Err(error) => return Err(error),
+            },
+        };
         let visible::Slice {
             mut refresh_ms,
             mut items,
             timeline,
             next,
             condensed,
-        } = match visible::collect(self, query, &span, now) {
+        } = match visible::collect(self, query, &span, now, start) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        if let Some(at) = boundary
+            && refresh_ms.is_none_or(|prior| at < prior)
+        {
+            refresh_ms = Some(at);
+        }
         let (pending, conflicts, last_sync, destinations) =
             match health(&self.conn, self.account, query.archive) {
                 Ok(value) => value,
@@ -69,13 +78,18 @@ impl Vault {
                 ))
             });
         Ok(Page {
+            pagination,
             empty,
             compact,
             refresh_ms,
             travel,
             generation,
             items,
-            next,
+            next: if pagination.is_some_and(|p| p.number == p.pages) {
+                None
+            } else {
+                next
+            },
             pending,
             conflicts,
             last_sync,
@@ -129,124 +143,13 @@ impl Vault {
                 let next = cards.last().map(visible::cursor);
                 return Ok((cards, next));
             }
-            let value = match card(row) {
+            let value = match card::decode(row) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
             cards.push(value);
         }
     }
-}
-
-/// Decode directly into the owned page. The view borrows these strings.
-fn card(row: &Row<'_>) -> Result<Card, Error> {
-    let archive = match row.get(0) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let item = match row.get(1) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let version = match row.get(2) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let title = match row.get(3) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let icon = match row.get(4) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let accent = match row.get(5) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let date: Option<String> = match row.get(6) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let due = match detail::parse_due(date.as_deref()) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
-    let parent = match row.get(7) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let objective = match row.get(8) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let completed = match row.get(9) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let trashed = match row.get(10) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let recurring = match row.get(11) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let updated = match row.get(12) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let alert = match row.get(13) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let muted = match row.get(14) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let scheduled = match row.get(15) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let editable = match row.get(16) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let status_value: String = match row.get(17) {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    let status = match status_value.as_str() {
-        "active" => sillok_core::task::Status::Active,
-        "open" => sillok_core::task::Status::Open,
-        "blocked" => sillok_core::task::Status::Blocked,
-        "completed" => sillok_core::task::Status::Completed,
-        _ => return Err(sillok_core::Error::Invalid("item status").into()),
-    };
-    Ok(Card {
-        section: None,
-        status,
-        key: Ref { archive, item },
-        version,
-        title,
-        icon,
-        accent,
-        due,
-        parent,
-        objective,
-        completed,
-        trashed,
-        recurring,
-        scheduled,
-        editable,
-        amount: 1,
-        early: 0,
-        next: None,
-        updated,
-        alert,
-        muted,
-        summary: Summary::default(),
-    })
 }
 
 /// Report only authorized destinations. No claim about peers is derived from a server receipt.

@@ -18,6 +18,7 @@ mod bundle;
 mod bundle_tests;
 pub mod callbacks;
 pub mod candidates;
+mod card;
 pub mod catalog;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cipher;
@@ -54,6 +55,7 @@ pub mod items;
 mod journal;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod journal_tests;
+mod keyset;
 pub mod ledger;
 mod lineage;
 #[cfg(not(target_arch = "wasm32"))]
@@ -61,6 +63,7 @@ pub(crate) mod locations;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod migration;
 mod mirror;
+mod numbered;
 pub mod outcomes;
 pub mod page;
 #[cfg(all(test, not(target_arch = "wasm32")))]

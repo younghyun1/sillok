@@ -28,19 +28,15 @@ pub(super) fn install(conn: &Connection) -> Result<(), Error> {
     Ok(())
 }
 
-/// Place the limit after all filters, including current membership and unpublished proposals.
-pub(super) fn select(
-    vault: &Vault,
-    query: &Query,
-    span: &Span,
-    limit: u16,
-) -> Result<Selection, Error> {
+/// Count and read exactly the same authorized, non-isolated operations.
+pub(super) fn filtered(vault: &Vault, query: &Query, span: &Span) -> Result<Selection, Error> {
     let mut select = match Selection::filters(
         &vault.conn,
         query,
         vault.account,
         vault.personal,
         " FROM ledger INDEXED BY ledger_activity_idx CROSS JOIN item ON item_archive_id=ledger_archive_id AND item_id=ledger_item_id",
+        super::selection::Projection::Keys,
     ) {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -53,8 +49,23 @@ pub(super) fn select(
     let first = millis(span.from);
     let end = millis(span.until);
     select.args.extend([first.into(), end.into()]);
+    Ok(select)
+}
+
+/// Place the limit after all filters, including current membership and unpublished proposals.
+pub(super) fn select(
+    vault: &Vault,
+    query: &Query,
+    span: &Span,
+    limit: u16,
+    after: Option<Cursor>,
+) -> Result<Selection, Error> {
+    let mut select = match filtered(vault, query, span) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
     if query.pane == Pane::Journal
-        && let Some(cursor) = query.after
+        && let Some(cursor) = after
     {
         let Cursor::Activity {
             at,
@@ -64,7 +75,7 @@ pub(super) fn select(
         else {
             return Err(Domain::Invalid("activity cursor").into());
         };
-        if !(first..end).contains(&at) {
+        if !(millis(span.from)..millis(span.until)).contains(&at) {
             return Err(Domain::Invalid("activity cursor date").into());
         }
         select
@@ -85,10 +96,15 @@ pub(super) fn select(
 }
 
 /// Use a one-row lookahead. Neither a page of edits to one item nor an equal timestamp can skip a change.
-pub(super) fn read(vault: &Vault, query: &Query, span: &Span) -> Result<Slice, Error> {
+pub(super) fn read(
+    vault: &Vault,
+    query: &Query,
+    span: &Span,
+    after: Option<Cursor>,
+) -> Result<Slice, Error> {
     let journal = query.pane == Pane::Journal;
     let limit = if journal { query.limit } else { 256 };
-    let select = match select(vault, query, span, limit) {
+    let select = match select(vault, query, span, limit, after) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };

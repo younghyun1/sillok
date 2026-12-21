@@ -98,13 +98,32 @@ fn today_paginates_across_sections_and_preserves_completed_activity() -> Result<
         parent: None,
         only: None,
         after: None,
+        number: None,
         limit: 3,
     };
+    let count = expected.len() as u32;
     for page in 0..32 {
         let rows = match vault.page(&query, now) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        let mut request = query.clone();
+        request.after = None;
+        request.number = Some(page + 1);
+        let jump = match vault.page(&request, now) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(
+            jump.pagination,
+            Some(sillok_core::paging::Pagination::new(count, 3, page + 1))
+        );
+        assert!(
+            jump.items
+                .iter()
+                .map(|c| c.key)
+                .eq(rows.items.iter().map(|c| c.key))
+        );
         if page == 0 {
             assert_eq!(rows.items.first().map(|r| r.key.item), Some(due));
             assert_eq!(rows.items.get(1).map(|r| r.key), Some(key));

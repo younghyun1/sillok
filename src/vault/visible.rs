@@ -29,26 +29,31 @@ pub(super) fn cursor(card: &Card) -> Cursor {
 }
 
 /// Inactive seasons, closed slots or a quiet day can hide an entire page of calendar candidates.
-/// Examine at most eight bounded batches. A continuation always starts after the last consumed candidate.
+/// A cursor read examines up to eight batches. A numbered page continues until full or exhausted.
 pub(super) fn collect(
     vault: &Vault,
     query: &Query,
     span: &Span,
     now: Timestamp,
+    start: Option<Cursor>,
 ) -> Result<Slice, Error> {
     if !(1..=128).contains(&query.limit) || query.text.len() > 512 {
         return Err(sillok_core::Error::Limit.into());
     }
     if query.pane == Pane::Journal {
-        return super::journal::read(vault, query, span);
+        return super::journal::read(vault, query, span, start);
     }
     let calendar = matches!(query.pane, Pane::Today | Pane::Upcoming);
     let mut result = Slice {
-        next: query.after,
+        next: start,
         ..Slice::default()
     };
     let target = usize::from(query.limit);
-    for _ in 0..8 {
+    // Cursor readers may return a continuation after eight sparse batches. Numbered readers
+    // count only visible items, so must fill the requested page across any inactive schedules.
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
         let size = if calendar {
             query.limit.max(16)
         } else {
@@ -116,12 +121,15 @@ pub(super) fn collect(
         result
             .items
             .extend(batch.into_iter().filter(|c| visible(c, query)));
-        if result.next.is_none() || result.items.len() == target {
+        if result.next.is_none()
+            || result.items.len() == target
+            || (attempts == 8 && query.number.is_none())
+        {
             break;
         }
     }
     if query.pane == Pane::Today {
-        let recent = match super::journal::read(vault, query, span) {
+        let recent = match super::journal::read(vault, query, span, None) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
@@ -205,7 +213,7 @@ fn arrange_today(items: &mut [Card], now: Timestamp, date: Date) {
 }
 
 /// The list displays only actionable slots. The timeline retains executed and skipped ones.
-fn visible(card: &Card, query: &Query) -> bool {
+pub(super) fn visible(card: &Card, query: &Query) -> bool {
     match query.pane {
         Pane::Today => {
             !card.scheduled

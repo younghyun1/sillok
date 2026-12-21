@@ -149,6 +149,7 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 | Request::Parents(_)
                 | Request::Report { .. }
                 | Request::Detail(_)
+                | Request::HistoryPage { .. }
                 | Request::History { .. }
                 | Request::Conflicts { .. }
                 | Request::Acknowledge { .. }
@@ -203,11 +204,10 @@ pub(crate) fn run(vault: &mut Vault, kind: &str, body: &str) -> Result<String> {
                 editor.duplicate(vault.personal());
                 editor
             } else {
-                let editor = match draft.load(vault) {
+                match draft.load(vault) {
                     Ok(value) => value,
                     Err(error) => return Err(error),
-                };
-                editor
+                }
             };
             let id = editor.key.archive;
             let archives = match vault.archives() {
