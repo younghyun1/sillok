@@ -21,7 +21,9 @@ impl Vault {
     /// A response has one consistent local generation, including the outbox and timeline.
     pub fn page(&self, query: &Query, now: Timestamp) -> Result<Page, Error> {
         if let Some(outline) = &query.outline
-            && (!query.supports_outline() || !outline.valid())
+            && (!query.supports_outline()
+                || !outline.valid()
+                || (outline.preview && query.pane != Pane::Today))
         {
             return Err(sillok_core::Error::Invalid("task outline").into());
         }
@@ -129,7 +131,8 @@ impl Vault {
         select: Selection,
         limit: u16,
     ) -> Result<(Vec<Card>, Option<Cursor>), Error> {
-        let sql = format!("{COLUMNS}{PARENT_TITLE}{}", select.sql);
+        let rank = if select.agenda { ",day_rank" } else { "" };
+        let sql = format!("{COLUMNS}{PARENT_TITLE}{rank}{}", select.sql);
         let mut stmt = match self.conn.prepare_cached(&sql) {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
@@ -152,10 +155,16 @@ impl Vault {
                 let next = cards.last().map(visible::cursor);
                 return Ok((cards, next));
             }
-            let value = match card::decode(row, card::Parent::Lookup) {
+            let mut value = match card::decode(row, card::Parent::Lookup) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
             };
+            if select.agenda {
+                value.agenda_rank = match row.get(19) {
+                    Ok(rank) => Some(rank),
+                    Err(error) => return Err(error.into()),
+                };
+            }
             cards.push(value);
         }
     }

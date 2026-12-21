@@ -38,16 +38,20 @@ fn scheduled(
     let mut prefix = Prefix::default();
     let size = query.limit.max(16);
     loop {
-        let mut source = match Selection::matching(
+        // Scheduled rows are always independent roots. A calendar prefix does not need
+        // the recursive ordinary-task projection, even when the list is a tree.
+        let mut source = match Selection::filters(
             &vault.conn,
             query,
             vault.account,
             vault.personal,
+            " FROM item",
             Projection::Cards,
         ) {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
+        source.sql.push_str(" AND item_status<>'completed'");
         source.sql.push_str(" AND item_lane=0");
         match source.order(query.pane, prefix.end, size + 1) {
             Ok(()) => {}
@@ -107,7 +111,8 @@ fn boundary(vault: &Vault, mut source: Selection, pane: Pane, skip: u32) -> Resu
             Err(error) => return Err(error),
         }
         format!(
-            "SELECT item_lane,item_updated_ms,item_archive_id,item_id{} OFFSET ?",
+            "SELECT {},item_updated_ms,item_archive_id,item_id{} OFFSET ?",
+            source.lane(),
             source.sql
         )
     };

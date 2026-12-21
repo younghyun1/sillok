@@ -51,6 +51,7 @@ fn filtered_parents_never_hide_matching_tasks_or_leak_across_archives() -> Resul
     }
     let mut query = all();
     query.outline = Some(Outline {
+        preview: false,
         expanded: vec![Branch {
             key: Ref {
                 archive,
@@ -70,6 +71,7 @@ fn filtered_parents_never_hide_matching_tasks_or_leak_across_archives() -> Resul
             && c.node.is_some_and(|n| n.children == 1))
     );
     query.outline = Some(Outline {
+        preview: false,
         expanded: [parent, child]
             .into_iter()
             .map(|item| Branch {
@@ -99,6 +101,7 @@ fn filtered_parents_never_hide_matching_tasks_or_leak_across_archives() -> Resul
     );
     query.archive = Some(archive);
     query.outline = Some(Outline {
+        preview: false,
         expanded: vec![Branch {
             key: Ref {
                 archive,

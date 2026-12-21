@@ -30,6 +30,7 @@ fn paths_survive_completion_until_the_last_open_leaf_and_return_on_reopen() -> R
     let mut query = all();
     query.limit = 1;
     query.outline = Some(Outline {
+        preview: false,
         expanded: [top, middle]
             .into_iter()
             .map(|item| Branch {

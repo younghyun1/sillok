@@ -66,6 +66,7 @@ mod mirror;
 mod numbered;
 pub mod outcomes;
 mod outline;
+mod outline_day;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod outline_tests;
 pub mod page;

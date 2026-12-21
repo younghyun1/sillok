@@ -15,6 +15,7 @@ use uuid::Uuid;
 pub(crate) struct Selection {
     pub sql: String,
     pub args: Vec<Value>,
+    pub(super) agenda: bool,
 }
 
 // Drive the cursor from the ordered item or schedule index. With ordinary inner
@@ -78,6 +79,9 @@ impl Selection {
         if !(1..=128).contains(&query.limit) || query.text.len() > 512 {
             return Err(Domain::Limit.into());
         }
+        if query.pane == Pane::Today && query.outline.is_some() {
+            return super::outline_day::roots(conn, query, account, personal, projection);
+        }
         let mut sel = match Self::filters(conn, query, account, personal, " FROM item", projection)
         {
             Ok(value) => value,
@@ -120,7 +124,7 @@ impl Selection {
         query: &Query,
         account: Uuid,
         personal: Uuid,
-        source: &'static str,
+        source: &str,
         projection: Projection,
     ) -> Result<Self, Error> {
         let schedule = if projection == Projection::Cards || query.view.is_some() {
@@ -136,6 +140,7 @@ impl Selection {
         let mut sel = Self {
             sql: format!("{source}{ACCESS}{schedule}{alerts} WHERE 1"),
             args: vec![id(account)],
+            agenda: false,
         };
         if let Some(value) = query.archive {
             match archive::access(conn, value, account) {

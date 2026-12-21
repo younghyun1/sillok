@@ -112,6 +112,9 @@ pub struct Card {
     pub parent_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<crate::outline::Node>,
+    /// Internal page boundary for Today. A deadline in a subtree can promote its root.
+    #[serde(skip)]
+    pub agenda_rank: Option<u8>,
     pub objective: bool,
     pub completed: bool,
     pub status: crate::task::Status,

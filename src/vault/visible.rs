@@ -16,12 +16,11 @@ pub(super) struct Slice {
 /// Keep in sync with the virtual SQLite sort column. This is independent of display order.
 pub(super) fn cursor(card: &Card) -> Cursor {
     Cursor::Item {
-        lane: if card.scheduled {
-            0
-        } else if card.due.is_some() {
-            1
-        } else {
-            2
+        lane: match card.agenda_rank {
+            Some(value) => value,
+            None if card.scheduled => 0,
+            None if card.due.is_some() => 1,
+            None => 2,
         },
         updated: card.updated,
         key: card.key,
@@ -64,7 +63,9 @@ pub(super) fn collect(
             Err(error) => return Err(error),
         };
         // The continuation belongs to the last root. Expanded rows share the same schedule read.
-        if let Some(outline) = &query.outline {
+        if query.pane != Pane::Today
+            && let Some(outline) = &query.outline
+        {
             batch = match super::outline::attach(vault, query, outline, batch) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
@@ -170,6 +171,16 @@ pub(super) fn collect(
             result.refresh_ms = Some(ms);
         }
     }
+    // Page and sort only roots. Today's children have no occurrences of their own, so the
+    // timeline and the keyset boundary remain identical through expansion and collapse.
+    if query.pane == Pane::Today
+        && let Some(outline) = &query.outline
+    {
+        result.items = match super::outline::attach(vault, query, outline, result.items) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+    }
     Ok(result)
 }
 
@@ -188,6 +199,9 @@ fn arrange_today(items: &mut [Card], now: Timestamp, date: Date) {
         Some(at) if at.list_time() > now => Section::Later,
         Some(_) => Section::Now,
         None if card.scheduled => Section::Inactive,
+        None if card.agenda_rank == Some(1) => Section::Overdue,
+        None if card.agenda_rank == Some(2) => Section::Now,
+        None if card.agenda_rank == Some(3) => Section::Flexible,
         None if card.due.is_some_and(|due| due < date) => Section::Overdue,
         None if card.due.is_some() => Section::Now,
         None => Section::Flexible,

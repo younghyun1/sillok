@@ -9,6 +9,8 @@ use sillok_core::{
 };
 use uuid::Uuid;
 
+#[path = "outline_day_tests.rs"]
+mod day;
 #[path = "outline_filter_tests.rs"]
 mod filters;
 #[path = "outline_path_tests.rs"]
@@ -94,6 +96,7 @@ fn pages_count_roots_and_disclose_only_reachable_children() -> Result<(), Error>
     let outer = open(root, 1);
     let inner = open(children[0], 1);
     query.outline = Some(Outline {
+        preview: false,
         expanded: vec![inner, outer],
     });
     let full = match vault.page(&query, now) {
@@ -130,6 +133,7 @@ fn pages_count_roots_and_disclose_only_reachable_children() -> Result<(), Error>
         Some(2)
     );
     query.outline = Some(Outline {
+        preview: false,
         expanded: vec![open(root, u32::MAX), inner],
     });
     let last = match vault.page(&query, now) {
@@ -156,10 +160,13 @@ fn pages_count_roots_and_disclose_only_reachable_children() -> Result<(), Error>
         vec![open(root, 0)],
         vec![outer; MAX_BRANCHES + 1],
     ] {
-        query.outline = Some(Outline { expanded });
+        query.outline = Some(Outline {
+            preview: false,
+            expanded,
+        });
         assert!(vault.page(&query, now).is_err());
     }
-    query.pane = Pane::Today;
+    query.pane = Pane::Upcoming;
     query.outline = Some(Outline::default());
     assert!(vault.page(&query, now).is_err());
     Ok(())

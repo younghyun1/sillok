@@ -17,10 +17,12 @@ pub struct Branch {
     pub number: u32,
 }
 
-/// An empty outline requests just the roots. It carries no titles or task contents.
+/// An explicit collapse is distinct from the initial preview of a page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outline {
     pub expanded: Vec<Branch>,
+    #[serde(default)]
+    pub preview: bool,
 }
 
 /// A child page exists only while its disclosure is open.
@@ -52,9 +54,9 @@ impl Node {
 }
 
 impl Query {
-    /// Calendar order, saved groups, direct children and search results keep their own semantics.
+    /// Searches and saved views keep their own grouping so a match cannot be hidden.
     pub fn supports_outline(&self) -> bool {
-        matches!(self.pane, Pane::All | Pane::History)
+        matches!(self.pane, Pane::Today | Pane::All | Pane::History)
             && self.view.is_none()
             && self.only.is_none()
             && self.parent.is_none()
@@ -63,9 +65,18 @@ impl Query {
 }
 
 impl Outline {
+    /// Show a bounded sample immediately on Today, even before the first disclosure.
+    pub fn initial(pane: Pane) -> Self {
+        Self {
+            preview: pane == Pane::Today,
+            ..Self::default()
+        }
+    }
+
     /// Reject ambiguous or unbounded client input before constructing the local projection.
     pub fn valid(&self) -> bool {
-        self.expanded.len() <= MAX_BRANCHES
+        (!self.preview || self.expanded.is_empty())
+            && self.expanded.len() <= MAX_BRANCHES
             && self.expanded.iter().enumerate().all(|(i, b)| {
                 b.number > 0 && !self.expanded[..i].iter().any(|prior| prior.key == b.key)
             })

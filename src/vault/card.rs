@@ -111,6 +111,7 @@ pub(super) fn decode(row: &Row<'_>, relation: Parent) -> Result<Card, Error> {
     };
     Ok(Card {
         section: None,
+        agenda_rank: None,
         status,
         key: Ref { archive, item },
         version,

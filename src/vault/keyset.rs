@@ -7,6 +7,11 @@ use sillok_core::{
 };
 
 impl Selection {
+    /// The tree's priority includes deadlines of descendants, without editing the task date.
+    pub(super) fn lane(&self) -> &'static str {
+        if self.agenda { "day_rank" } else { "item_lane" }
+    }
+
     /// Keep seek order identical for direct jumps and adjacent-page reads.
     pub(super) fn order(
         &mut self,
@@ -21,13 +26,15 @@ impl Selection {
         // Inbox has one constant lane. Use the exact index expression to let
         // SQLite stop at the limit instead of sorting the full backlog.
         if matches!(pane, Pane::Today | Pane::Upcoming | Pane::Inbox) {
+            let rank = sel.lane();
             if let Some(Cursor::Item { lane, updated, key }) = after {
-                if lane > 2 {
+                let last = if sel.agenda { 3 } else { 2 };
+                if lane > last {
                     return Err(Domain::Invalid("page section").into());
                 }
-                sel.sql.push_str(
-                    " AND (item_lane,-item_updated_ms,item_archive_id,item_id)>(?,-?,?,?)",
-                );
+                sel.sql.push_str(&format!(
+                    " AND ({rank},-item_updated_ms,item_archive_id,item_id)>(?,-?,?,?)",
+                ));
                 sel.args.extend([
                     i64::from(lane).into(),
                     updated.into(),
@@ -35,8 +42,9 @@ impl Selection {
                     id(key.item),
                 ]);
             }
-            sel.sql
-                .push_str(" ORDER BY item_lane,-item_updated_ms,item_archive_id,item_id LIMIT ?");
+            sel.sql.push_str(&format!(
+                " ORDER BY {rank},-item_updated_ms,item_archive_id,item_id LIMIT ?"
+            ));
         } else {
             if let Some(Cursor::Item { updated, key, .. }) = after {
                 sel.and("item_updated_ms<=?", updated.into());

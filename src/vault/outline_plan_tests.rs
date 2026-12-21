@@ -58,13 +58,15 @@ fn both_counts_and_child_pages_seek_on_the_pair_before_analyze() -> Result<(), E
     };
     assert_eq!(page.items.len(), 1);
     let outline = Outline {
+        preview: false,
         expanded: vec![Branch { key, number: 1 }],
     };
-    for pane in [Pane::All, Pane::History] {
+    for pane in [Pane::Today, Pane::All, Pane::History] {
         query.pane = pane;
         for category in [None, Some(Uuid::now_v7())] {
             query.category = category;
-            let (sql, args) = count_query(&query, &page.items, &vault.account);
+            let date = query.date.to_string();
+            let (sql, args) = count_query(&query, &page.items, &vault.account, &date);
             if let Err(error) = indexed(&vault, sql, args) {
                 return Err(error);
             }
