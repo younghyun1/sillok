@@ -86,7 +86,10 @@ export type Detail = {
   reason: string | null; repository: string | null; children: number; muted: boolean; alert_version: string | null;
 };
 export type Entry = { id: string; author: string; at: string; label: string; conflict: boolean };
+export type Mark = "rest" | "paused" | "skipped" | "planned" | "open" | "gap" | "partial" | "done";
+export type Chore = { key: Ref; title: string; marks: Mark[]; checked: number; gaps: number; returns: number; last_gap: string | null };
 export type Report = {
+  chores: { rows: Chore[]; more: boolean };
   refresh_ms: number | null;
   generation: number; next: Cursor | null; days: { date: string; counts: Summary; work: number }[];
   hours: Summary[]; amounts: { unit: string; scale: number; amount: number }[]; incomplete: boolean;

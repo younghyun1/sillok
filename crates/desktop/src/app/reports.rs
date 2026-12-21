@@ -49,6 +49,7 @@ impl App {
                     report.refresh_ms = Some(ms);
                 }
                 report.incomplete |= part.incomplete;
+                report.chores.append(part.chores);
                 for (day, value) in report.days.iter_mut().zip(part.days) {
                     day.counts += value.counts;
                     day.work = day.work.saturating_add(value.work);

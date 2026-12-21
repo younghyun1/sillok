@@ -100,7 +100,7 @@ export function Frame(props: { children: Element }) {
     }
     if (mod && ["n", "k", "f"].includes(event.key.toLowerCase())) {
       event.preventDefault();
-      if (event.key.toLowerCase() === "n") { if (!app.readonly) void app.open(); }
+      if (event.key.toLowerCase() === "n") { if (!event.repeat && !app.readonly) void app.open(undefined, event.shiftKey ? "Chore" : "Task"); }
       else find(event.key.toLowerCase() === "k");
     } else if (event.key === "Escape") {
       if (searching()) { cancelSearch(); }

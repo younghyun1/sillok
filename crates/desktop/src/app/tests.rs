@@ -262,3 +262,29 @@ fn history_mode_and_day_changes_retain_filters_and_clear_cursors() {
     assert_eq!(app.query.text, "marker");
     assert_eq!(app.query.archive, Some(archive));
 }
+
+#[test]
+fn gap_drill_down_keeps_the_selected_window_and_filters() {
+    use super::{events::Ui, model::App};
+    use sillok_core::client::{Pane, Ref};
+    let (mut app, initial) = App::new(std::sync::Arc::from(std::path::Path::new("unused")));
+    drop(initial);
+    let end = date(2026, 12, 1);
+    let key = Ref {
+        archive: Uuid::from_u128(3),
+        item: Uuid::from_u128(4),
+    };
+    app.query.pane = Pane::Insights;
+    app.query.text = "breakfast".into();
+    app.query.date = end;
+    drop(app.navigate(Ui::Chore(Some(key))));
+    drop(app.navigate(Ui::Date(date(2026, 11, 5))));
+    assert_eq!(app.query.pane, Pane::Today);
+    assert_eq!(app.query.only, Some(key));
+    drop(app.navigate(Ui::Chore(Some(key))));
+    assert_eq!(app.query.date, end);
+    assert_eq!(app.query.pane, Pane::Insights);
+    drop(app.navigate(Ui::Chore(None)));
+    assert!(app.query.only.is_none() && app.query.archive.is_none());
+    assert_eq!(app.query.text, "breakfast");
+}

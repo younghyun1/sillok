@@ -25,6 +25,8 @@ final class Model {
     var account: AccountState?
     var page: Agenda?
     var stats: Stats?
+    var reportReturn: Browse?
+    var reportArchive: String?
     var coverage = Coverage()
     var query = Browse.initial()
     var dayCount = 35
@@ -206,6 +208,8 @@ final class Model {
         account = nil
         page = nil
         stats = nil
+        reportReturn = nil
+        reportArchive = nil
         query = Browse.initial()
         history = nil
         selected.removeAll()

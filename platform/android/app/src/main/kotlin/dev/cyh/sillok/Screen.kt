@@ -55,6 +55,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
     var account by mutableStateOf<AccountState?>(null)
     var page by mutableStateOf<Agenda?>(null)
     var stats by mutableStateOf<Stats?>(null)
+    var reportReturn by mutableStateOf<Browse?>(null)
+    var reportArchive: String? = null
     var coverage by mutableStateOf(Coverage())
     private var lastDate = LocalDate.now()
     var query by mutableStateOf(initial())
@@ -146,7 +148,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
             }
         }
         val today = LocalDate.now()
-        val follow = query.date == lastDate.toString() && query.section == PaneKind.TODAY
+        val follow = query.date == lastDate.toString() && query.section in setOf(PaneKind.TODAY, PaneKind.INSIGHTS)
         val zone = ZoneId.systemDefault().id
         val date = if (follow) today.toString() else query.date
         query = query.copy(zone = zone, date = date, cursor = if (date == query.date && zone == query.zone) query.cursor else null)
@@ -191,10 +193,26 @@ class Screen(application: Application) : AndroidViewModel(application) {
 
     fun navigate(next: Browse, debounce: Boolean = false) {
         selected = emptyList()
-        if (next.section != query.section || next.cursor != query.cursor || next.date != query.date) page = null
+        if (next.section != query.section || next.cursor != query.cursor || next.date != query.date ||
+            next.only != query.only || next.archive != query.archive) page = null
         if (next.section == PaneKind.INSIGHTS && next != query) stats = null
-        query = if (next.section == PaneKind.INSIGHTS) next else next.copy(only = "")
+        if (next.section != PaneKind.TODAY || next.only != reportReturn?.only) reportReturn = null
+        if (next.section == PaneKind.INSIGHTS && next.only.isNotEmpty() && query.only.isEmpty()) {
+            reportArchive = query.archive
+        }
+        query = if (next.section == PaneKind.INSIGHTS || reportReturn != null) next else next.copy(only = "")
+        if (query.only.isEmpty()) reportArchive = null
         load(debounce)
+    }
+
+    fun showReportDay(date: String) {
+        reportReturn = query
+        navigate(query.copy(section = PaneKind.TODAY, date = date, cursor = null))
+        timeline = true
+    }
+
+    fun allCheckIns() {
+        navigate(query.copy(archive = reportArchive ?: query.archive, only = "", cursor = null))
     }
 
     fun load(debounce: Boolean = false) {
@@ -220,7 +238,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
             if (!isActive || !app.foreground || query != snapshot) return@execute
             val day = LocalDate.now()
             val zone = ZoneId.systemDefault().id
-            val follow = snapshot.section == PaneKind.TODAY && snapshot.date == lastDate.toString()
+            val follow = snapshot.section in setOf(PaneKind.TODAY, PaneKind.INSIGHTS) && snapshot.date == lastDate.toString()
             val date = if (follow) day.toString() else snapshot.date
             if (snapshot.zone != zone || snapshot.date != date) {
                 query = snapshot.copy(date = date, zone = zone, cursor = null)
@@ -237,6 +255,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
         account = null
         page = null
         stats = null
+        reportReturn = null
+        reportArchive = null
         query = initial()
         editor = null
         delayChoice = null

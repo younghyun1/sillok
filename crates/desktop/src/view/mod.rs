@@ -3,6 +3,8 @@ pub mod agenda;
 pub mod archives;
 pub mod art;
 pub mod backups;
+pub mod cadence;
+pub mod chores;
 pub mod criteria;
 pub mod details;
 pub mod finished;

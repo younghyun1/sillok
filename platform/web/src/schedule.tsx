@@ -64,9 +64,9 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
         <For each={Object.entries(presets)}>{([key, name]) => <option value={key}>{name}</option>}</For>
       </select></label>
       <Input name="Start" label="Starts" type="date" />
-      <Show when={is("Local", "Interval", "After", "Once")} fallback={
-        <Input name="Times" label={is("DailyGoal", "WeeklyGoal") ? "Reminder times" : "Times"} hint="08:00, 12:00, 18:00" />
-      }><Input name="Times" label="First time" type="time" /></Show>
+      <Show when={is("Local", "Interval", "After", "Once")}>
+        <Input name="Times" label="First time" type="time" />
+      </Show>
       <Show when={!is("Once", "DailyGoal", "WeeklyGoal")}>
         <Input name="Step" label={is("Local", "Interval", "After") ? "Interval in minutes" : "Repeat every"} type="number" />
       </Show>
@@ -81,7 +81,16 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
         </select></label>
       </Show>
     </div>
+    <Show when={!is("Local", "Interval", "After", "Once")}>
+      <ReminderTimes value={text("Times")} optional={is("DailyGoal", "WeeklyGoal")}
+        set={raw => set("Times", raw)} />
+    </Show>
     <Show when={is("Weekly", "Local")}>
+      <div class="chips" role="group" aria-label="Choose days">
+        <For each={[["Weekdays", 31], ["Weekend", 96], ["Every day", 127]] as const}>{([label, days]) =>
+          <button type="button" aria-pressed={current().days === days ? "true" : "false"}
+            onClick={() => dirty({ days })}>{label}</button>}</For>
+      </div>
       <div class="segments days" role="group" aria-label="Days of the week">
         <For each={[0, 1, 2, 3, 4, 5, 6]}>{i => <button type="button" aria-pressed={!!(current().days & (1 << i)) ? "true" : "false"}
           onClick={() => dirty({ days: current().days ^ (1 << i) })}>{weekday("2024-01-0" + (i + 1))}</button>}</For>
@@ -140,4 +149,47 @@ export function ScheduleFields(props: { draft: Draft; change: (value: Schedule) 
       <small>Use a native app to receive scheduled alarms when the browser is closed.</small>
     </Show>
   </section>;
+}
+
+/** Each input keeps its index while typing. Save only complete, distinct times. */
+function ReminderTimes(props: { value: string; optional: boolean; set: (raw: string) => void }) {
+  const times = () => props.value ? props.value.split(",").map(t => t.trim()) : [];
+  const [next, setNext] = createSignal("");
+  const [adding, setAdding] = createSignal(false);
+  function edit(index: number, value?: string): void {
+    const values = times();
+    if (value === undefined) values.splice(index, 1);
+    else if (value) values[index] = value;
+    props.set(values.join(","));
+  }
+  return <div class="schedule-times">
+    <For each={times().map((_, index) => index)}>{index =>
+      <div class="time-field">
+        <label>{times().length === 1 ? "Time" : "Time " + (index + 1)}
+          <input type="time" required value={times()[index] ?? ""}
+            onChange={e => edit(index, e.currentTarget.value)} /></label>
+        <Show when={props.optional || times().length > 1}>
+          <button type="button" class="quiet" aria-label={"Remove " + times()[index]}
+            onClick={() => edit(index)}>Remove</button>
+        </Show>
+      </div>
+    }</For>
+    <Show when={times().length < 96}>
+      <Show when={adding()} fallback={
+        <button type="button" class="outline" onClick={() => setAdding(true)}>Add time</button>
+      }>
+        <div class="time-field">
+          <label>New time<input type="time" value={next()} onInput={e => setNext(e.currentTarget.value)} /></label>
+          <button type="button" class="outline" disabled={!next() || times().includes(next())} onClick={() => {
+            edit(times().length, next());
+            setNext("");
+            setAdding(false);
+          }}>Use time</button>
+          <button type="button" class="quiet" onClick={() => setAdding(false)}>Cancel</button>
+        </div>
+        <Show when={times().includes(next())}><small role="alert">This time is already scheduled.</small></Show>
+      </Show>
+    </Show>
+    <Show when={props.optional}><small>Times are optional. Extra reminders do not change the goal.</small></Show>
+  </div>;
 }

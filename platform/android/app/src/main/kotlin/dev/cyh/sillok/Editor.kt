@@ -71,6 +71,9 @@ fun EditorScreen(screen: Screen, library: LibraryState, draft: Composer) {
             }
             Field("Title", draft.title) { apply(draft.copy(title = it)) }
             if (draft.kind == "Chore") {
+                if (draft.identity.version.isEmpty()) {
+                    Caption("Link a small action to a routine, like stretching after breakfast.")
+                }
                 Routine(screen, draft, book?.kind == "shared", ::apply)
             } else {
                 DateControl("Due", draft.due, optional = true) { apply(draft.copy(due = it)) }

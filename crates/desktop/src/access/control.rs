@@ -64,6 +64,7 @@ impl Mark {
                 | Ui::Select(key)
                 | Ui::SelectRange(key)
                 | Ui::Trend(key)
+                | Ui::Chore(Some(key))
                 | Ui::View(key),
             ) => Some(Target::Row(*key)),
             Some(Ui::Slot(slot, action)) => Some(Target::Slot(slot.key, *action)),

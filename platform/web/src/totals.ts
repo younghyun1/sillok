@@ -29,17 +29,23 @@ export function merge(target: Report, next: Report): void {
     else target.incomplete = true;
   }
   target.incomplete ||= next.incomplete;
+  const room = Math.max(0, 128 - target.chores.rows.length);
+  target.chores.more ||= next.chores.more || next.chores.rows.length > room;
+  for (const row of next.chores.rows.slice(0, room)) {
+    if (row.marks.length !== target.days.length) throw new Error("stale_stream");
+    target.chores.rows.push(row);
+  }
   target.next = next.next;
   if (next.refresh_ms !== null) target.refresh_ms = Math.min(target.refresh_ms ?? Infinity, next.refresh_ms);
 }
 
 export function status(value: Summary): string {
-  if (value.done && value.missed) return "Partial";
+  if (value.done && (value.missed || value.upcoming)) return "Partial";
   if (value.done) return "Complete";
   if (value.missed) return "Missed";
-  if (value.paused) return "Paused";
-  if (value.skipped) return "Skipped";
   if (value.upcoming) return "Upcoming";
+  if (value.skipped) return "Skipped";
+  if (value.paused) return "Paused";
   return "Empty";
 }
 

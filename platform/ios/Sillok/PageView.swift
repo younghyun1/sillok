@@ -16,6 +16,13 @@ struct PageView: View {
         VStack(spacing: 6) {
             if tab == 1 { filters }
             else { DayBar(model: model, button: tab != 3 && !journal && size != .regular) }
+            if tab == 0, let report = model.reportReturn {
+                HStack {
+                    Button("Check-ins", systemImage: "chevron.left") { model.update { $0 = report } }
+                    Spacer()
+                    Button("All tasks") { model.removeFocus() }
+                }.frame(minHeight: 44).padding(.horizontal)
+            }
             if tab == 2 {
                 Picker("History mode", selection: Binding(get: { model.query.section }, set: { pane in
                     model.update { $0.section = pane }

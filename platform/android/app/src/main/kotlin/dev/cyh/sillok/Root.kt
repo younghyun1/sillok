@@ -63,6 +63,9 @@ private fun Home(screen: Screen, library: LibraryState) {
             if (screen.notice === notice) screen.notice = null
         }
     }
+    BackHandler(screen.reportReturn != null || (current == 3 && query.only.isNotEmpty())) {
+        screen.reportReturn?.let { screen.navigate(it) } ?: screen.allCheckIns()
+    }
     BackHandler(screen.selected.isNotEmpty() || search) {
         if (screen.selected.isNotEmpty()) screen.selected = emptyList()
         else {
@@ -79,8 +82,10 @@ private fun Home(screen: Screen, library: LibraryState) {
                 titles.forEachIndexed { index, title ->
                     NavigationBarItem(selected = index == current, onClick = {
                         search = false
+                        screen.reportReturn = null
                         screen.navigate(query.copy(
                             section = panes[index],
+                            archive = screen.reportArchive ?: query.archive,
                             date = if (index == 2 && current == 0) query.date else LocalDate.now().toString(),
                             parent = "", search = "", only = "", cursor = null
                         ))
@@ -124,6 +129,15 @@ private fun Home(screen: Screen, library: LibraryState) {
                     }
                 }
                 if (current != 1) DayBar(screen, timeline = current != 3 && !wide && !journal)
+                screen.reportReturn?.let { origin ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { screen.navigate(origin) }) { Text("‹ Check-ins") }
+                        TextButton(onClick = {
+                            screen.reportReturn = null
+                            screen.allCheckIns()
+                        }) { Text("All tasks") }
+                    }
+                }
                 if (current == 2) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(journal, { screen.navigate(query.copy(section = PaneKind.JOURNAL, cursor = null)) },
                         label = { Text("By day") })

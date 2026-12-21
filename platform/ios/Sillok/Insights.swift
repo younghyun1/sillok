@@ -2,74 +2,114 @@ import SwiftUI
 
 struct Insights: View {
     let model: Model
-    @State private var detail: Daily?
+    @State private var expanded = false
+
     private func describe(_ day: Daily) -> String {
         "\(day.done) done · \(day.missed) missed · \(day.skipped) skipped · \(day.paused) paused · \(day.work) work"
     }
 
     var body: some View {
         List {
-            if !model.query.only.isEmpty {
-                HStack {
-                    Text(model.page?.rows.first { $0.identity.archive == model.query.archive &&
-                        $0.identity.item == model.query.only }?.title ?? "One task").lineLimit(2)
-                    Spacer()
-                    Button("Entire archive") { model.update { $0.only = "" } }
-                }
-            }
-            Picker("Range", selection: Binding(get: { model.dayCount }, set: { model.dayCount = $0; model.load() })) {
+            Picker("Range", selection: Binding(get: { model.dayCount }, set: {
+                guard model.dayCount != $0 else { return }
+                model.dayCount = $0
+                model.stats = nil
+                model.load()
+            })) {
                 Text("5 weeks").tag(35)
-                Text("Quarter").tag(91)
+                Text("13 weeks").tag(91)
                 Text("Year").tag(365)
             }.pickerStyle(.segmented)
+            if !model.query.only.isEmpty {
+                Button("All check-ins", systemImage: "chevron.left") { model.removeFocus() }.frame(minHeight: 44)
+            }
             if let report = model.stats {
+                let row = report.chores.first { $0.archive == model.query.archive && $0.item == model.query.only }
                 if report.incomplete { Text("Partial results. Choose a smaller range or archive.") }
-                Section("Consistency") {
-                    ScrollView(.horizontal) {
-                        let size: CGFloat = model.dayCount == 35 ? 32 : 16
-                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(size), spacing: 4), count: 7), spacing: 4) {
-                            ForEach(report.days, id: \.date) { day in
-                                Button {
-                                    detail = day
-                                } label: {
-                                    let shade = day.percent.map { 0.16 + 0.0084 * Double($0) } ?? 0.08
-                                    RoundedRectangle(cornerRadius: 5).fill(Color.sillokGreen.opacity(shade))
-                                        .frame(width: size, height: size)
-                                }.buttonStyle(.plain).accessibilityLabel(day.date + ", " + describe(day))
-                            }
-                        }
-                    }.defaultScrollAnchor(.trailing)
-                    Text("Darker cells show a greater share completed.").font(.footnote).foregroundStyle(.secondary)
+                if model.query.only.isEmpty { overview(report) }
+                else if let row { detail(row) }
+                if report.moreChores {
+                    Text("Some chores are hidden. Narrow your search or shorten the range.").font(.footnote)
+                }
+                Section(row == nil ? "Scheduled times" : "Check-ins by week") {
+                    ReportCalendar(days: report.days, chore: row, select: model.showReportDay)
+                    if row == nil {
+                        Text("Darker cells show a greater share completed.").font(.footnote).foregroundStyle(.secondary)
+                    } else { ChoreKey() }
                 }
                 Section("By day") {
-                    ForEach(report.days.reversed(), id: \.date) { day in
-                        Button { detail = day } label: {
-                            VStack(alignment: .leading) {
-                                HStack {
-                                    Text(readDay(day.date).formatted(.dateTime.weekday().month().day()))
-                                    Spacer()
-                                    Text(day.percent.map { "\($0)%" } ?? "No target").monospacedDigit()
-                                }
-                                Text(describe(day)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(minHeight: 44)
-                        }.tint(.primary)
+                    ForEach(report.days.indices.reversed(), id: \.self) { index in
+                        dayLine(report.days[index], mark: row?.marks[index])
                     }
                 }
             } else { ProgressView() }
         }
-        .sheet(isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } })) {
-            if let day = detail {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(day.date).font(.title2.bold())
-                    Text(describe(day))
-                    Text("\(day.late) late · \(day.planned) upcoming")
-                    Button("Show day") {
-                        detail = nil
-                        model.update { $0.section = .today; $0.date = day.date }
-                    }.buttonStyle(.borderedProminent)
-                }.padding().presentationDetents([.medium])
+        .id(model.query.only)
+    }
+
+    private func overview(_ report: Stats) -> some View {
+        Section {
+            Button("Add chore", systemImage: "plus") { model.compose(kind: "Chore") }.frame(minHeight: 44)
+            if report.chores.isEmpty {
+                if !report.moreChores {
+                    Text("No chores here yet. Try one small action, like stretching after breakfast.").font(.footnote)
+                }
+            } else {
+                let recent = report.days.suffix(14)
+                if let first = recent.first, let last = recent.last {
+                    let start = readDay(first.date).formatted(.dateTime.month().day())
+                    let end = readDay(last.date).formatted(.dateTime.month().day())
+                    Text("\(start) to \(end) · Totals for all \(report.days.count) days")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(report.chores.indices.prefix(expanded ? report.chores.count : 6), id: \.self) { index in
+                    ChoreButton(model: model, chore: report.chores[index])
+                }
+                if report.chores.count > 6 {
+                    Button(expanded ? "Show fewer" : "Show all \(report.chores.count) chores") {
+                        expanded.toggle()
+                    }.frame(minHeight: 44)
+                }
+                ChoreKey()
+            }
+        } header: { Text("Chore check-ins") }
+    }
+
+    private func detail(_ row: ChoreRow) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(row.title).font(.headline)
+                Text(row.totals).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Button("Open today") { model.showReportDay(dayString(Date())) }.frame(minHeight: 44)
+            Button("Details") { model.compose(ItemRef(archive: row.archive, item: row.item, version: "")) }
+                .frame(minHeight: 44)
+            if let date = row.lastGap {
+                Button("Last gap · " + readDay(date).formatted(.dateTime.weekday().month().day())) {
+                    model.showReportDay(date)
+                }.frame(minHeight: 44)
+                let times = row.returns == 1 ? "once" : "\(row.returns) times"
+                Text(row.returns > 0 ? "You picked this up again \(times) after a break." :
+                        "Your next check-in counts. Past gaps can stay as they are.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func dayLine(_ day: Daily, mark: ChoreMark?) -> some View {
+        Button { model.showReportDay(day.date) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(readDay(day.date).formatted(.dateTime.weekday().month().day()))
+                    Spacer()
+                    Text(mark?.caption ?? day.percent.map { "\($0)%" } ?? "No target").monospacedDigit()
+                }
+                Text(describe(day)).font(.caption).foregroundStyle(.secondary)
+                if day.late != 0 || day.planned != 0 {
+                    Text("\(day.late) late · \(day.planned) upcoming").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+        }.tint(.primary).accessibilityHint("Opens the timeline")
     }
 }

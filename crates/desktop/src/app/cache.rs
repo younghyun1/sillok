@@ -78,7 +78,11 @@ impl Content {
                 cost.reports = 1;
                 cost.bytes += allocation(&report.days)
                     + allocation(&report.hours)
-                    + allocation(&report.amounts);
+                    + allocation(&report.amounts)
+                    + allocation(&report.chores.rows);
+                for chore in &report.chores.rows {
+                    cost.bytes += chore.title.capacity() + allocation(&chore.marks);
+                }
                 for value in &report.amounts {
                     cost.bytes += value.unit.capacity();
                 }

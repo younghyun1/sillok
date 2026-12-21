@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ArrowLeft, Download } from "lucide";
 import { rate, shift, today } from "./calendar.ts";
 import { ByHour, CheckIns, navigation, tabStop } from "./heatmap.tsx";
+import { ChoreList, ChoreDetail, labels } from "./chores.tsx";
 import type { Query, Report } from "./model.ts";
 import { csv, merge, summary } from "./totals.ts";
 import { Dialog, download, explain, Icon } from "./ui.tsx";
@@ -11,13 +12,23 @@ import { useWorkspace } from "./workspace.tsx";
 export default function Insights() {
   const app = useWorkspace();
   const navigate = useNavigate();
-  const [length, setLength] = createSignal(91);
-  const [end, setEnd] = createSignal(today());
+  const { range: length, setRange: setLength, through: end, setThrough: setEnd } = app;
   const [report, setReport] = createSignal<Report>();
   const [error, setError] = createSignal("");
   const [exporting, setExporting] = createSignal(false);
   const start = () => shift(end(), 1 - length());
   const source = () => app.state().archives.find(a => a.scope.archive === app.query().archive)?.name ?? "All archives";
+  let previous: Query["only"];
+  // Only move focus on transitions between the overview and a chore. Background
+  // refreshes must leave keyboard users on their current control.
+  createEffect(() => report(), value => {
+    if (!value) return;
+    const current = app.query().only;
+    if (previous?.archive === current?.archive && previous?.item === current?.item) return;
+    const target = current ? "chore-title" : "chore-" + previous?.archive + "-" + previous?.item;
+    previous = current;
+    (document.getElementById(target) ?? document.getElementById("check-ins-heading"))?.focus();
+  });
 
   async function collect(input: Query, days: number, date: string, valid: () => boolean): Promise<void> {
     const query: Query = { ...input, after: null, pane: "insights", date, limit: 128 };
@@ -49,7 +60,7 @@ export default function Insights() {
   });
 
   function inspect(date: string): void {
-    app.filter({ date, pane: "today" });
+    app.filter({ date, pane: "today", only: app.query().only ?? null });
     void navigate("/");
   }
   function amount(n: number, scale: number): string {
@@ -58,20 +69,19 @@ export default function Insights() {
 
   return <section class="page insights">
     <div class="heading">
-      <button class="square" aria-label="Back to Today" onClick={() => { app.filter({ pane: "today" }); void navigate("/"); }}>
+      <button class="square" aria-label="Back to Today" onClick={() => { app.filter({ pane: "today", date: today() }); void navigate("/"); }}>
         <Icon name={ArrowLeft}/></button>
-      <h1>Insights</h1>
+      <h1 id="check-ins-heading" tabindex="-1">Insights</h1>
       <div class="push" />
       <button class="outline" disabled={!report() || !!report()?.incomplete} onClick={() => setExporting(true)}>
         <Icon name={Download} />CSV
       </button>
     </div>
-    <Show when={app.query().only} keyed>{key =>
-      <div class="notice"><span>{app.page()?.items.find(row => row.key.archive === key.archive &&
-        row.key.item === key.item)?.title ?? "One task"}</span>
-        <button onClick={() => app.filter({ only: null })}>Entire archive</button>
-      </div>
-    }</Show>
+    <Show when={app.query().only}>
+      <button class="quiet back-check-ins" onClick={() => app.filter({ only: null })}>
+        <Icon name={ArrowLeft} size={16} />All check-ins
+      </button>
+    </Show>
     <div class="fields filters">
       <label>Archive<select value={app.query().archive ?? ""} onChange={e => app.filter({ archive: e.currentTarget.value || null, category: null, view: null })}>
         <option value="">All archives</option>
@@ -87,15 +97,23 @@ export default function Insights() {
     <Show when={report()} keyed fallback={<Show when={!error()}><p role="status">Counting local records…</p></Show>}>{value => {
       const total = createMemo(() => summary(value));
       const count = total().done + total().missed;
+      const selected = value.chores.rows.find(row => row.key.archive === app.query().only?.archive &&
+        row.key.item === app.query().only?.item);
       return <>
         <Show when={value.incomplete}><p role="alert">Partial results. Choose a shorter range or a single archive.</p></Show>
+        <Show when={!app.query().only}><ChoreList report={value} /></Show>
+        <Show when={selected} keyed>{row => <ChoreDetail row={row} inspect={inspect} />}</Show>
+        <Show when={!selected && app.query().only} keyed>{key => <section class="panel">
+          <h2 id="chore-title" tabindex="-1">One task</h2>
+          <button class="outline" onClick={() => void app.open(key)}>View details</button>
+        </section>}</Show>
         <div class="metrics">
-          <section><strong>{rate(total())}</strong><span>{total().done} of {count} elapsed opportunities</span></section>
-          <section><strong>{total().missed}</strong><span>Missed</span></section>
+          <section><strong>{rate(total())}</strong><span>{total().done} of {count} due check-ins</span></section>
+          <section><strong>{total().missed}</strong><span>Unlogged</span></section>
           <section><strong>{total().skipped}</strong><span>Skipped</span></section>
           <section><strong>{total().late}</strong><span>After planned time</span></section>
         </div>
-        <CheckIns days={value.days} zone={app.query().zone} inspect={inspect} />
+        <CheckIns days={value.days} zone={app.query().zone} inspect={inspect} chore={selected} />
         <Show when={value.amounts.length}>
           <section class="panel"><h2>Recorded amounts</h2>
             <For each={value.amounts}>{row => <p>{amount(row.amount, row.scale)} {row.unit}</p>}</For>
@@ -106,7 +124,8 @@ export default function Insights() {
           <div class="scroll"><table onKeyDown={navigation(1, 1)} onFocusIn={tabStop}>
             <thead><tr><th>Date</th><th>Done</th><th>Missed</th><th>Skipped</th><th>Paused</th><th>Upcoming</th><th>Late</th><th>Work events</th></tr></thead>
             <tbody><For each={value.days}>{(day, i) => <tr>
-              <th scope="row"><button tabindex={i() === 0 ? 0 : -1} onClick={() => inspect(day.date)}>{day.date}</button></th>
+              <th scope="row"><button tabindex={i() === 0 ? 0 : -1} onClick={() => inspect(day.date)}>{day.date}
+                <Show when={selected?.marks[i()]} keyed>{mark => " · " + labels[mark]}</Show></button></th>
               <td>{day.counts.done}</td><td>{day.counts.missed}</td><td>{day.counts.skipped}</td><td>{day.counts.paused}</td>
               <td>{day.counts.upcoming}</td><td>{day.counts.late}</td><td>{day.work}</td>
             </tr>}</For></tbody>

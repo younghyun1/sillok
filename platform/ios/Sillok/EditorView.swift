@@ -24,6 +24,10 @@ struct EditorView: View {
             Form {
                 Section(library.archives.first(where: { $0.archive == draft.identity.archive })?.name ?? "Task") {
                     TextField("Title", text: $draft.title, axis: .vertical)
+                    if draft.kind == "Chore" && draft.identity.version.isEmpty {
+                        Text("Link a small action to a routine, like stretching after breakfast.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Picker("Kind", selection: $draft.kind) {
                         Text("Task").tag("Task")
                         Text("Chore").tag("Chore")

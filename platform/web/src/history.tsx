@@ -3,6 +3,7 @@ import { initial, rate, shift, today, weekday } from "./calendar.ts";
 import type { Entry, Ref, Report } from "./model.ts";
 import { useWorkspace } from "./workspace.tsx";
 import { explain } from "./ui.tsx";
+import { labels, MarkIcon } from "./chores.tsx";
 
 export function History(props: { item: Ref }) {
   const app = useWorkspace();
@@ -31,10 +32,19 @@ export function History(props: { item: Ref }) {
     <Show when={week()?.days.some(({ counts: c }) => c.done + c.missed + c.paused + c.skipped + c.upcoming > 0)}>
       <h3>Last seven days</h3>
       <div class="mini-days">
-        <For each={week()?.days}>{day => <div title={day.date + " · " + rate(day.counts)}>
-          <small>{weekday(day.date)}</small>
-          <strong>{day.counts.done}/{day.counts.done + day.counts.missed}</strong>
-        </div>}</For>
+        <For each={week()?.days}>{(day, index) => {
+          const mark = () => week()?.chores.rows[0]?.marks[index()];
+          const label = () => {
+            const value = mark();
+            return day.date + " · " + (value ? labels[value] : rate(day.counts));
+          };
+          return <div title={label()} role="img" aria-label={label()}>
+            <small>{weekday(day.date)}</small>
+            <Show when={mark()} keyed fallback={<strong>{rate(day.counts)}</strong>}>
+              {value => <MarkIcon mark={value} />}
+            </Show>
+          </div>;
+        }}</For>
       </div>
     </Show>
     <details onToggle={event => setVisible(event.currentTarget.open)}>

@@ -166,8 +166,13 @@ fn entry<'a>(app: &'a App, card: &'a Card) -> View<'a> {
         );
     }
     if app.size.width >= 660. {
-        if card.recurring {
-            line = line.push(icon::repeat_2().size(14).color(ink.soft));
+        if card.recurring && !card.trashed {
+            line = line.push(contextual(
+                icon::repeat_2(),
+                "Chore check-ins",
+                &card.title,
+                Ui::Trend(key),
+            ));
         }
         if card.alert && card.muted {
             line = line.push(icon::bell_off().size(13).color(ink.soft));

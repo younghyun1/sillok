@@ -50,8 +50,12 @@ struct Root: View {
                 .onChange(of: tab) { _, index in
                     if model.query.section == panes[index] { return }
                     let day = model.query.section == .today ? model.query.date : dayString(Date())
+                    let archive = model.reportArchive ?? model.query.archive
+                    model.reportReturn = nil
                     model.update {
                         $0.section = panes[index]
+                        $0.only = ""
+                        $0.archive = archive
                         $0.date = day
                         $0.parent = ""
                         $0.search = ""

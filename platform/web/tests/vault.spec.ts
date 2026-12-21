@@ -210,7 +210,7 @@ test("the isolated example supports capture, routine preview, insights and narro
   await expect(page.getByText("Drink a glass of water").first()).toBeVisible();
   await capture(page);
   await action(page, "Add task").click();
-  await action(page, "Routine").click();
+  await action(page, "Chore").click();
   await page.getByLabel("Title", { exact: true }).fill("Test weekly calendar");
   await page.getByLabel("Repeat", { exact: true }).selectOption("Weekly");
   await expect(page.locator(".preview-body")).toContainText(/\d\d:\d\d/);

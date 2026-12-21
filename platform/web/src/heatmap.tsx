@@ -1,7 +1,8 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { ArrowRight } from "lucide";
 import { dateOf, displayDay, startDay, weekday } from "./calendar.ts";
-import type { Report } from "./model.ts";
+import type { Chore, Report } from "./model.ts";
+import { labels, Legend, MarkIcon } from "./chores.tsx";
 import { describe, status } from "./totals.ts";
 import { Icon } from "./ui.tsx";
 
@@ -44,11 +45,12 @@ export function tabStop(event: FocusEvent & { currentTarget: HTMLElement }) {
 }
 
 /** Align every week to the same locale boundary as Today without changing the underlying dates. */
-export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: string) => void }) {
+export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: string) => void; chore: Chore | undefined }) {
   const begin = props.days[0];
   const end = props.days.at(-1);
   if (!begin || !end) return <p>No days in this range.</p>;
   const [selection, setSelection] = createSignal(end);
+  const selected = () => props.chore?.marks[props.days.indexOf(selection())];
   const padding = (dateOf(begin.date).getDay() + 7 - first) % 7;
   const slots = [...Array<undefined>(padding).fill(undefined), ...props.days];
   const headers: string[] = [];
@@ -82,7 +84,7 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
   });
 
   return <section class="panel stack">
-    <div class="section-head"><h2>Daily check-ins</h2><span>{displayDay(begin.date)} to {displayDay(end.date)} · {props.zone}</span></div>
+    <div class="section-head"><h2>{props.chore ? "Chore calendar" : "Daily check-ins"}</h2><span>{displayDay(begin.date)} to {displayDay(end.date)} · {props.zone}</span></div>
     <div class={["check-ins", { annual: props.days.length > 91 }]}>
       <div class="scroll calendar-scroll" ref={el => { viewport = el; }}>
         <div class="calendar-heatmap" role="group" aria-label="Daily check-ins. Use arrows to move by day or week."
@@ -92,11 +94,15 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
           <For each={slots}>{(day, index) => <>
             <Show when={index() % 7 === 0}><span class="week-label">{headers[index() / 7]}</span></Show>
             <Show when={day} keyed fallback={<span />}>{row => {
-              const label = row.date + " · " + describe(row.counts) + ", " + row.work + " work events";
-              return <button class="cell" data-state={status(row.counts)} aria-label={label}
+              const mark = props.chore?.marks[index() - padding];
+              const label = row.date + " · " + (mark ? labels[mark] + ", " + row.counts.done + " due check-ins completed" :
+                describe(row.counts) + ", " + row.work + " work events");
+              return <button class="cell" data-state={mark ? undefined : status(row.counts)} aria-label={label}
                 data-current={selection() === row ? "true" : undefined} tabindex={row === end ? 0 : -1}
                 onMouseEnter={() => setSelection(row)} onFocus={() => setSelection(row)}
-                onClick={() => props.inspect(row.date)} />;
+                onClick={() => props.inspect(row.date)}>
+                <Show when={mark} keyed>{value => <MarkIcon mark={value} />}</Show>
+              </button>;
             }}</Show>
           </>}</For>
         </div>
@@ -104,14 +110,16 @@ export function CheckIns(props: { days: Day[]; zone: string; inspect: (date: str
       <div class="day-detail">
         <div>
           <h3>{weekday(selection().date, "long")} · {displayDay(selection().date)}</h3>
-          <p>{selection().counts.done} done · {selection().counts.missed} missed</p>
+          <Show when={selected()} keyed>{mark => <p><strong>{labels[mark]}</strong></p>}</Show>
+          <p>{selection().counts.done} done · {selection().counts.missed} unlogged</p>
           <p>{selection().counts.skipped} skipped · {selection().counts.paused} paused</p>
           <p>{selection().counts.upcoming} upcoming · {selection().work} work events</p>
         </div>
         <button class="outline" onClick={() => props.inspect(selection().date)}>Open day <Icon name={ArrowRight} size={16} /></button>
       </div>
     </div>
-    <div class="legend"><For each={colors}>{color => <span><i class="cell" data-state={color} />{color}</span>}</For></div>
+    <Show when={props.chore} fallback={<div class="legend"><For each={colors}>{color =>
+      <span><i class="cell" data-state={color} />{color}</span>}</For></div>}><Legend /></Show>
   </section>;
 }
 

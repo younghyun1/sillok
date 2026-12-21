@@ -145,7 +145,7 @@ pub fn input<'a>(hint: &'static str, value: &str, on: impl Fn(String) -> Ui + 'a
     named(hint, hint, value, on)
 }
 
-fn named<'a>(
+pub(crate) fn named<'a>(
     label: &'static str,
     hint: &str,
     value: &str,

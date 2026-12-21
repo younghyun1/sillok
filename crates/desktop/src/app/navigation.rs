@@ -17,6 +17,7 @@ impl App {
     /// Clear structural predicates without broadening the archive scope.
     pub fn clear_filters(&mut self) {
         self.query.only = None;
+        self.report_end = None;
         self.query.category = None;
         self.query.view = None;
         self.query.parent = None;
@@ -27,6 +28,9 @@ impl App {
         self.error = None;
         self.search_revision += 1;
         let mut reset = true;
+        let inspect_day = self.query.pane == Pane::Insights
+            && matches!(intent, Ui::Date(_))
+            && self.size.width < 820.;
         if self.search.is_some() && matches!(intent, Ui::Clear) {
             return self.end_search();
         }
@@ -64,6 +68,14 @@ impl App {
                 self.query.archive = Some(key.archive);
                 self.query.text.clear();
                 self.query.only = Some(key);
+            }
+            Ui::Chore(only) => {
+                // Preserve the selected archive and filters on the round trip.
+                if let Some(end) = self.report_end.take() {
+                    self.query.date = end;
+                }
+                self.query.only = only;
+                self.query.pane = Pane::Insights;
             }
             Ui::Children(key) => {
                 self.clear_filters();
@@ -107,6 +119,9 @@ impl App {
                 return later(105, Message::Search(self.search_revision));
             }
             Ui::Date(day) => {
+                if self.query.pane == Pane::Insights && self.query.only.is_some() {
+                    self.report_end = Some(self.query.date);
+                }
                 self.query.date = day;
                 if self.query.pane != Pane::Journal {
                     self.query.pane = Pane::Today;
@@ -124,6 +139,7 @@ impl App {
             }
             Ui::Today => {
                 self.query.only = None;
+                self.report_end = None;
                 self.query.date = self.today();
                 if self.query.pane != Pane::Journal {
                     self.query.pane = Pane::Today;
@@ -154,7 +170,11 @@ impl App {
             self.cursors.clear();
             self.query.after = None;
         }
-        self.panel = Panel::Main;
+        self.panel = if inspect_day {
+            Panel::Timeline
+        } else {
+            Panel::Main
+        };
         self.bulk.clear();
         self.park();
         self.rail = 0;
@@ -163,6 +183,7 @@ impl App {
         Task::batch([
             self.fetch(),
             operation::scroll_to("items", AbsoluteOffset { x: 0., y: 0. }),
+            operation::scroll_to("insights", AbsoluteOffset { x: 0., y: 0. }),
         ])
     }
 

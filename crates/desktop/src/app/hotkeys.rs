@@ -148,6 +148,9 @@ fn keypress(event: Event, status: Status, id: window::Id) -> Option<Message> {
         }
         Key::Character("k") if command => Ui::ToggleSearch(true),
         Key::Character("f") if command => Ui::ToggleSearch(false),
+        Key::Character("n" | "N") if command && modifiers.shift() && !repeat => {
+            Ui::New(Creation::Chore)
+        }
         Key::Character("n") if command && !repeat => Ui::New(Creation::Task),
         Key::Character("l") if command => Ui::Panel(Panel::ConfirmLock),
         Key::Character(",") if command => Ui::Panel(Panel::Settings),

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.cyh.sillok.nativecore.Composer
@@ -37,15 +38,19 @@ fun Routine(screen: Screen, draft: Composer, shared: Boolean, apply: (Composer) 
     Panel {
         Menu("Repeat · $mode", presets) {
             val choice = presets[it]
+            if (choice == mode) return@Menu
             val unit = if (choice in listOf("Hourly", "Interval", "After completion")) "60" else "1"
             val days = if (choice == "Weekly" && draft.days.toInt() == 127) 31.toUByte() else draft.days
-            apply(draft.copy(preset = choice, days = days, fields = fields + ("step" to unit)))
+            val first = get("times").substringBefore(",").ifEmpty { "09:00" }
+            val next = when (choice) {
+                "Hourly" -> fields + mapOf("times" to "09:00", "windowEnd" to "17:00")
+                "Once", "After completion", "Interval" -> fields + ("times" to first)
+                else -> fields
+            }
+            apply(draft.copy(preset = choice, days = days, fields = next + ("step" to unit)))
         }
         DateControl("Start", get("start")) { set("start", it) }
-        TimeControl("Time", get("times")) { set("times", it) }
-        if (mode !in listOf("Once", "Hourly", "Interval", "After completion")) {
-            Field("Times, separated by commas", get("times")) { set("times", it) }
-        }
+        ReminderTimes(mode, get("times")) { set("times", it) }
         if (mode != "Once" && !mode.endsWith("goal")) {
             val minutes = mode in listOf("Hourly", "Interval", "After completion")
             Field(if (minutes) "Interval in minutes" else "Every how many periods?", get("step")) { set("step", it) }
@@ -55,6 +60,12 @@ fun Routine(screen: Screen, draft: Composer, shared: Boolean, apply: (Composer) 
             TimeControl("Until", get("windowEnd")) { set("windowEnd", it) }
         }
         if (mode == "Weekly" || mode == "Hourly") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((label, mask) in listOf("Weekdays" to 31, "Weekend" to 96, "Every day" to 127)) {
+                    FilterChip(draft.days.toInt() == mask, { apply(draft.copy(days = mask.toUByte())) },
+                        label = { Text(label) })
+                }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Mon","Tue","Wed","Thu","Fri","Sat","Sun").forEachIndexed { index, label ->
                     val flag = 1 shl index
@@ -81,7 +92,11 @@ fun Routine(screen: Screen, draft: Composer, shared: Boolean, apply: (Composer) 
             if (!shared && mode != "Interval" && mode != "After completion") SwitchRow("Follow me with confirmation", draft.follow) { apply(draft.copy(follow = it)) }
             DateControl("Through", get("through"), true) { set("through", it) }
             Field("Stop after this many times", get("count")) { set("count", it) }
-            if (mode.startsWith("Weekly")) Field("Week starts on (Monday = 1)", get("weekStart")) { set("weekStart", it) }
+            if (mode.startsWith("Weekly")) {
+                val names = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+                val start = get("weekStart").toIntOrNull()?.minus(1) ?: 0
+                Menu("Week starts on " + names.getOrNull(start).orEmpty(), names) { set("weekStart", (it + 1).toString()) }
+            }
             Field("Unit", get("unit")) { set("unit", it) }
             if (get("unit").isNotBlank()) {
                 Field("Decimal places", get("scale")) { set("scale", it) }
@@ -100,4 +115,30 @@ fun Routine(screen: Screen, draft: Composer, shared: Boolean, apply: (Composer) 
         Heading("Next seven days")
         upcoming.forEach { Caption(it) }
     }
+}
+
+/** Keep all the other times when a single picker changes. Only goals may have zero alerts. */
+@Composable
+private fun ReminderTimes(mode: String, raw: String, apply: (String) -> Unit) {
+    val multiple = mode !in listOf("Once", "Hourly", "Interval", "After completion")
+    val optional = mode.endsWith("goal")
+    val times = raw.split(",").map(String::trim).filter(String::isNotEmpty)
+    if (!multiple) {
+        TimeControl("First time", times.firstOrNull().orEmpty(), apply)
+        return
+    }
+    times.forEachIndexed { index, value ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TimeControl(if (times.size == 1) "Time" else "Time ${index + 1}", value) { next ->
+                apply(times.toMutableList().also { it[index] = next }.joinToString(","))
+            }
+            if (times.size > 1 || optional) {
+                TextButton(onClick = { apply(times.filterIndexed { i, _ -> i != index }.joinToString(",")) }) {
+                    Text("Remove")
+                }
+            }
+        }
+    }
+    if (times.size < 96) TimeControl("Add time", "") { next -> apply((times + next).joinToString(",")) }
+    if (optional) Caption("Times are optional. Extra reminders do not change the goal.")
 }

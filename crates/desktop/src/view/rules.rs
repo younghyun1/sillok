@@ -22,19 +22,10 @@ fn value<'a>(schedule: &'a Schedule, key: F, label: &'static str, hint: &'static
 pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
     let s = &editor.schedule;
     let p = s.preset;
-    let mut choices = Row::new().spacing(5);
-    for preset in Preset::ALL {
-        choices = choices.push(choice(preset.label(), preset == p, Ui::Preset(preset)));
-    }
     let mut form = column![
         rule::horizontal(1),
         heading("Schedule", 16),
-        choices.wrap().vertical_spacing(6),
-        row![
-            value(s, F::Start, "Start date", "YYYY-MM-DD"),
-            value(s, F::Times, "Local times", "09:00, 15:00")
-        ]
-        .spacing(8)
+        super::cadence::chooser(app, editor)
     ]
     .spacing(12);
     let goal = matches!(p, Preset::DailyGoal | Preset::WeeklyGoal);
@@ -68,17 +59,7 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
         );
     }
     if matches!(p, Preset::Weekly | Preset::Local) {
-        let mut days = Row::new().spacing(5);
-        for i in 0..7u8 {
-            let day = if app.preferences.sunday {
-                (i + 6) % 7
-            } else {
-                i
-            };
-            let label = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][day as usize];
-            days = days.push(choice(label, s.days & (1 << day) != 0, Ui::Weekday(day)));
-        }
-        form = form.push(days.wrap().vertical_spacing(4));
+        form = form.push(super::cadence::weekdays(app, s));
     }
     if matches!(p, Preset::Yearly | Preset::Monthly) {
         if p == Preset::Yearly {
@@ -92,7 +73,11 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
                 Ui::Rule(F::Missing, String::new()),
             ));
     }
-    form = form.push(value(s, F::Zone, "Time zone", "Area/City"));
+    if s.advanced || editor.base.is_some() {
+        form = form.push(value(s, F::Zone, "Time zone", "Area/City"));
+    } else {
+        form = form.push(small(format!("Times in {}", s.get(F::Zone))));
+    }
     if app
         .archive(editor.key.archive)
         .is_some_and(|a| a.kind == "shared")
@@ -107,7 +92,7 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
         form = form.push(small(
             "Elapsed intervals keep the same duration when you travel.",
         ));
-    } else {
+    } else if s.advanced || editor.base.is_some() || s.follow {
         form = form.push(switch(
             "Follow this device after confirmation",
             s.follow,
@@ -120,7 +105,7 @@ pub fn view<'a>(app: &'a App, editor: &'a Editor) -> View<'a> {
         if s.advanced {
             "Fewer options"
         } else {
-            "End, pause and measurements"
+            "Time zone, limits, pauses and units"
         },
         Ui::Advanced,
         Kind::Muted,

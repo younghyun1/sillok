@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import { CalendarClock, Check, ChevronLeft, ChevronRight, CircleCheckBig, Clock3, ListChecks, Plus, Repeat2 } from "lucide";
 import { dateOf, displayClock, displayDay, shift, startDay, today, week, weekday } from "./calendar.ts";
 import type { Card, Pane } from "./model.ts";
@@ -18,7 +19,8 @@ const identity = (item: Card) => item.key.archive + "/" + item.key.item;
 
 export function Agenda() {
   const app = useWorkspace();
-  const [timeline, setTimeline] = createSignal(false);
+  const navigate = useNavigate();
+  const [timeline, setTimeline] = createSignal(!!app.query().only);
   const day = () => app.query().date;
   const journal = () => app.query().pane === "journal";
   const dayView = () => app.query().pane === "today" || journal();
@@ -38,7 +40,7 @@ export function Agenda() {
       return sections;
     }
     if (dayView()) return [
-      { title: "Routines", create: "Chore" as const, items: cards.filter(item => item.scheduled) },
+      { title: "Chores", create: "Chore" as const, items: cards.filter(item => item.scheduled) },
       { title: "Tasks", create: "Task" as const, items: cards.filter(item => !item.scheduled) },
     ].filter(group => group.items.length > 0);
     return cards.length ? [{ title: app.query().pane === "trash" ? "Retracted items" : "Items", items: cards }] : [];
@@ -107,6 +109,12 @@ export function Agenda() {
         </Show>
       </div>
       <Show when={journal() || app.query().pane === "history"}><HistoryMode /></Show>
+      <Show when={app.query().only} keyed>{only => <div class="notice">
+        <button class="quiet" onClick={() => { app.filter({ pane: "insights", only }); void navigate("/insights"); }}>
+          <Icon name={ChevronLeft} />Check-ins
+        </button>
+        <button class="outline" onClick={() => app.filter({ only: null })}>Show all tasks</button>
+      </div>}</Show>
       <Show when={dayView()}>
         <div class="week" role="group" aria-label="Choose day">
           <For each={week(day(), startDay())}>{date => <button aria-pressed={date === day() ? "true" : "false"} aria-label={date}
@@ -135,7 +143,7 @@ export function Agenda() {
             <Icon name={CircleCheckBig} size={32} /><h2>{app.page()?.empty?.title ?? "No items"}</h2>
             <p class="muted">{app.page()?.empty?.detail}</p>
             <Show when={!app.readonly && app.page()?.empty?.offer_creation}>
-              <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add a routine</button>
+              <button class="outline" onClick={() => void app.open(undefined, "Chore")}><Icon name={Repeat2} />Add chore</button>
             </Show>
           </div>}>
           <For each={groups()} keyed={g => g.title + '/' + (g.items[0] ? identity(g.items[0]) : '')}>{group =>
@@ -147,7 +155,7 @@ export function Agenda() {
                     <Icon name={ListChecks} size={16} />{app.selecting() ? "Cancel" : "Select"}
                   </button>
                   <Show when={group().create} keyed>{creation =>
-                    <button class="square" aria-label={creation === "Chore" ? "Add a routine" : "New task"}
+                    <button class="square" aria-label={creation === "Chore" ? "Add chore" : "New task"}
                       onClick={() => void app.open(undefined, creation)}><Icon name={Plus} /></button>
                   }</Show>
                 </Show>
@@ -192,6 +200,7 @@ export function Agenda() {
 
 function TaskRow(props: { card: Card; archive: string; settle: (next: () => void) => void; select: (card: Card, range: boolean) => void }) {
   const app = useWorkspace();
+  const navigate = useNavigate();
   const row = () => props.card;
   const selected = () => app.selected().some(card => identity(card) === identity(row()));
   const canEdit = () => !app.readonly && row().editable && !row().trashed;
@@ -257,7 +266,6 @@ function TaskRow(props: { card: Card; archive: string; settle: (next: () => void
       <span class="title-line">
         <Show when={row().icon}><span class="glyph">{row().icon}</span></Show>
         <span class="ellipsis">{row().title}</span>
-        <Show when={row().recurring}><Icon name={Repeat2} size={14} /></Show>
       </span>
       <span class="task-context">
         <Show when={row().status !== "open"}><span>{row().status}</span></Show>
@@ -268,6 +276,12 @@ function TaskRow(props: { card: Card; archive: string; settle: (next: () => void
           displayClock((slot().outcome as { until: string }).until) : displayClock(slot().slot.when)}</span>}</Show>
       </span>
     </button>
+    <Show when={!app.selecting() && row().recurring && !row().trashed}>
+      <button class="square" title="Chore check-ins" aria-label={"Chore check-ins for " + row().title} onClick={() => {
+        app.filter({ pane: "insights", only: row().key });
+        void navigate("/insights");
+      }}><Icon name={Repeat2} size={16} /></button>
+    </Show>
     <Show when={canAct() && !app.selecting() && row().next}>{slot =>
       <button title="Snooze…" aria-label={"Snooze " + row().title} class="square snooze"
         onClick={() => app.setSnooze(slot())}>

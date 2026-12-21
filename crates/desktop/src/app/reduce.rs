@@ -107,6 +107,9 @@ impl App {
         if today == self.query.date {
             self.query.date = self.today();
         }
+        if self.report_end == Some(today) {
+            self.report_end = Some(self.today());
+        }
         self.fetch()
     }
 
@@ -177,6 +180,7 @@ impl App {
             | Ui::Day(_)
             | Ui::Children(_)
             | Ui::Trend(_)
+            | Ui::Chore(_)
             | Ui::View(_)
             | Ui::Group(..)
             | Ui::Previous
@@ -275,6 +279,7 @@ impl App {
             Ui::Scrolled(offset) => self.offset = offset,
             Ui::Explain => self.explain = !self.explain,
             Ui::Table => self.table = !self.table,
+            Ui::ExpandChores => self.all_chores = !self.all_chores,
             Ui::Export => self.panel = Panel::Export,
             Ui::ConfirmExport => return self.export(),
             Ui::Organize(value) => return self.organize(value),

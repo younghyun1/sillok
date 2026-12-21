@@ -6,10 +6,27 @@ extension Model {
         let prior = query
         query.cursor = nil
         apply(&query)
-        if query.cursor != prior.cursor || query.date != prior.date || query.section != prior.section { page = nil }
-        if query.section != .insights { query.only = "" }
-        else if query != prior { stats = nil }
+        if query.cursor != prior.cursor || query.date != prior.date || query.section != prior.section ||
+            query.archive != prior.archive || query.only != prior.only { page = nil }
+        if query.section != .today || reportReturn?.only != query.only { reportReturn = nil }
+        if query.section == .insights {
+            if !query.only.isEmpty && prior.only.isEmpty { reportArchive = prior.archive }
+            if query != prior { stats = nil }
+        } else if reportReturn == nil { query.only = "" }
+        if query.only.isEmpty { reportArchive = nil }
         load(debounce: debounce)
+    }
+
+    func showReportDay(_ date: String) {
+        reportReturn = query
+        update { $0.section = .today; $0.date = date }
+        showTimeline = true
+    }
+
+    func removeFocus() {
+        let archive = reportArchive ?? query.archive
+        reportReturn = nil
+        update { $0.only = ""; $0.archive = archive }
     }
 
     func load(debounce: Bool = false) {
@@ -47,7 +64,8 @@ extension Model {
     /// A cursor describes one civil window. Discard it when that window changes.
     func refreshDay() {
         let day = dayString(Date())
-        let date = query.section == .today && query.date == yesterday ? day : query.date
+        let follow = (query.section == .today || query.section == .insights) && query.date == yesterday
+        let date = follow ? day : query.date
         let zone = TimeZone.current.identifier
         if query.zone != zone || query.date != date {
             query.cursor = nil

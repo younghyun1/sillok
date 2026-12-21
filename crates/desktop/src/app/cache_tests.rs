@@ -80,6 +80,7 @@ fn reports_charge_reserved_capacity_and_share_the_page_budget() {
             hours: vec![],
             amounts: vec![],
             incomplete: false,
+            chores: Default::default(),
             next: None,
         }));
     }

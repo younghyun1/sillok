@@ -38,6 +38,8 @@ pub fn view(app: &App) -> View<'_> {
         "In Trash"
     } else if form.base.is_some() {
         "Details"
+    } else if form.creation == Creation::Chore {
+        "New chore"
     } else {
         "New entry"
     };
@@ -60,9 +62,6 @@ pub fn view(app: &App) -> View<'_> {
     }
     if editable && !trashed {
         fields = fields.push(editor(app, form));
-        if form.creation == Creation::Chore {
-            fields = fields.push(rules::view(app, form));
-        }
     } else {
         fields = fields
             .push(heading(form.item.title.as_str(), 18))
@@ -166,33 +165,51 @@ fn editor<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
         }
         body = body.push(kinds.wrap().vertical_spacing(5));
     }
+    let chore = form.creation == Creation::Chore;
+    let hint = if chore {
+        "Stretch after breakfast"
+    } else {
+        "What needs doing?"
+    };
     body = body.push(
         column![
             small("Title"),
-            input("What needs doing?", &form.item.title, |s| Ui::Field(
+            named("Title", hint, &form.item.title, |s| Ui::Field(
                 Field::Title,
                 s
             ))
             .id("title")
-            .on_submit(Ui::Save)
+            .on_submit(if chore { Ui::FocusTimes } else { Ui::Save })
         ]
         .spacing(5),
     );
-    let mut statuses = Row::new().spacing(5);
-    for status in [
-        Status::Open,
-        Status::Active,
-        Status::Blocked,
-        Status::Completed,
-    ] {
-        statuses = statuses.push(choice(
-            time::status(status),
-            form.item.status == status,
-            Ui::Status(status),
-        ));
-    }
-    if form.creation != Creation::Chore {
+    if chore {
+        if form.base.is_none() {
+            body = body.push(small("Link one small action to something you already do."));
+        }
+        body = body
+            .push(rules::view(app, form))
+            .push(heading("Details", 16));
+    } else {
+        let mut statuses = Row::new().spacing(5);
+        for status in [
+            Status::Open,
+            Status::Active,
+            Status::Blocked,
+            Status::Completed,
+        ] {
+            statuses = statuses.push(choice(
+                time::status(status),
+                form.item.status == status,
+                Ui::Status(status),
+            ));
+        }
         body = body.push(statuses.wrap().vertical_spacing(4));
+    }
+    if !chore || !form.date.is_empty() {
+        body = body.push(field("Due date", "YYYY-MM-DD", &form.date, |v| {
+            Ui::Field(Field::Date, v)
+        }));
     }
     body = body
         .push(field("Purpose", "Why this matters", &form.purpose, |v| {
@@ -200,9 +217,6 @@ fn editor<'a>(app: &'a App, form: &'a Editor) -> View<'a> {
         }))
         .push(field("Notes", "Context or next step", &form.note, |v| {
             Ui::Field(Field::Notes, v)
-        }))
-        .push(field("Due date", "YYYY-MM-DD", &form.date, |v| {
-            Ui::Field(Field::Date, v)
         }))
         .push(field("Tags", "Separate with commas", &form.tags, |v| {
             Ui::Field(Field::Tags, v)

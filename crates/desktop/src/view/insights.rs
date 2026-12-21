@@ -1,6 +1,9 @@
 //! Planned-day heatmaps and exact text totals share the same bounded projection.
 
-use super::heatmap::{Grid, shade};
+use super::{
+    chores,
+    heatmap::{Grid, shade},
+};
 use crate::{
     app::{events::Ui, model::App},
     controls::{parts::*, styles::Kind},
@@ -8,6 +11,7 @@ use crate::{
 };
 use iced::{
     Center, Fill,
+    widget::scrollable::{Direction, Scrollbar},
     widget::{Column, Row, canvas, column, container, row, rule, text},
 };
 use sillok_core::{
@@ -26,44 +30,29 @@ pub fn view(app: &App) -> View<'_> {
     ] {
         ranges = ranges.push(choice(label, app.days == days, Ui::InsightDays(days)));
     }
-    let mut body = column![
-        ranges.wrap().vertical_spacing(5),
-        row![
-            glyph(
-                icon::chevron_left(),
-                "Previous range",
-                Ui::Day(-(app.days as i16))
-            ),
-            small(format!("Through {}", app.query.date)),
-            glyph(
-                icon::chevron_right(),
-                "Next range",
-                Ui::Day(app.days as i16)
-            )
-        ]
-        .align_y(Center)
-        .spacing(6)
+    let dates = row![
+        glyph(
+            icon::chevron_left(),
+            "Previous range",
+            Ui::Day(-(app.days as i16))
+        ),
+        small(format!("Through {}", app.query.date.strftime("%b %-d, %Y"))),
+        glyph(
+            icon::chevron_right(),
+            "Next range",
+            Ui::Day(app.days as i16)
+        ),
     ]
-    .spacing(16);
-    if let Some(key) = app.query.only {
-        let label = match app
-            .editor
-            .as_ref()
-            .filter(|f| f.key == key)
-            .and_then(|f| f.prior.as_ref())
-        {
-            Some(value) => value.item.title.as_str(),
-            None => "One task",
-        };
-        body = body.push(
-            row![
-                small(label),
-                labelled("Entire archive", Ui::Clear, Kind::Outline)
-            ]
-            .spacing(10)
-            .align_y(Center),
-        );
-    }
+    .align_y(Center)
+    .spacing(2);
+    let mut body = column![
+        row![ranges.wrap().vertical_spacing(5), dates]
+            .align_y(Center)
+            .spacing(12)
+            .wrap()
+            .vertical_spacing(4)
+    ]
+    .spacing(14);
     let report = match &app.report {
         Some(value) if !app.loading && value.next.is_none() => value,
         _ => return body.push(small("Summarizing local history…")).into(),
@@ -74,6 +63,25 @@ pub fn view(app: &App) -> View<'_> {
                 .color(app.ink().warning),
         );
     }
+    let selected = app
+        .query
+        .only
+        .and_then(|key| report.chores.rows.iter().find(|chore| chore.key == key));
+    if let Some(key) = app.query.only {
+        body = body.push(action(
+            icon::chevron_left(),
+            "All check-ins",
+            Ui::Chore(None),
+            Kind::Quiet,
+        ));
+        if let Some(chore) = selected {
+            body = body.push(chores::focused(app, chore));
+        } else {
+            body = body.push(labelled("Task details", Ui::Open(key), Kind::Outline));
+        }
+    } else if !app.table {
+        body = body.push(chores::overview(app, report));
+    }
     let mut total = Summary::default();
     let mut activity = 0u64;
     for day in &report.days {
@@ -81,13 +89,13 @@ pub fn view(app: &App) -> View<'_> {
         activity = activity.saturating_add(day.work);
     }
     let percent = match total.percent() {
-        Some(value) => format!("{value}%"),
-        None => "No due opportunities".into(),
+        Some(value) => format!("{value}% completed"),
+        None => "Nothing due yet".into(),
     };
     body = body
-        .push(heading(percent, 28))
+        .push(heading(percent, 19))
         .push(small(format!(
-            "{} done · {} missed · {} skipped · {} paused · {} upcoming",
+            "{} done · {} unlogged · {} skipped · {} paused · {} upcoming",
             total.done, total.missed, total.skipped, total.paused, total.upcoming
         )))
         .push(small(format!(
@@ -129,31 +137,67 @@ pub fn view(app: &App) -> View<'_> {
         .push(tools.wrap().vertical_spacing(4))
         .push(rule::horizontal(1));
     if app.table {
-        body = body.push(table(report));
+        body = body.push(table(report, selected));
     } else {
         let grid = Grid {
             rows: &report.days,
+            marks: selected.map(|c| c.marks.as_slice()),
             sunday: app.preferences.sunday,
+            today: app.today(),
         };
-        let height = if app.days <= 28 { 204 } else { 152 };
-        body=body.push(heading("Planned days",16)).push(small(if grid.sunday{"Sunday to Saturday"}else{"Monday to Sunday"}))
-            .push(canvas(grid).width(Fill).height(height))
-            .push(small("Select a day to inspect its timeline. Darker fills indicate a higher share completed. A line marks a skip or pause."))
-            .push(heading("By weekday and hour",16)).push(hours(app,report))
-            .push(small("From midnight to 23:00 in the viewing time zone. Misses are marked with an outline."));
+        let sidebar = if app.size.width >= 1080. { 192. } else { 0. };
+        let size = grid.size(app.size.width - sidebar - 64.);
+        let chart = iced::widget::scrollable(canvas(grid).width(size.width).height(size.height))
+            .width(Fill)
+            .height(size.height + 14.)
+            .direction(Direction::Horizontal(Scrollbar::new().width(6)))
+            .anchor_right();
+        let range = match (report.days.first(), report.days.last()) {
+            (Some(first), Some(last)) => format!(
+                "{} to {}",
+                first.date.strftime("%b %-d, %Y"),
+                last.date.strftime("%b %-d, %Y")
+            ),
+            _ => String::new(),
+        };
+        body = body
+            .push(heading(
+                if selected.is_some() {
+                    "Chore calendar"
+                } else {
+                    "All planned days"
+                },
+                16,
+            ))
+            .push(small(range))
+            .push(chart)
+            .push(chores::legend())
+            .push(small(
+                "Open any day to review its timeline. The outline marks today.",
+            ))
+            .push(heading("By weekday and hour", 16))
+            .push(hours(app, report))
+            .push(small(
+                "Midnight to 23:00 in the viewing time zone. An outline marks unlogged times.",
+            ));
     }
     body=body.push(small("Skipped, paused and upcoming opportunities are excluded from the percentage. Work activity counts events, not hours."));
     scrollable(container(body).width(Fill).padding([0, 5]))
         .height(Fill)
+        .id("insights")
         .into()
 }
 
 /// Navigable rows expose exact values independently of the color scale.
-fn table(report: &Report) -> View<'_> {
+fn table<'a>(report: &'a Report, selected: Option<&'a sillok_core::chores::Chore>) -> View<'a> {
     let mut rows = Column::new().spacing(5);
-    for day in &report.days {
+    for (i, day) in report.days.iter().enumerate().rev() {
         let s = day.counts;
-        rows=rows.push(labelled(day.date.to_string(),Ui::Date(day.date),Kind::Active))
+        let date = match selected.and_then(|c| c.marks.get(i)) {
+            Some(mark) => format!("{} · {}", day.date, mark.label()),
+            None => day.date.to_string(),
+        };
+        rows=rows.push(labelled(date,Ui::Date(day.date),Kind::Active))
             .push(small(format!("{} done · {} missed · {} skipped · {} paused · {} upcoming · {} late · {} work events",
                 s.done,s.missed,s.skipped,s.paused,s.upcoming,s.late,day.work)));
     }

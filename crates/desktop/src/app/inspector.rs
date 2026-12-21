@@ -73,6 +73,7 @@ impl App {
         self.editor = None;
         self.more_history = false;
         self.panel = Panel::Editor;
+        self.more_schedules = false;
         self.error = None;
         Task::batch([
             self.call(Job::InspectItem(key), Request::Detail(key)),
@@ -187,6 +188,15 @@ impl App {
                 preview = false;
             }
             Ui::Rule(key, value) => form.schedule.set(key, value),
+            Ui::FocusTimes => return operation::focus("times"),
+            Ui::MoreSchedules => {
+                self.more_schedules = !self.more_schedules;
+                return Task::none();
+            }
+            Ui::Workdays(mask) => {
+                form.schedule.days = mask;
+                form.schedule.changed = true;
+            }
             Ui::Preset(preset) => form.schedule.choose(preset),
             Ui::Weekday(day) if day < 7 => {
                 form.schedule.days ^= 1 << day;

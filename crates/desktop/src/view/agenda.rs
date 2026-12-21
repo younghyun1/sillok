@@ -25,6 +25,24 @@ use sillok_forms::edit::Creation;
 pub fn view(app: &App) -> View<'_> {
     let mut body = Column::new().spacing(12).height(Fill);
     let journal = app.query.pane == Pane::Journal;
+    if let Some(key) = app.query.only
+        && app.query.pane == Pane::Today
+    {
+        body = body.push(
+            row![
+                action(
+                    icon::chevron_left(),
+                    "Check-ins",
+                    Ui::Chore(Some(key)),
+                    Kind::Quiet
+                ),
+                labelled("Show all tasks", Ui::Clear, Kind::Outline),
+            ]
+            .spacing(6)
+            .wrap()
+            .vertical_spacing(4),
+        );
+    }
     if matches!(app.query.pane, Pane::Journal | Pane::History) {
         body = body.push(super::journal::tabs(app));
     }

@@ -137,11 +137,15 @@ export default function Edit(props: { draft: Draft }) {
           <div class="segments" role="group" aria-label="Item type">
             <For each={choices.filter(value => !existing() || value !== "Log")}>{kind =>
               <button type="button" aria-pressed={form().creation === kind ? "true" : "false"} onClick={() => create(kind)}>
-                {kind === "Chore" ? "Routine" : kind}
+                {kind}
               </button>}</For>
           </div>
           <input class="title-input" data-initial type="text" required maxlength={4096} aria-label="Title"
-            placeholder="What needs doing?" value={form().item.title} onInput={e => item({ title: e.currentTarget.value })} />
+            placeholder={form().creation === "Chore" ? "Stretch after breakfast" : "What needs doing?"}
+            value={form().item.title} onInput={e => item({ title: e.currentTarget.value })} />
+          <Show when={!existing() && form().creation === "Chore"}>
+            <small>Link one small action to something you already do.</small>
+          </Show>
           <div class="fields">
             <label>Archive<select value={form().key.archive} disabled={existing()} onChange={e => update({
               key: { ...form().key, archive: e.currentTarget.value }, item: { ...form().item, categories: [] },
@@ -152,7 +156,9 @@ export default function Edit(props: { draft: Draft }) {
                   {entry.name}{entry.kind === "shared" ? " · shared" : ""}
                 </option>}</For>
             </select></label>
-            <label>Due date<input type="date" value={form().date} onInput={e => update({ date: e.currentTarget.value })} /></label>
+            <Show when={form().creation !== "Chore" || form().date}>
+              <label>Due date<input type="date" value={form().date} onInput={e => update({ date: e.currentTarget.value })} /></label>
+            </Show>
           </div>
           <small class="hint"><Icon name={Archive} size={14}/>{shared() ? "Visible to everyone in this shared archive." : "Private to this account."}</small>
           <Show when={form().creation === "Chore"}>

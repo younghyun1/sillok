@@ -36,13 +36,17 @@ struct Routine: View {
             .onChange(of: draft.preset) { _, preset in
                 draft.fields["step"] = minutes ? "60" : "1"
                 if preset == "Weekly" && draft.days == 127 { draft.days = 31 }
-                if preset == "Once" || minutes { draft.fields["times"] = String(draft.fields["times"]?.prefix(5) ?? "") }
+                if preset == "Hourly" {
+                    draft.fields["times"] = "09:00"
+                    draft.fields["windowEnd"] = "17:00"
+                } else if preset == "Once" || minutes {
+                    draft.fields["times"] = draft.fields["times"]?.split(separator: ",").first.map(String.init) ?? "09:00"
+                }
             }
             DatePicker("Start", selection: date("start"), displayedComponents: .date)
-            DatePicker("Time", selection: time("times"), displayedComponents: .hourAndMinute)
-            if !minutes && mode != "Once" {
-                LabeledContent("Times") { TextField("08:00, 16:00", text: field("times")).multilineTextAlignment(.trailing) }
-            }
+            if minutes || mode == "Once" {
+                DatePicker("First time", selection: time("times"), displayedComponents: .hourAndMinute)
+            } else { ReminderTimes(raw: field("times"), optional: mode.hasSuffix("goal")) }
             if !mode.hasSuffix("goal") && mode != "Once" {
                 LabeledContent(minutes ? "Interval in minutes" : "Repeat every") {
                     TextField("1", text: field("step")).keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -95,7 +99,11 @@ struct Routine: View {
                 OptionalDay(label: "Ends on", value: field("through"))
                 TextField("Stop after this many times", text: field("count")).keyboardType(.numberPad)
                 if mode.hasPrefix("Weekly") {
-                    TextField("Week start, Monday = 1", text: field("weekStart")).keyboardType(.numberPad)
+                    Picker("Week starts on", selection: field("weekStart")) {
+                        ForEach(weekdays.indices, id: \.self) { index in
+                            Text(weekdays[index]).tag(String(index + 1))
+                        }
+                    }
                 }
                 TextField("Unit", text: field("unit"))
                 if draft.fields["unit"] != "" {
@@ -109,13 +117,19 @@ struct Routine: View {
         }
     }
 
+    private let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     @ViewBuilder private var specifics: some View {
         if mode == "Weekly" || mode == "Hourly" {
-            DisclosureGroup("Days") {
-                let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-                ForEach(days.indices, id: \.self) { index in
+            Picker("Days", selection: $draft.days) {
+                Text("Weekdays").tag(UInt8(31))
+                Text("Weekend").tag(UInt8(96))
+                Text("Every day").tag(UInt8(127))
+                if ![31, 96, 127].contains(draft.days) { Text("Custom").tag(draft.days) }
+            }
+            DisclosureGroup("Choose individual days") {
+                ForEach(weekdays.indices, id: \.self) { index in
                     let flag = UInt8(1 << index)
-                    Toggle(days[index], isOn: Binding(get: { draft.days & flag != 0 },
+                    Toggle(weekdays[index], isOn: Binding(get: { draft.days & flag != 0 },
                         set: { active in draft.days = active ? draft.days | flag : draft.days & ~flag }))
                 }
             }

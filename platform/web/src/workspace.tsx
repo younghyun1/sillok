@@ -33,6 +33,9 @@ function createWorkspace(props: SessionProps) {
   const client = props.client;
   const [state, setState] = createSignal(props.initial);
   const [query, setQuery] = createSignal(initial());
+  // The calendar survives a day drill-down but never outlives the unlocked session.
+  const [range, setRange] = createSignal(91);
+  const [through, setThrough] = createSignal(today());
   const [page, setPage] = createSignal<Page>();
   const [snooze, setSnooze] = createSignal<Occasion>();
   const [busy, setBusy] = createSignal(false);
@@ -129,6 +132,7 @@ function createWorkspace(props: SessionProps) {
   function filter(input: Partial<Query>): void {
     pending = undefined;
     if (input.archive !== undefined || input.pane !== undefined) input = { only: null, ...input };
+    if (input.only !== undefined && input.only !== query().only) setPage(undefined);
     choose(false);
     setTrail([]);
     setQuery(old => ({ ...old, ...input, after: null }));
@@ -217,6 +221,7 @@ function createWorkspace(props: SessionProps) {
     const day = today();
     const previous = lastDay;
     lastDay = day;
+    if (through() === previous && previous !== day) setThrough(day);
     const current = query();
     const nextDate = current.pane === "today" && current.date === previous ? day : current.date;
     const name = zone();
@@ -250,6 +255,7 @@ function createWorkspace(props: SessionProps) {
   });
 
   return { client, foreground, readonly: props.readonly, lock: props.lock, session, refresh, reload, state, page, busy,
+    range, setRange, through, setThrough,
     query, filter, turn, trail, bookmark, toast, say, fail, dismiss: () => setToast(undefined), selected, setSelected, selecting, choose,
     act, snooze, setSnooze, patch, mutate, manager, setManager, loaded, prefs, appearance, form, setForm, saved, saveDraft, open };
 }
