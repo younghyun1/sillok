@@ -82,7 +82,7 @@ struct SettingsView: View {
                         Text(diagnostics[index]).font(.footnote)
                     }
                 }
-                Text("Sillok 2.0 preview · Synthetic data only").font(.caption)
+                Text("Sillok 2.0.0 · Mobile preview").font(.caption)
             }
             .task(id: model.account?.strict) {
                 do { layers = try await model.core.security() }

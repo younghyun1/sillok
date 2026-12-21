@@ -15,7 +15,7 @@ set -euo pipefail
 umask 077
 conf=/srv/private/sillok
 origin=https://tasks.example.org
-export SILLOK_TAG=2.0.0-alpha.1
+export SILLOK_TAG=2.0.0
 cargo run --locked -p sillok-pack -- configure --directory "$conf" --origin "$origin"
 ```
 

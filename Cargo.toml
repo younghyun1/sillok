@@ -6,7 +6,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/younghyun1/sillok"
 
@@ -15,8 +15,8 @@ repository = "https://github.com/younghyun1/sillok"
 lru = { path = "crates/glyph-cache" }
 
 [workspace.dependencies]
-sillok-git = { path = "crates/git", version = "2.0.0-alpha.1" }
-sillok-logging = { path = "crates/logging", version = "2.0.0-alpha.1" }
+sillok-git = { path = "crates/git", version = "2.0.0" }
+sillok-logging = { path = "crates/logging", version = "2.0.0" }
 arrayvec = { version = "0.7.9", default-features = false, features = ["std"] }
 unicode-normalization = { version = "0.1.26", default-features = false }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
@@ -24,11 +24,11 @@ semver = {version="1.0.28", default-features=false, features=["std","serde"]}
 wasm-bindgen = { version = "0.2.130", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 qrcode = { version = "0.15.0", default-features = false }
-sillok-forms = { path = "crates/forms", version = "2.0.0-alpha.1" }
+sillok-forms = { path = "crates/forms", version = "2.0.0" }
 uniffi = { version = "0.33.0", default-features = false }
 
-sillok-replica = { path = "crates/replica", version = "2.0.0-alpha.1" }
-sillok-link = { path = "crates/link", version = "2.0.0-alpha.1" }
+sillok-replica = { path = "crates/replica", version = "2.0.0" }
+sillok-link = { path = "crates/link", version = "2.0.0" }
 rustls = { version = "0.23.49", default-features = false, features = ["std", "aws_lc_rs", "prefer-post-quantum"] }
 webpki-roots = { version = "1.0.12", default-features = false }
 wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-rs", "quinn"] }
@@ -44,10 +44,10 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 crossbeam-channel = { version = "0.5.17", default-features = false, features = ["std"] }
 windows = { version = "0.101.0", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["std", "registry", "smallvec"] }
-sillok = { path = ".", version = "2.0.0-alpha.1" }
+sillok = { path = ".", version = "2.0.0" }
 interprocess = { version = "2.4.11", default-features = false }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
-sillok-wire = { path = "crates/wire", version = "2.0.0-alpha.1" }
+sillok-wire = { path = "crates/wire", version = "2.0.0" }
 getrandom = { version = "0.4.4", default-features = false, features = ["std"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc", "derive"] }
 zstd = { version = "0.14.5", default-features = false }
@@ -56,7 +56,7 @@ totp-rs = { version = "6.0.0", default-features = false, features = ["std", "otp
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
 
-sillok-core = { path = "crates/core", version = "2.0.0-alpha.1" }
+sillok-core = { path = "crates/core", version = "2.0.0" }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tzdb-bundle-always", "serde"] }
 nutype = { version = "0.8.1", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
@@ -84,6 +84,7 @@ include = [
     "build.rs",
     "CHANGELOG.md",
     "README.md",
+    "assets/brand/sillok-128.png",
     "docs/**",
     "examples/**",
     "src/**",

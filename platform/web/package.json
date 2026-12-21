@@ -2,7 +2,7 @@
   "name": "sillok-web",
   "private": true,
   "type": "module",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "stage": "vite build --mode development",

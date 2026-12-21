@@ -30,8 +30,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = androidApi
         targetSdk = androidApi
-        versionCode = 2000001
-        versionName = "2.0.0-alpha.1"
+        versionCode = 2000002
+        versionName = "2.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildFeatures {

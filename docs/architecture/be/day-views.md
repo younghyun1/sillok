@@ -28,3 +28,11 @@ The CLI reads the Work archive. [The application page](../../../src/vault/page.r
 [Item activity](../../../src/vault/history.rs) uses local arrival order, with pages of up to 128 labels. It reads the labels validated at ingestion through a separate [index](../../../migrations/vault/0004/activity.sql) and leaves large payloads on disk.
 
 [Reports](../../../src/vault/report.rs) use civil boundaries in the selected zone. Schedule revisions preserve earlier history. The planned and actual day can differ. Continuations bind the local generation, and partial results stay marked until complete. [Work counts](../../../src/vault/statistics.rs) reuse one authorized unfiltered calendar window. A newly recorded backfill advances the event sequence and invalidates the window even when the event happened long ago. Text, category and item-specific filters use their own queries.
+
+## Chore check-ins
+
+Fold each authorized recurring schedule into one [strip](../../../crates/core/src/chores.rs) aligned with the report’s civil dates. [Slot reduction](../../../src/vault/samples.rs) uses the winner for each occurrence, including corrections. One-off entries still count in aggregate totals. A checked day includes a partial day. An early completion appears on its planned day immediately, even before it enters the due-time percentage. The aggregate and the strips answer different questions.
+
+A gap requires an unfulfilled opportunity, no check-in and a closed local day. Upcoming times, deliberate skips, pauses and days without obligations stay distinct. Recompute at the next local midnight if a day is open. For a period goal, place credit on the slots where the person checked in. An empty week can produce a gap on the closing day only. A clipped window must never move an action to its first visible date. One or more consecutive gaps followed by a checked day count as one return. Rest, pause and skip days do not change the count.
+
+Keep at most 128 strips of 366 marks across report pages. Continue accumulating totals past that bound. Mark hidden rows and never infer gaps from a truncated expansion. A change of generation invalidates the whole report. This projection adds no durable history, per-chore queries, timer polling or sync messages. The [integration cases](../../../tests/routines/chores.rs) exercise filtered timelines, quota boundaries and undo.

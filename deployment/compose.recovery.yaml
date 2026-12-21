@@ -19,7 +19,7 @@ services:
       - ./postgresql/recovery-end.sql:/opt/sillok/recovery-end.sql:ro
   recovery:
     profiles: [admin]
-    image: sillok-relay:${SILLOK_TAG:-2.0.0-alpha.1}
+    image: sillok-relay:${SILLOK_TAG:-2.0.0}
     user: "${SILLOK_UID:-65532}:${SILLOK_GID:-65532}"
     network_mode: none
     read_only: true

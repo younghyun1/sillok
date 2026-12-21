@@ -4,11 +4,17 @@
 
 Sillok combines a daily task list, recurring reminders and a work journal. Today opens beside a timeline of planned and actual activity. Keep Personal, Work and shared lists in separate archives, then use categories and saved views to read them together. The name comes from the Joseon *sillok*, chronicles that recorded what happened, when and why.
 
-**2.0 is a development preview.** Use synthetic data or an independent copy. The new [security and recovery paths](docs/architecture/be/security.md) still need independent review. This branch targets Linux, macOS, Windows, Android 17, iOS and the browser. See the [verified platforms and remaining release checks](docs/planning/v2-release.md). For an existing 1.2.0 installation, [read the migration notes](#upgrading-from-120) before changing anything.
+**Sillok 2.0.0** is a source release. Start with a copy of your data. The [security and recovery paths](docs/architecture/be/security.md) still need independent review. Desktop targets Linux, macOS and Windows. Android 17, iOS and the browser are available as previews. See the [verification record](docs/planning/v2-release.md) for platform coverage, signing and remaining checks. Before upgrading from 1.2.0, [read the migration notes](#upgrading-from-120).
+
+## Start a small routine
+
+Press Ctrl+Shift+N or Cmd+Shift+N on desktop, or choose **Add chore** in Insights. Name one small action and when it fits, such as “Read a page after breakfast”. Pick the days and times, review the next week and choose whether reminders should ring. In Today, use Done for one occurrence or Skip to leave that time out.
+
+Open **Insights → Chore check-ins** to see which days went by without a check-in. Choose a row to see every day in the range. A cross marks a gap, a half circle means partial and a hollow circle means there is still time today. Rest days, pauses and skips stay separate. **Last gap** opens the actual timeline for review. **Open today** lets you resume without filling in yesterday.
 
 ## Try the desktop
 
-Use a checkout of this branch. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl and your platform's development libraries. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
+Use a checkout of the `v2.0.0` tag. [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl and your platform's development libraries. Linux needs OpenSSL headers and pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.
 
 ### Build for this machine
 
@@ -43,6 +49,12 @@ Create the vault, choose a password of at least 15 characters and record the rec
 Closing the window can leave the unlocked helper running for notifications, local commands and sync. **Lock vault** stops it. Without a connection to other devices, local actions still work and another device may still alert. Use reminders as a convenience. OS permissions, sleep and power settings affect delivery.
 
 ## Start from the terminal
+
+Install the command and its matching background helper side by side. The CLI resolves the helper relative to its own executable. Keep both on the same version.
+
+```sh
+cargo install --locked sillok@2.0.0 sillok-helper@2.0.0
+```
 
 With a fresh store path, `vault create` is the alternative to desktop enrollment. Replace the kit path with a new file on protected offline storage. Keep credentials out of command arguments. Store the database and its `.keys` file together, with the recovery kit separate.
 
@@ -86,7 +98,7 @@ Set the path with `--store` or `SILLOK_STORE`. The default is `sillok/sillok.db`
 
 ## Upgrading from 1.2.0
 
-1. Close older clients and stop their sync jobs. Preserve an independent offline copy of the database, SQLite journal files and sync metadata. Use a copy on a private local volume for this preview.
+1. Close older clients and stop their sync jobs. Preserve an independent offline copy of the database, SQLite journal files and sync metadata. Upgrade a copy on a private local volume.
 2. Point `SILLOK_STORE` at that copy. Run `sillok vault inspect` and review the source and space estimate. Do not use `vault create` on an existing database.
 3. Run `sillok vault upgrade --kit-out /private/offline/upgrade.kit` with a fresh kit path. The conversion imports Work directly and starts a separate Personal archive. It finishes locked. `sillok vault resume` continues an interrupted conversion.
 4. Run `sillok --standalone vault doctor` and compare representative days, trees and searches before enabling sync. Use `sillok vault unlock` to continue. Keep 1.x binaries away from the converted profile.

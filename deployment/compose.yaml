@@ -1,6 +1,6 @@
 name: sillok
 x-service: &service
-  image: sillok-relay:${SILLOK_TAG:-2.0.0-alpha.1}
+  image: sillok-relay:${SILLOK_TAG:-2.0.0}
   build:
     context: ../target/relay
     dockerfile: ../../deployment/Containerfile

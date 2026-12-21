@@ -20,6 +20,26 @@ The examples on this page use disposable data. The desktop uses [iced](../../../
 
 Use [day and history semantics](../../architecture/be/day-views.md) when a chart and a task appear to disagree. A backfill belongs to the day of the action. The title comes from the current record. A late check-in and an on-time one can close the same planned opportunity.
 
+## Chore check-ins
+
+Start with a small action tied to an existing cue. The new chore editor puts the schedule near the title, suggests “Stretch after breakfast” and shows the next week before saving. A reminder can reinforce a routine, but delivery depends on the operating system. Review [Todoist’s Today workflow](https://www.todoist.com/help/todoist/get-started/plan-your-day-with-the-today-view-UVUXaiSs) and [quick capture](https://www.todoist.com/help/todoist/features/use-task-quick-add-in-todoist-va4Lhpzz) when changing the distance from finding an item to recording it.
+
+The [Loop calendar](https://loophabits.org/) and [Streaks](https://streaks.app/) show the value of making a routine visible over time. Sillok counts returns after a gap. A single missed opportunity need not erase earlier progress, and repeating an action in the same context can help it become habitual. See [UCL’s summary of the habit formation research](https://blogs.ucl.ac.uk/bsh/2012/06/29/busting-the-21-days-habit-formation-myth/). Avoid countdowns to a promised result, guilt prompts or automatic changes to a schedule.
+
+The overview places up to 14 recent days beside each title and names the period used for totals. On a narrow desktop the strip shrinks to seven days. Pick a row to open the full calendar, the schedule itself, today or the latest gap. Opening a day must never record a completion. The return control preserves the range. [Day semantics](../../architecture/be/day-views.md#chore-check-ins) define closed days, skips and quota deadlines.
+
+| Mark | Meaning |
+| --- | --- |
+| Check | All of the day's required check-ins are recorded. |
+| Half circle | Some were recorded and at least one is still outstanding. |
+| Cross | A closed day had an opportunity and no check-in. |
+| Hollow circle | An occurrence is due and today is still open. |
+| Dot | An occurrence is ahead. |
+| Slash or two bars | Skipped or paused. |
+| Blank | No scheduled opportunity. |
+
+The strip is one large control. Provide exact dates and text in the full calendar or daily list. Follow [WCAG on use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [unobscured keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html). Keep these details usable in high contrast, with motion disabled and at 200% text size.
+
 ## Responsive layout
 
 [Desktop](../../../crates/desktop/src/view/shell.rs) dimensions are logical units after zoom. At 1080 and wider, keep 192 for navigation. Below that, navigation moves into a menu. The timeline takes 24% of the window clamped to 264–360, with an explicit timeline control below 820. Insights and the day journal use the full content area. An editor replaces the rail at 378 wide and takes over the content below 900. Reduce list padding from 24 to 12 below 600. The supported zoom levels are 100%, 125%, 150% and 200%.
@@ -57,6 +77,7 @@ Use Ctrl on Linux and Windows and Cmd on macOS. Browser and OS shortcuts can tak
 | Key | Effect |
 | --- | --- |
 | Ctrl+N | New task |
+| Ctrl+Shift+N | New chore. Enter from its desktop title moves to the time field. |
 | Ctrl+K, Ctrl+F | Search everywhere or filter the current scope. On desktop use `>` to find commands. |
 | Tab, Shift+Tab | Traverse controls in either direction |
 | ↑, ↓ on a task | Move between rows |

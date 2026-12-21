@@ -6906,7 +6906,7 @@ dependencies = [
 
 [[package]]
 name = "sillok"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "assert_cmd",
  "aws-lc-rs",
@@ -6947,7 +6947,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-backup"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "blake3",
  "clap",
@@ -6973,14 +6973,14 @@ dependencies = [
 
 [[package]]
 name = "sillok-bindings"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "sillok-browser"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "blake3",
  "data-encoding",
@@ -7000,7 +7000,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-core"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "jiff 1.1.1",
  "jiff-tzdb 1.0.0",
@@ -7014,7 +7014,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-desktop"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -7049,7 +7049,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-forms"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "jiff 1.1.1",
  "serde",
@@ -7060,7 +7060,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-fuzz"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "bytes",
  "derive_fuzztest",
@@ -7076,7 +7076,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-git"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "rustix 1.1.6",
  "sillok-wire",
@@ -7088,7 +7088,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-helper"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "crossbeam-channel",
  "embed-resource",
@@ -7113,7 +7113,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-lab"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -7150,7 +7150,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-link"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "bytes",
  "data-encoding",
@@ -7174,7 +7174,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-logging"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "arrayvec",
  "crossbeam-channel",
@@ -7188,7 +7188,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-mobile"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "jiff 1.1.1",
  "qrcode",
@@ -7210,7 +7210,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-pack"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "clap",
  "data-encoding",
@@ -7226,7 +7226,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-relay"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -7280,7 +7280,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-replica"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "blake3",
  "data-encoding",
@@ -7305,7 +7305,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-update"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "clap",
  "directories",
@@ -7321,7 +7321,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-web-canvas"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "iced",
  "jiff 1.1.1",
@@ -7334,7 +7334,7 @@ dependencies = [
 
 [[package]]
 name = "sillok-wire"
-version = "2.0.0-alpha.1"
+version = "2.0.0"
 dependencies = [
  "age",
  "argon2",

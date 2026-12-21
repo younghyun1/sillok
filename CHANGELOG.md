@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased, 2.0.0-alpha.1
+## 2.0.0
 
-This development preview changes the local storage and synchronization defaults. Keep the original installation and a complete independent copy until the [upgrade](docs/architecture/be/sqlite-store.md#migrating-an-earlier-installation) and [restore](docs/architecture/be/recovery.md) have been verified. The [verification record](docs/planning/v2-release.md) lists the remaining native device, signing, pilot and security review work.
+This source release changes the local storage and synchronization defaults. Keep the original installation and a complete independent copy until the [upgrade](docs/architecture/be/sqlite-store.md#migrating-an-earlier-installation) and [restore](docs/architecture/be/recovery.md) have been verified. The [verification record](docs/planning/v2-release.md) lists the remaining native device, signing, pilot and security review work.
 
 ### Breaking changes
 
@@ -13,6 +13,8 @@ This development preview changes the local storage and synchronization defaults.
 
 ### Added
 
+- **Chore check-ins.** See gaps for individual chores, distinguish partial days from skips and open days, and return to the exact timeline behind a mark. A new return count recognizes picking up a routine after a break. Use Ctrl+Shift+N or Cmd+Shift+N on desktop to create a chore.
+- **Backup storage.** New encrypted snapshots reuse unchanged content across PostgreSQL row insertions. The reader restores both inventory formats. Update the restore binary before the first snapshot with the new writer.
 - **Local builds.** [`cargo build --release`](README.md#build-for-this-machine) builds the CLI, desktop, helper and updater for the host CPU in `target/release/`. Portable packages keep their existing target baselines.
 - **Server recovery.** [Encrypted Git snapshots](docs/architecture/be/git-backup.md) cover the full Sillok database and separately encrypted account and push keys. The host bundle includes OpenRC support, a Cronie entry and a systemd timer. Recovery can continue the existing branch after host loss.
 - **Mobile delivery.** [Opt-in background signals](docs/design/fe/mobile.md#mobile-wake-signals) use installation ID registration on Android and silent APNs on iOS. Native reminders remain local.

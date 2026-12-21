@@ -1,6 +1,6 @@
 # Sillok 2.0 product and engineering plan
 
-Updated 20 December 2026. Baseline [1.2.0 at 6c98c58](https://github.com/younghyun1/sillok/tree/6c98c58d572515bed5e1d5523805388948bb8c0a). The 2.0.0-alpha.1 workspace is a development preview. The decisions below supersede the original proposals where they differ. Release criteria still require independent evidence.
+Baseline [1.2.0 at 6c98c58](https://github.com/younghyun1/sillok/tree/6c98c58d572515bed5e1d5523805388948bb8c0a). See the [2.0.0 source verification record](v2-release.md) for the distribution scope and outstanding checks. The decisions below supersede the original proposals where they differ. Native signing, physical device checks and independent review require separate evidence.
 
 **Product** · [Research](#research-and-design-rationale) · [Today and task flows](#phase-1-experience) · [Reminders](#scheduling-and-reminder-delivery) · [Mobile](#phase-2-native-mobile-clients) · [Web](#phase-3-wasm-and-optional-cyhdev-hosting)
 
