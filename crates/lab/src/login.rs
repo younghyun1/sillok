@@ -23,7 +23,8 @@ pub struct Factor {
 
 /// Fail before any request if a non-loopback URL is supplied.
 async fn step(relay: &Relay, client: &reqwest::Client, input: Value) -> Result<Value> {
-    if !relay.origin.as_str().starts_with("https://127.0.0.1:") {
+    let address = relay.origin.as_str();
+    if !address.starts_with("https://127.0.0.1:") && !address.starts_with("https://localhost:") {
         return Err(anyhow::anyhow!("expected disposable loopback service"));
     }
     let response = match client
@@ -167,6 +168,14 @@ pub async fn enroll(
 }
 
 impl Factor {
+    /// One current code for the isolated browser fixture. Never send the TOTP seed to the UI.
+    pub(crate) fn browser_login(&self) -> Result<(&str, &str, String)> {
+        match token(&self.totp, 0) {
+            Ok(otp) => Ok((&self.name, &self.password, otp)),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Re-enroll a different device under the same account. Replay the same OTP and require rejection.
     pub async fn sign_in(
         &self,

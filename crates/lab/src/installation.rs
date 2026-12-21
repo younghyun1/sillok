@@ -129,6 +129,16 @@ impl Installation {
         step: &'static str,
         ready: impl Fn(&mut Vault) -> std::result::Result<bool, SillokError> + Copy + Send + 'static,
     ) -> Result<()> {
+        self.until_for(step, Duration::from_secs(20), ready).await
+    }
+
+    /// A large first upload needs a longer deadline than a single control request.
+    pub async fn until_for(
+        &self,
+        step: &'static str,
+        deadline: Duration,
+        ready: impl Fn(&mut Vault) -> std::result::Result<bool, SillokError> + Copy + Send + 'static,
+    ) -> Result<()> {
         let wait = async {
             let mut generation = -1;
             loop {
@@ -146,7 +156,7 @@ impl Installation {
                 }
             }
         };
-        match tokio::time::timeout(Duration::from_secs(20), wait).await {
+        match tokio::time::timeout(deadline, wait).await {
             Ok(result) => result,
             Err(_) => {
                 let c = match self.client.store.call(|v| v.connections()).await {

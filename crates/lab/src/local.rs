@@ -200,11 +200,19 @@ pub fn measure(scale: Scale) -> Result<()> {
     Ok(())
 }
 
-/// A small native window fixture never enables alarms or remote work.
-pub fn demo(parent: &Path) -> Result<()> {
+/// The optional history uses the same distribution as a paired browser import.
+#[derive(clap::Args)]
+pub struct Demo {
+    parent: PathBuf,
+    #[arg(long, value_parser=clap::value_parser!(u32).range(1..=20000))]
+    archive_rows: Option<u32>,
+}
+
+/// A native window fixture never enables alarms or remote work.
+pub fn demo(options: Demo) -> Result<()> {
     let dir = match crate::isolated::workspace()
         .prefix("sillok-view-")
-        .tempdir_in(parent)
+        .tempdir_in(&options.parent)
     {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -215,7 +223,7 @@ pub fn demo(parent: &Path) -> Result<()> {
         Some(name) => name,
         None => "UTC",
     };
-    match populate(&path, name) {
+    match populate(&path, name, options.archive_rows) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
@@ -224,7 +232,7 @@ pub fn demo(parent: &Path) -> Result<()> {
 }
 
 /// The accessibility fixture pins the civil day to the same zone as its child processes.
-pub(super) fn populate(path: &Path, name: &str) -> Result<()> {
+pub(super) fn populate(path: &Path, name: &str, rows: Option<u32>) -> Result<()> {
     let kit = match Kit::generate() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
@@ -240,6 +248,12 @@ pub(super) fn populate(path: &Path, name: &str) -> Result<()> {
     match sillok::vault::synthetic::populate(&mut vault, name, Timestamp::now()) {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
+    }
+    if let Some(count) = rows {
+        match fixtures::archive(&mut vault, count) {
+            Ok(_) => {}
+            Err(error) => return Err(error.into()),
+        }
     }
     drop(vault);
     Ok(())

@@ -35,7 +35,7 @@ fn launch(address: String) -> Result<Fixture> {
         profile: home.path().join("tasks.db"),
         previous: PathBuf::new(),
     };
-    match local::populate(&programs.profile, "UTC") {
+    match local::populate(&programs.profile, "UTC", None) {
         Ok(_) => {}
         Err(error) => return Err(error),
     }

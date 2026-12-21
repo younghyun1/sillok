@@ -83,7 +83,7 @@ enum Action {
     /// Seed a private store and emit native database timings without a service.
     Local(local::Scale),
     /// Keep a disposable synthetic profile in a fresh directory for UI verification.
-    Demo { parent: PathBuf },
+    Demo(local::Demo),
     /// Two encrypted devices, a shared reminder and membership revocation.
     Exercise {
         /// Exercise the packaged Git backup utility instead of pg_basebackup.
@@ -116,6 +116,9 @@ enum Action {
     /// Serve a temporary, loopback-only synthetic browser fixture.
     Preview {
         assets: PathBuf,
+        /// Supply a synthetic Work archive and two real device invitations over private pipes.
+        #[arg(long, value_parser=clap::value_parser!(u32).range(1..=20000))]
+        archive_rows: Option<u32>,
         /// Explicitly allow TLS 1.3 clients without a hybrid exchange on this disposable listener.
         #[arg(long)]
         compatible: bool,
@@ -132,7 +135,7 @@ impl Action {
             Self::Access => "access",
             Self::Process(_) => "process",
             Self::Local(_) => "local",
-            Self::Demo { .. } => "demo",
+            Self::Demo(_) => "demo",
             #[cfg(unix)]
             Self::Repositories(_) => "repositories",
             Self::Http { .. } => "http",
@@ -157,7 +160,7 @@ fn main() -> ExitCode {
     let command = match command {
         Action::Process(options) => return finish(operation, process::run(options)),
         Action::Local(scale) => return finish(operation, local::measure(scale)),
-        Action::Demo { parent } => return finish(operation, local::demo(&parent)),
+        Action::Demo(options) => return finish(operation, local::demo(options)),
         other => other,
     };
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -278,24 +281,15 @@ async fn run(lab: &server::Lab, command: Action) -> Result<()> {
         #[cfg(unix)]
         Action::Repositories(_) => Err(anyhow::anyhow!("unexpected repository command")),
         Action::Handoff => Err(anyhow::anyhow!("unexpected service command")),
-        Action::Preview { .. } => {
-            let token = match lab.bootstrap().await {
-                Ok(value) => value,
-                Err(error) => return Err(error),
-            };
-            println!(
-                "{}\nDisposable enrollment code {token}",
-                lab.relay.origin.as_str()
-            );
-            std::future::pending().await
-        }
+        Action::Preview { archive_rows, .. } => web_archive::preview(lab, archive_rows).await,
         Action::Http { .. }
         | Action::Client
         | Action::Process(_)
-        | Action::Demo { .. }
+        | Action::Demo(_)
         | Action::Local(_) => Err(anyhow::anyhow!("invalid lab command")),
     }
 }
 pub mod isolated;
 pub mod legacy;
+mod web_archive;
 pub mod workloads;

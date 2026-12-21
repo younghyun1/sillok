@@ -14,7 +14,7 @@ use sillok_core::{
     client::Mutation,
     policy::{Assignment, History, Role},
     schedule::rule::{Cadence, Pattern, Rule},
-    task::{Change, Item, Plan, Reminder},
+    task::{Change, Item, Kind, Plan, Reminder, Status},
 };
 use sillok_wire::{
     device::Device,
@@ -26,6 +26,48 @@ use uuid::Uuid;
 pub const ZONE: &str = "America/Denver";
 pub const DATE: Date = jiff::civil::date(2026, 12, 20);
 pub const MARK: &str = "v3-private-needle-47f2";
+
+/// The imported workload has many completed items and tied update times.
+pub(super) fn archive(
+    vault: &mut Vault,
+    count: u32,
+) -> Result<(Uuid, Uuid), sillok::error::SillokError> {
+    let work = vault.work();
+    for first in (0..count).step_by(96) {
+        let changes = (first..(first + 96).min(count))
+            .map(|n| Mutation {
+                id: Uuid::now_v7(),
+                change: Change::Save {
+                    base: None,
+                    item: Box::new(Item {
+                        id: Uuid::now_v7(),
+                        title: format!("Archive row {n:05}"),
+                        kind: if n.is_multiple_of(61) {
+                            Kind::Objective
+                        } else {
+                            Kind::Task
+                        },
+                        status: if n % 15 == 0 {
+                            Status::Open
+                        } else {
+                            Status::Completed
+                        },
+                        note: Some(format!(
+                            "Synthetic body {n:05}. {}",
+                            "Local encrypted history. ".repeat(12)
+                        )),
+                        ..Item::default()
+                    }),
+                },
+            })
+            .collect();
+        match vault.commit(work, changes, Timestamp::now()) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok((work, vault.personal()))
+}
 
 /// Prepare a service-backed archive even while signed out.
 fn publish(v: &mut Vault, id: Uuid) -> Result<()> {
