@@ -192,3 +192,86 @@ pub fn apply(v: &mut Vault, id: Uuid, bytes: &[u8]) -> Result<()> {
     assert!(v.incoming(prior, duplicate).is_err());
     Ok(())
 }
+
+/// Multiple checkpoints can share one credential lookup. Each signature must
+/// still authenticate its own digest list before the cursor can advance.
+#[test]
+fn repeated_signer_requires_independent_checkpoint_signatures() -> Result<()> {
+    use super::archive::{profile, publish};
+    use sillok_wire::checkpoint::Checkpoint;
+
+    let dir = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut vault = match profile(&dir.path().join("batches"), None) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let archive = vault.personal();
+    let prior = match publish(&mut vault, archive) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    for label in ["First", "Second"] {
+        let key = Ref {
+            archive,
+            item: Uuid::now_v7(),
+        };
+        match edit(&mut vault, key, None, label) {
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let device = match vault.worker_device() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let work = match vault.outgoing(archive, Route::Service) {
+        Ok(Some(value)) => value,
+        Ok(None) => return Err("missing edits".into()),
+        Err(error) => return Err(error.into()),
+    };
+    let upload = match work.seal(&device) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let mut page = Delivery {
+        after: prior.cursor,
+        head: 2,
+        entries: Vec::new(),
+        proofs: Vec::new(),
+    };
+    for (index, object) in upload.batch.changes.into_iter().enumerate() {
+        let proof = match Checkpoint::create(&device, prior.scope, std::slice::from_ref(&object)) {
+            Ok(value) => value,
+            Err(error) => return Err(error.into()),
+        };
+        page.proofs.push(proof);
+        page.entries.push(Delivered {
+            position: index as i64 + 1,
+            proof: index as u16,
+            object,
+        });
+    }
+    drop(device);
+    let valid = match serde_json::to_vec(&page) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let [_, second] = page.proofs.as_mut_slice() else {
+        return Err("expected two proofs".into());
+    };
+    // This is a real signature from the same identity over the combined batch.
+    second.proof = upload.checkpoint.proof;
+    let incoming = match vault.incoming(prior, page) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(incoming.verify().is_err());
+    match pin(&vault, archive) {
+        Ok(current) => assert_eq!(current, prior),
+        Err(error) => return Err(error),
+    }
+    apply(&mut vault, archive, &valid)
+}

@@ -25,6 +25,8 @@ mod measure;
 mod metrics;
 #[cfg(target_os = "linux")]
 mod notification_bus;
+#[cfg(all(test, unix))]
+mod overlap;
 mod packet;
 #[cfg(target_os = "linux")]
 mod participants;
