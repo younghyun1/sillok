@@ -3,6 +3,7 @@ package dev.cyh.sillok
 import android.app.Application
 import android.content.Context
 import dev.cyh.sillok.nativecore.Mobile
+import dev.cyh.sillok.nativecore.Fault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,13 +34,24 @@ class Sillok : Application() {
 
     suspend fun resumeVault(): Boolean = withContext(Dispatchers.IO) {
         entry.withLock {
-            if (open) return@withLock true
+            if (open) {
+                if (core.sessionRemainingMs() > 0) return@withLock true
+                open = false
+                trusted = false
+                device.erase()
+                alarms.clear()
+                return@withLock false
+            }
             val key = device.read() ?: return@withLock false
             try {
                 core.restore(key, !foreground)
                 trusted = true
                 open = true
                 true
+            } catch (_: Fault.Locked) {
+                device.erase()
+                alarms.clear()
+                false
             } finally {
                 key.fill(0)
             }

@@ -11,6 +11,20 @@ use iced::Task;
 use sillok::storage::path::default_store_path;
 use std::sync::Arc;
 
+/// Claim the default exactly once. Later removals in OS settings must stick, including
+/// deleting the XDG entry entirely. A missing or read-only profile cannot claim it.
+fn initial_change(path: &std::path::Path) -> Option<bool> {
+    let marker = sillok::storage::path::with_suffix(path, ".login-initialized");
+    match std::fs::File::create_new(marker) {
+        Ok(_) => Some(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => None,
+        Err(error) => {
+            tracing::warn!(kind=?error.kind(),"Cannot record login preference");
+            None
+        }
+    }
+}
+
 /// The system can veto, or independently manage, a login item.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Startup {
@@ -40,6 +54,14 @@ impl App {
                     if !matches!(default_store_path(),Ok(default) if default == path.as_ref()) {
                         return Startup::CustomProfile;
                     }
+                    let target = if !change
+                        && !cfg!(any(test, feature = "probe"))
+                        && sillok::vault::files::enrolled(&path)
+                    {
+                        initial_change(&path)
+                    } else {
+                        target
+                    };
                     match platform::apply(target) {
                         Ok(state) => state,
                         Err(error) => {
@@ -68,5 +90,22 @@ impl App {
             },
             Message::Startup,
         )
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deleting_a_login_item_does_not_reenable_it() -> std::io::Result<()> {
+        let dir = match tempfile::tempdir() {
+            Ok(v) => v,
+            Err(error) => return Err(error),
+        };
+        let path = dir.path().join("sillok.db");
+        assert_eq!(initial_change(&path), Some(true));
+        assert_eq!(initial_change(&path), None);
+        Ok(())
     }
 }

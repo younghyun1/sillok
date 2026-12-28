@@ -112,6 +112,8 @@ pub enum Request {
         generation: i64,
     },
     Lock,
+    /// Subscribe to OS unlock without requesting any private data.
+    WaitVisible,
 }
 
 /// Metadata for navigation and the active account. No vault keys leave the storage owner.

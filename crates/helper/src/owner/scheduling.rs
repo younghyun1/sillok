@@ -8,7 +8,15 @@ impl Owner {
             at,
             serial: self.armed.serial.wrapping_add(1),
         };
-        self.out.timer.send_replace(self.armed);
+        // Never present session expiry as the next reminder in the tray.
+        let expiry = self.vault.session().deadline_ms();
+        self.out.timer.send_replace(Deadline {
+            at: Some(match at {
+                Some(wake) => wake.min(expiry),
+                None => expiry,
+            }),
+            ..self.armed
+        });
         self.platform_status();
     }
 

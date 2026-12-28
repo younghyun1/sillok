@@ -226,7 +226,7 @@ pub fn startup(app: &App) -> View<'_> {
     match app.startup {
         Enabled | Disabled => column![
             switch("Open Sillok at sign-in", app.startup == Enabled, change),
-            small("Unlock once after sign-in to start reminders and sync.")
+            small("Saved unlocks resume reminders and sync for the rest of the 24 hours.")
         ]
         .spacing(4)
         .into(),

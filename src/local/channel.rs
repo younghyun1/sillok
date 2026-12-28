@@ -55,7 +55,10 @@ impl Client {
     pub fn call(&self, request: &Request) -> Result<Reply, Error> {
         let (mut stream, exchange) = match socket::connect(
             &self.session,
-            matches!(request, Request::Wait { .. } | Request::Network(_)),
+            matches!(
+                request,
+                Request::Wait { .. } | Request::WaitVisible | Request::Network(_)
+            ),
         ) {
             Ok(value) => value,
             Err(Error::Io(error))

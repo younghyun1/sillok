@@ -1,4 +1,4 @@
-//! Write an XDG autostart entry only at the user's request, never through a shell.
+//! Write an XDG autostart entry once per default installation, never through a shell.
 
 use super::startup::Startup;
 use directories::BaseDirs;

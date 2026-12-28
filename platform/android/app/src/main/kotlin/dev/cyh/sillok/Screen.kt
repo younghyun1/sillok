@@ -85,6 +85,8 @@ class Screen(application: Application) : AndroidViewModel(application) {
             action()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: Fault.Locked) {
+            if (isActive && library != null) lock()
         } catch (error: Exception) {
             issue = describe(error)
         }
@@ -99,7 +101,7 @@ class Screen(application: Application) : AndroidViewModel(application) {
         if (opening) return
         execute {
             enrolled = withContext(Dispatchers.IO) { core.enrolled() }
-            if (app.resumeVault()) begin()
+            if (app.resumeVault()) begin() else if (library != null) reset()
         }
     }
 

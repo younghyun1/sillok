@@ -111,7 +111,7 @@ impl Tray for Menu {
             MenuItem::Separator,
             StandardItem {
                 label: "Lock vault and quit helper (stops reminders)".into(),
-                activate: Box::new(|menu: &mut Menu| menu.signal(Event::Quit)),
+                activate: Box::new(|menu: &mut Menu| menu.signal(Event::Lock)),
                 ..Default::default()
             }
             .into(),

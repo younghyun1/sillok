@@ -48,7 +48,13 @@ impl App {
         if first {
             self.gate = Default::default();
             self.error = None;
+            let login = if self.startup == crate::login::startup::Startup::Disabled {
+                self.startup(false)
+            } else {
+                Task::none()
+            };
             return Task::batch([
+                login,
                 self.call(Job::Settings, Request::Resume(self.reserved(false))),
                 self.call(Job::RestoreDraft, Request::Resume(self.reserved(true))),
                 self.call(Job::Diagnostics, Request::Diagnostics),

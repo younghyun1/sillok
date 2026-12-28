@@ -69,6 +69,7 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    let desktop = start.desktop;
     drop(start);
     let (server, registration) = match Server::bind(vault.profile()) {
         Ok(value) => value,
@@ -163,6 +164,11 @@ fn run(ready: &mut bool) -> Result<(), Error> {
     *ready = true;
     tracing::info!("Helper ready");
     let response = owner.run(incoming);
+    let prompt = if desktop && owner.prompt {
+        Some(owner.vault.path().to_owned())
+    } else {
+        None
+    };
     owner.stop();
     match registration.close() {
         Ok(_) => {}
@@ -178,8 +184,24 @@ fn run(ready: &mut bool) -> Result<(), Error> {
         ));
     }
     tracing::info!("Vault sealed");
-    if let Some(responder) = response {
-        match responder.send(&Reply::Locked) {
+    if let Some(path) = prompt {
+        // The endpoint and its keys are gone. A closed window gets one password prompt.
+        let result = std::env::current_exe().and_then(|exe| {
+            std::process::Command::new(
+                exe.with_file_name(format!("sillok-desktop{}", std::env::consts::EXE_SUFFIX)),
+            )
+            .arg("--store")
+            .arg(path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+        });
+        if let Err(error) = result {
+            tracing::warn!(kind=?error.kind(),"Cannot show unlock window");
+        }
+    }
+    if let Some((responder, reply)) = response {
+        match responder.send(&reply) {
             Ok(_) => {}
             Err(error) => return Err(error),
         }
@@ -214,7 +236,7 @@ pub async fn send(inbox: &Inbox, value: Event) {
             let result = tokio::task::spawn_blocking(move || {
                 // Dropping the last lock transition could leave private reads exposed.
                 // The owner drops its receiver on exit, releasing any blocked sender.
-                if matches!(value, Event::Screen(..)) {
+                if matches!(value, Event::Screen(..) | Event::Lock) {
                     channel.send(value).is_ok()
                 } else {
                     channel.send_timeout(value, Duration::from_secs(5)).is_ok()

@@ -62,7 +62,7 @@ struct SnoozePicker: View {
         }
         saving = true
         let token = slot.token
-        model.run {
+        model.run { [model] in
             defer { saving = false }
             do {
                 let id = try await model.core.snoozeUntil(token: token, untilMs: ms)

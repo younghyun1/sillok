@@ -261,6 +261,7 @@ impl Vault {
             | Request::ForgetDevice
             | Request::ToggleMute
             | Request::Wait { .. }
+            | Request::WaitVisible
             | Request::Lock => Err(super::api::unexpected()),
         }
     }

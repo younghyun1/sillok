@@ -174,8 +174,8 @@ struct Gate: View {
                                 SecureField("Final eight characters of the new key", text: $proof).textInputAutocapitalization(.characters)
                             }
                         }
-                        Toggle("Allow background reminders", isOn: $remember)
-                        Text("After the first unlock, Keychain can reopen the vault for background actions. Lock Vault removes this access. Use test data pending independent review.")
+                        Toggle("Stay unlocked for 24 hours", isOn: $remember)
+                        Text("Keychain can resume background actions after restart until the 24 hours end. Lock Vault ends access early. Use test data pending independent review.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button(recovering ? "Replace password and key" : fresh ? "Create vault" : "Unlock") {
                             model.unlock(password: password, fresh: fresh ? kit : nil, old: recovering ? prior : nil, remember: remember)

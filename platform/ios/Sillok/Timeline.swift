@@ -56,7 +56,7 @@ struct Timeline: View {
                 history = HistoryTarget(item: ItemRef(archive: tick.archive, item: tick.item, version: tick.finished ?? ""))
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(time).font(.subheadline.monospacedDigit()).foregroundStyle(.sillokBlue)
+                    Text(time).font(.subheadline.monospacedDigit()).foregroundStyle(Color.sillokBlue)
                     Text(tick.label).foregroundStyle(.primary)
                     if let slot = tick.slot {
                         Text(caption(tick, slot)).font(.caption).foregroundStyle(.secondary)

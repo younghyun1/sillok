@@ -16,6 +16,14 @@ Open **Insights → Chore check-ins** to see which days went by without a check-
 
 [Try six weeks of example check-ins](docs/design/fe/README.md#try-the-calendar-with-example-data) without waiting for your own history to accumulate. See the [calendar for one chore](docs/design/fe/chore-linux.png) or [the four-week view on a phone](docs/design/fe/chore-web-phone.png).
 
+## Start at login and unlock once a day
+
+On Linux, macOS and packaged Windows, the default profile requests **Open Sillok at sign-in** once. You can turn it off in Settings or in the system login items. Approve any required system prompt. Custom profiles do not register.
+
+Leave **Stay unlocked for 24 hours** on when entering your local vault password on a personal device. Reopening, signing back into the OS or restarting continues the same window. Anyone using that OS account can access the vault during the window. Turn the option off on a shared device. **Lock Vault** ends the session immediately. Old device keys require one new password unlock after upgrading.
+
+When the window ends, desktop sync and reminders pause until you unlock. A running desktop helper returns you to the password screen, even if you closed the window. Android restores eligible background work at boot. iOS checks access when the system wakes the app. The browser uses the same 24-hour default on a trusted profile and also offers shorter durations. Mobile and browser prompts appear in the app.
+
 ## Try the desktop
 
 Use a checkout of the `v2.0.0` tag or extract the [source archive](https://github.com/younghyun1/sillok/releases/download/v2.0.0/sillok-2.0.0-source.tar.gz). [Rust nightly](rust-toolchain.toml) and `rust-src` are required. Install a native C/C++ toolchain, CMake, Perl, Make and your platform's development libraries. Linux needs pkg-config. The macOS application uses Xcode. Windows packaging uses the Windows SDK.

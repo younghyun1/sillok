@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 pub struct Owner {
     pub vault: Vault,
+    pub prompt: bool,
     pub out: Outputs,
     waiters: Vec<Responder>,
     pending: HashSet<Uuid>,
@@ -49,6 +50,7 @@ impl Owner {
         };
         let mut state = Self {
             vault,
+            prompt: false,
             out,
             generation,
             service: Default::default(),
@@ -76,8 +78,21 @@ impl Owner {
     }
 
     /// Return a pending lock acknowledgement to be completed after key disposal.
-    pub fn run(&mut self, inbound: crossbeam_channel::Receiver<Event>) -> Option<Responder> {
-        for event in inbound {
+    pub fn run(
+        &mut self,
+        inbound: crossbeam_channel::Receiver<Event>,
+    ) -> Option<(Responder, Reply)> {
+        let session = self.vault.session();
+        loop {
+            let event = match inbound.recv_timeout(session.remaining()) {
+                Ok(value) if !session.remaining().is_zero() => value,
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+                _ => {
+                    self.prompt = !self.waiters.iter().any(Responder::waiting);
+                    self.revoke();
+                    break;
+                }
+            };
             let local = match &event {
                 Event::Local(..) => true,
                 #[cfg(unix)]
@@ -91,6 +106,10 @@ impl Owner {
             let reset = matches!(event, Event::Wake | Event::Reconcile);
             match event {
                 Event::Quit => break,
+                Event::Lock => {
+                    self.revoke();
+                    break;
+                }
                 Event::Sync(job) => {
                     job.run(&mut self.vault);
                     if matches!(self.vault.generation(),Ok(value) if value==seen) {
@@ -99,7 +118,7 @@ impl Owner {
                 }
                 Event::Local(command, responder) => {
                     if matches!(*command, Request::Lock) {
-                        return Some(responder);
+                        return Some((responder, self.revoke()));
                     }
                     self.local(*command, responder);
                 }
@@ -128,11 +147,30 @@ impl Owner {
         None
     }
 
+    /// A normal process exit preserves the grant. Only explicit lock or expiry revokes it.
+    fn revoke(&self) -> Reply {
+        match self.vault.revoke() {
+            Ok(()) => Reply::Locked,
+            Err(error) => {
+                tracing::error!(code = error.code(), "Cannot revoke saved unlock");
+                Reply::result(Err(Error::operation(
+                    "revoke_failed",
+                    "Helper stopped. Could not remove saved access. Check file permissions and lock again.",
+                )))
+            }
+        }
+    }
+
     /// A notification action remains available after screen lock. Private content does not.
     fn local(&mut self, request: Request, responder: Responder) {
         let mut result = match request {
-            Request::Wait { generation }
-                if generation == self.generation && !self.screens.hidden() =>
+            Request::Wait { .. } | Request::WaitVisible
+                if match &request {
+                    Request::Wait { generation } => {
+                        *generation == self.generation && !self.screens.hidden()
+                    }
+                    _ => self.screens.hidden(),
+                } =>
             {
                 self.waiters.retain(Responder::waiting);
                 if self.waiters.len() < 16 {
@@ -148,7 +186,7 @@ impl Owner {
                 "screen_locked",
                 "Unlock your desktop to view this profile.",
             )),
-            Request::Wait { .. } => Ok(Reply::Changed(self.generation)),
+            Request::Wait { .. } | Request::WaitVisible => Ok(Reply::Changed(self.generation)),
             Request::Network(command) => {
                 let replies = self.out.replies.clone();
                 self.out.sync.submit(*command, move |reply| {
@@ -233,7 +271,11 @@ impl Owner {
     pub fn stop(&mut self) {
         self.screens.update(crate::privacy::Source::Session, true);
         self.muted = true;
-        self.notify();
+        for stream in self.waiters.drain(..) {
+            if self.out.replies.try_send((stream, Reply::Locked)).is_err() {
+                tracing::debug!("Lock subscriber disconnected");
+            }
+        }
         if let Err(error) = self.vault.cancel_all() {
             tracing::warn!(code = error.code(), "Cannot cancel pending reminders");
         }

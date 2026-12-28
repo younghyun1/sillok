@@ -90,11 +90,13 @@ class NativeTests {
                 frame[frame.lastIndex] = (frame.last().toInt() xor 1).toByte()
                 wrapped.writeBytes(frame)
                 assertThrows(GeneralSecurityException::class.java) { device.read() }
+                assertTrue(phone.sessionRemainingMs() in 1L..86_400_000L)
                 phone.seal()
+                assertEquals(0L, phone.sessionRemainingMs())
                 try {
                     phone.restore(saved, true)
                     fail("Lock must invalidate previously enrolled keys")
-                } catch (_: Fault.Access) {
+                } catch (_: Fault.Locked) {
                     // The wrapper has been removed from the profile.
                 }
             } finally {

@@ -26,7 +26,7 @@ impl App {
         let path = Arc::clone(&self.path);
         Task::perform(
             async move {
-                let result = if matches!(job, Job::Watch) {
+                let result = if matches!(job, Job::Watch | Job::Visible) {
                     wait(path, work).await
                 } else {
                     match tokio::task::spawn_blocking(move || execute(&path, work)).await {
@@ -59,6 +59,7 @@ impl App {
         self.gate.stage = gate.source;
         self.gate.source = gate.source;
         self.gate.report = gate.report.take();
+        self.gate.password_only = gate.password_only;
         self.run(Job::Unlock, Work::Unlock(Box::new(gate), device))
     }
 }
@@ -91,7 +92,7 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
             }
             Ok(Payload::Account)
         }
-        Work::Inspect => {
+        Work::Inspect(resume) => {
             let report = match Inspection::read(path) {
                 Ok(value) => value,
                 Err(error) => return Err(error),
@@ -101,7 +102,26 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
             }
             match channel::call(path, &Request::State) {
                 Ok(reply) => Ok(Payload::Reply(Box::new(reply))),
-                Err(error) if error.code() == "vault_locked" => Ok(Payload::Found(report)),
+                Err(error) if error.code() == "vault_locked" => {
+                    if resume && sillok::vault::session::resumable(path) {
+                        // Another window may win the owner lock. Always recheck the live endpoint.
+                        let start = Start {
+                            password: String::new(),
+                            desktop: true,
+                            use_keychain: true,
+                            remember: false,
+                        };
+                        if let Err(error) = startup::launch(path, &start) {
+                            tracing::debug!(code = error.code(), "Saved unlock unavailable");
+                        }
+                        match channel::call(path, &Request::State) {
+                            Ok(reply) => return Ok(Payload::Reply(Box::new(reply))),
+                            Err(error) if error.code() == "vault_locked" => {}
+                            Err(error) => return Err(error),
+                        }
+                    }
+                    Ok(Payload::Found(report))
+                }
                 Err(error) => Err(error),
             }
         }
@@ -241,8 +261,9 @@ fn unlock(path: &Path, gate: &mut Gate, device: bool) -> Result<(), Error> {
     }
     let start = Start {
         password: std::mem::take(&mut *gate.password),
+        desktop: true,
         use_keychain: device,
-        remember: gate.remember && !device,
+        remember: !gate.password_only && !device,
     };
     startup::launch(path, &start)
 }

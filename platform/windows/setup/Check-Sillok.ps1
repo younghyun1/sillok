@@ -60,4 +60,4 @@ elseif ($info.wake) {
 } else { Write-Warning 'No local reminder check is armed. Review your Personal routines.' }
 if ($info.issues.Count) { Write-Warning 'Check the notification and sync diagnostics in Settings.' }
 Write-Host 'Verified the existing Work and Personal archives, relay receipts and recovery checks.'
-Write-Host 'For alerts after reboot, enable launch at login in Settings and unlock the vault. Check Windows notification permissions for Sillok.'
+Write-Host 'Check Open Sillok at sign-in in Settings. Unlock every 24 hours to keep reminders running. Check Windows notification permissions for Sillok.'

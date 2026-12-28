@@ -11,7 +11,7 @@ pub fn apply(change: Option<bool>) -> io::Result<Startup> {
     let state = unsafe { service.status() };
     match (state, change) {
         (State::NotRegistered, Some(true)) => {
-            // SAFETY: This is the caller's main app, enabled by an explicit user action.
+            // SAFETY: This is the caller's main app, registered once or from Settings.
             if unsafe { service.registerAndReturnError() }.is_err() {
                 return Err(io::Error::other("Cannot enable login"));
             }

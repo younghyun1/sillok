@@ -17,7 +17,7 @@ impl Mobile {
         &self,
         job: impl FnOnce(&Path) -> std::result::Result<(), SillokError> + Send + 'static,
     ) -> Result<()> {
-        let active = self.host.lock().await;
+        let active = self.current().await;
         if active.is_some() {
             return Err(Fault::Conflict);
         }

@@ -70,7 +70,7 @@ impl Mobile {
         let secret = Zeroizing::new(password);
         let fresh = new_kit.map(Zeroizing::new);
         let previous = recovery.map(Zeroizing::new);
-        let mut host = self.host.lock().await;
+        let mut host = self.current().await;
         if host.is_some() {
             return Err(Fault::Conflict);
         }
@@ -161,7 +161,7 @@ impl Mobile {
     /// A background launch must not open the live stream or implicitly create an account.
     pub async fn restore(&self, key: Vec<u8>, background: bool) -> Result<()> {
         let bytes = Zeroizing::new(key);
-        let mut host = self.host.lock().await;
+        let mut host = self.current().await;
         if host.is_some() {
             return Ok(());
         }
@@ -171,13 +171,31 @@ impl Mobile {
             Err(error) => return Err(error.into()),
         };
         drop(bytes);
-        let vault = match crypto(move || Vault::trusted(&path, &wrapping)).await {
+        let vault = match crypto(move || {
+            if !sillok::vault::session::resumable(&path) {
+                return Err(sillok::local::api::locked());
+            }
+            Vault::trusted(&path, &wrapping)
+        })
+        .await
+        {
             Ok(v) => v,
+            Err(sillok_replica::error::Error::Store(error)) if error.code() == "vault_locked" => {
+                return Err(Fault::Locked);
+            }
             Err(_) => return Err(Fault::Access),
         };
         *host = Some(Host::start(vault, None, background));
         tracing::info!("Trusted session restored");
         Ok(())
+    }
+
+    /// Relative wake-up for the UI. Never derive or renew a session from platform state.
+    pub async fn session_remaining_ms(&self) -> i64 {
+        match self.current().await.as_ref() {
+            Some(active) => active.remaining().as_millis() as i64,
+            None => 0,
+        }
     }
 
     /// Invalidate OS re-entry and wait for the active SQLite transaction to finish.
@@ -205,7 +223,7 @@ impl Mobile {
 
     /// Keep private diagnostics local. Only an active session may inspect or clear the ring.
     pub async fn diagnostics(&self, clear: bool) -> Result<Vec<String>> {
-        let host = self.host.lock().await;
+        let host = self.current().await;
         if host.is_none() {
             return Err(Fault::Locked);
         }
@@ -235,9 +253,25 @@ impl Mobile {
 }
 
 impl Mobile {
+    /// Drain an expired writer before allowing a new password unlock.
+    pub(crate) async fn current(&self) -> tokio::sync::MutexGuard<'_, Option<Host>> {
+        let mut host = self.host.lock().await;
+        if host
+            .as_ref()
+            .is_some_and(|active| active.remaining().is_zero())
+            && let Some(active) = host.take()
+        {
+            if let Err(error) = active.close().await {
+                tracing::warn!(code = error.code(), "Expired writer interrupted");
+            }
+            sillok::logging::clear();
+        }
+        host
+    }
+
     /// Never hold a lifecycle guard across an ordinary read, write or network request.
     pub(crate) async fn client(&self) -> Result<Client> {
-        match self.host.lock().await.as_ref() {
+        match self.current().await.as_ref() {
             Some(host) => Ok(host.client()),
             None => Err(Fault::Locked),
         }

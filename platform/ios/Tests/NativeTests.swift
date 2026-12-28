@@ -62,11 +62,15 @@ final class NativeTests: XCTestCase {
         _ = try await phone.patch(rows: closed, change: .reopen, value: "")
         let reopened = try await phone.agenda(browse: Browse.initial())
         XCTAssertNil(reopened.empty)
+        let remaining = await phone.sessionRemainingMs()
+        XCTAssertTrue((1...86_400_000).contains(remaining))
         try await phone.seal()
+        let sealed = await phone.sessionRemainingMs()
+        XCTAssertEqual(sealed, 0)
         do {
             try await phone.restore(key: wrapping, background: true)
             XCTFail("Lock must invalidate the device wrapper")
-        } catch Fault.Access {}
+        } catch Fault.Locked {}
         do {
             _ = try await phone.library()
             XCTFail("Closed profiles must not serve private reads")

@@ -19,6 +19,9 @@ pub struct Start {
     pub password: String,
     pub use_keychain: bool,
     pub remember: bool,
+    /// A desktop session may reopen its window once when the helper expires.
+    #[serde(default)]
+    pub desktop: bool,
 }
 
 impl Drop for Start {

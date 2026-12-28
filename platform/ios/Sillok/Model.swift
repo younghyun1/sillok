@@ -10,6 +10,7 @@ final class Model {
     let delivery = Delivery()
     let key = DeviceKey()
     let browser = Browser()
+    @ObservationIgnored var expiry: Task<Void, Never>?
     @ObservationIgnored var observation: Task<Void, Never>?
     @ObservationIgnored var loading: Task<Void, Never>?
     @ObservationIgnored var reminders: Task<Void, Never>?
@@ -56,7 +57,8 @@ final class Model {
         case Fault.SignIn: issue = "Sign in to sync."
         case Fault.Denied: issue = "You do not have permission for this change."
         case Fault.Trust: issue = "Check the server certificate or verification code."
-        case Fault.Locked: issue = "Unlock the vault first."
+        case Fault.Locked:
+            if open { lock() } else { issue = "Unlock the vault first." }
         default: issue = "Operation failed. Please try again."
         }
     }
@@ -89,7 +91,14 @@ final class Model {
 
     /// Multiple OS callbacks can share a single in-flight cold unlock.
     func restore() async throws -> Bool {
-        if open { return true }
+        if open {
+            let session = lifetime
+            let remaining = await core.sessionRemainingMs()
+            guard session == lifetime else { return false }
+            if remaining > 0 { return true }
+            lock()
+            return false
+        }
         guard !busy else { return false }
         if let restoring { return try await restoring.value }
         let session = lifetime
@@ -97,7 +106,13 @@ final class Model {
             guard var bytes = try await key.read() else { return false }
             defer { bytes.resetBytes(in: 0..<bytes.count) }
             try Task.checkCancellation()
-            try await core.restore(key: bytes, background: !foreground)
+            do { try await core.restore(key: bytes, background: !foreground) }
+            catch Fault.Locked {
+                guard session == lifetime else { return false }
+                try await key.erase()
+                try await delivery.clear()
+                return false
+            }
             guard session == lifetime else { return false }
             open = true
             trusted = true
@@ -143,6 +158,13 @@ final class Model {
     }
 
     private func start() async throws {
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            guard let self else { return }
+            let remaining = await core.sessionRemainingMs()
+            do { try await Task.sleep(for: .milliseconds(remaining)) } catch { return }
+            if !Task.isCancelled && open { lock() }
+        }
         let first = library == nil
         let session = lifetime
         let initial = try await core.library()
@@ -201,6 +223,7 @@ final class Model {
 
     private func resetViews() {
         lifetime &+= 1
+        expiry?.cancel()
         observation?.cancel()
         loading?.cancel()
         reminders?.cancel()

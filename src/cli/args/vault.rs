@@ -40,12 +40,12 @@ pub enum Operation {
     Resume,
     /// Cancel a pre-switch migration and retain its encrypted copy for inspection.
     CancelUpgrade,
-    /// Start a trusted per-user helper until explicit lock or sign-out.
+    /// Start a trusted per-user helper for up to 24 hours.
     Unlock {
-        /// Store a local credential through the operating system.
+        /// Allow restart within these 24 hours using the OS credential store.
         #[arg(long, conflicts_with = "keychain")]
         remember: bool,
-        /// Ask the operating system for a previously protected credential.
+        /// Resume an unexpired unlock without renewing the 24-hour window.
         #[arg(long)]
         keychain: bool,
     },

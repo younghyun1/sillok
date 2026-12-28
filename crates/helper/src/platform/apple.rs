@@ -141,7 +141,7 @@ async fn bridge(
                     Message::Action{handle,click}=>{forget(handle).await;Event::Action(handle,click)},
                     Message::Withdrawn{handle}=>Event::Withdrawn(handle),
                     Message::Submitted{handle,ok}=>{if !ok{forget(handle).await;}Event::Submitted{handle,platform:ok.then(||handle.to_string())}},
-                    Message::Mute=>Event::Mute,Message::Quit=>Event::Quit,
+                    Message::Mute=>Event::Mute,Message::Quit=>Event::Lock,
                     Message::Screen{locked}=>Event::Screen(crate::privacy::Source::Session, locked),Message::Reconcile=>Event::Reconcile,
                     Message::Fault=>Event::Fault("Check macOS notification permissions."),
                     Message::Open=>{

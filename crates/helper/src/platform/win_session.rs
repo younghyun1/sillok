@@ -131,7 +131,7 @@ fn menu(window: HWND) -> windows::core::Result<()> {
                 .0
                 {
                     1 => send(Event::Mute),
-                    2 => send(Event::Quit),
+                    2 => send(Event::Lock),
                     3 => open(),
                     _ => {}
                 }

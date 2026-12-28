@@ -158,3 +158,18 @@ fn cursor_changes_require_a_loaded_unobstructed_list() {
     assert_eq!(app.chore_page(13), 2);
     assert_eq!(app.chore_page(12), 1);
 }
+
+/// Screen privacy clears rendered state but subscribes for OS unlock. Manual lock never subscribes.
+#[test]
+fn screen_unlock_wait_is_bound_to_the_cleared_window() {
+    use super::{gate::Stage, jobs::Job};
+    let mut app = fixture();
+    let epoch = app.epoch;
+    let error = sillok::error::SillokError::operation("screen_locked", "Hidden");
+    drop(app.rejected(Job::Inspect, error));
+    assert_eq!(app.epoch, epoch + 1);
+    assert!(app.session.is_none() && app.gate.stage == Stage::Inspect);
+    drop(app.locked());
+    assert!(app.gate.stage == Stage::Unlock && !app.gate.password_only);
+    assert_eq!(app.epoch, epoch + 2);
+}

@@ -28,7 +28,8 @@ fn entry(profile: uuid::Uuid) -> Result<keyring::Entry, Error> {
 /// On normal sign-in no credential API is initialized. Keychain storage is explicit.
 pub fn open(path: &Path, start: &Start) -> Result<Vault, Error> {
     if start.use_keychain {
-        if !start.password.is_empty() || start.remember {
+        if !start.password.is_empty() || start.remember || !sillok::vault::session::resumable(path)
+        {
             return Err(unavailable());
         }
         let header = match read_header(path) {
@@ -54,6 +55,10 @@ pub fn open(path: &Path, start: &Start) -> Result<Vault, Error> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    // A password-only session must supersede any previous automatic unlock.
+    if let Err(error) = vault.revoke() {
+        return Err(error);
+    }
     if start.remember {
         let item = match entry(vault.profile()) {
             Ok(value) => value,

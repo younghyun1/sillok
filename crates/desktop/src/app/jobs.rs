@@ -18,6 +18,7 @@ pub enum Job {
     Inspect,
     Unlock,
     Watch,
+    Visible,
     Metadata,
     Stamp(u64),
     Page(u64),
@@ -62,7 +63,7 @@ impl Write {
     }
 }
 
-/// Gate inspection never requires starting a helper.
+/// Gate inspection may resume a saved device session.
 pub enum Payload {
     Account,
     Found(Inspection),
@@ -73,7 +74,7 @@ pub enum Payload {
 /// Typed work takes ownership of passwords and edit buffers while off the UI thread.
 pub enum Work {
     Account(String),
-    Inspect,
+    Inspect(bool),
     Unlock(Box<Gate>, bool),
     Call(Box<Request>),
 }

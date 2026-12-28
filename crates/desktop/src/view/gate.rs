@@ -160,8 +160,8 @@ pub fn screen(app: &App) -> View<'_> {
         }
         fields = fields
             .push(switch(
-                "Trust this device",
-                gate.remember,
+                "Stay unlocked for 24 hours on this device",
+                !gate.password_only,
                 Ui::Gate(Input::Remember),
             ))
             .push(labelled(submit, Ui::SubmitGate, Kind::Primary).width(Fill));
@@ -170,7 +170,7 @@ pub fn screen(app: &App) -> View<'_> {
                 .push(
                     action(
                         icon::key_round(),
-                        "Use device key",
+                        "Retry saved unlock",
                         Ui::Keychain,
                         Kind::Outline,
                     )
@@ -194,10 +194,10 @@ pub fn screen(app: &App) -> View<'_> {
         fields = fields.push(
             row![
                 icon::lock_keyhole().size(14).color(app.ink().soft),
-                small(if gate.remember {
-                    "An OS credential can unlock this vault. Use Lock Vault to stop the helper."
+                small(if !gate.password_only {
+                    "Anyone using this OS account can reopen Sillok for 24 hours, including after restart. Lock Vault ends access early."
                 } else {
-                    "Reminders continue after you close the window. Lock Vault stops the helper."
+                    "The helper stays open until you lock, sign out or reach 24 hours. No unlock is saved for restart."
                 })
             ]
             .spacing(8),

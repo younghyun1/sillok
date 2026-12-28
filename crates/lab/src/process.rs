@@ -132,6 +132,7 @@ impl Programs<'_> {
         };
         let start = Start {
             password: PASSPHRASE.into(),
+            desktop: false,
             use_keychain: false,
             remember: false,
         };

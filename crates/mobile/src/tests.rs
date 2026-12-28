@@ -70,6 +70,8 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
     let Some(key) = saved else {
         return Err(Fault::Failed);
     };
+    let initial = phone.session_remaining_ms().await;
+    assert!((1..=86_400_000).contains(&initial));
     let library = match phone.library().await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -158,6 +160,8 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    let remaining = replacement.session_remaining_ms().await;
+    assert!((1..initial).contains(&remaining));
     let resumed = match replacement.agenda(today()).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -206,7 +210,11 @@ async fn offline_change_cancel_and_restart() -> Result<()> {
         Err(error) => return Err(error),
     }
     assert!(matches!(result, Err(Fault::Locked)));
-    assert!(replacement.restore(key, true).await.is_err());
+    assert_eq!(replacement.session_remaining_ms().await, 0);
+    assert!(matches!(
+        replacement.restore(key, true).await,
+        Err(Fault::Locked)
+    ));
     Ok(())
 }
 #[tokio::test]

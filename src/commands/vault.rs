@@ -194,6 +194,7 @@ pub fn dispatch(
                 path,
                 &Start {
                     password,
+                    desktop: false,
                     use_keychain: keychain,
                     remember,
                 },
@@ -206,6 +207,12 @@ pub fn dispatch(
         Operation::Lock => {
             let result = match channel::call(path, &Request::Lock) {
                 Ok(value) => value,
+                Err(error) if error.code() == "vault_locked" => {
+                    match crate::vault::session::revoke_offline(path) {
+                        Ok(()) => Reply::Locked,
+                        Err(error) => return Err(error),
+                    }
+                }
                 Err(error) => return Err(error),
             };
             if !matches!(result, Reply::Locked) {

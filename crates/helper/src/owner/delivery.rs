@@ -69,12 +69,12 @@ impl Owner {
             },
             Event::Screen(source, locked) => {
                 if self.screens.update(source, locked) {
-                    self.notify();
+                    self.visibility_changed();
                 }
             }
             Event::Mute => return self.toggle(),
             Event::Fault(message) => self.issue(message),
-            Event::Wake | Event::Local(..) | Event::Sync(_) | Event::Quit => {}
+            Event::Wake | Event::Local(..) | Event::Sync(_) | Event::Lock | Event::Quit => {}
         }
         Ok(())
     }
@@ -104,9 +104,19 @@ impl Owner {
 
     /// A fresh generation signals subscribers, who reload only their active view.
     pub(super) fn notify(&mut self) {
+        // While hidden, only OS unlock subscribers remain. Sync must not wake them.
+        if !self.screens.hidden() {
+            self.visibility_changed();
+        }
+    }
+
+    pub(super) fn visibility_changed(&mut self) {
         for stream in self.waiters.drain(..) {
             let result = if self.screens.hidden() {
-                Reply::Locked
+                Reply::result(Err(Error::operation(
+                    "screen_locked",
+                    "Unlock your desktop to continue.",
+                )))
             } else {
                 Reply::Changed(self.generation)
             };

@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 /// No debug or serialization for decrypted state.
 pub struct Vault {
+    pub(super) session: super::session::Session,
     pub(crate) conn: Connection,
     pub(super) daily_work: Option<super::statistics::WorkDays>,
     pub(crate) device: Device,
@@ -40,45 +41,6 @@ impl Vault {
             Err(error) => return Err(error.into()),
         };
         Self::open(path, header, key)
-    }
-
-    /// An OS credential is a separate wrapping key. Its ciphertext is bound to the current password header.
-    pub fn trusted(path: &Path, wrapping: &Key) -> Result<Self, Error> {
-        let header = match read_header(path) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let context = match serde_json::to_vec(&("sillok-device-unlock-v1", &header)) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let sealed = match files::header(&with_suffix(path, ".trusted")) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let bytes = match wrapping.open(&context, &sealed) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let key = match Key::read(&bytes) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        drop(bytes);
-        Self::open(path, header, key)
-    }
-
-    /// Keep the OS key out of the vault and the database key out of the OS credential store.
-    pub fn remember(&self, wrapping: &Key) -> Result<(), Error> {
-        let context = match serde_json::to_vec(&("sillok-device-unlock-v1", &self.header)) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        let sealed = match wrapping.seal(&context, self.key.expose()) {
-            Ok(value) => value,
-            Err(error) => return Err(error.into()),
-        };
-        files::write(&with_suffix(&self.path, ".trusted"), &sealed, true)
     }
 
     /// A stale key file and a database with the wrong embedded identity both fail closed.
@@ -143,6 +105,7 @@ impl Vault {
         };
         Ok(Self {
             daily_work: None,
+            session: super::session::Session::new(),
             conn,
             device,
             account,

@@ -25,6 +25,7 @@ use tokio::{
 
 /// One writer plus the foreground network runtime. Closing invalidates every cloned client.
 pub struct Host {
+    session: sillok::vault::session::Session,
     client: Client,
     writer: Option<JoinHandle<()>>,
     network: Option<JoinHandle<()>>,
@@ -43,6 +44,7 @@ pub struct Client {
 impl Host {
     /// Start only after unlock. Begin suspended for background notification callbacks.
     pub fn start(mut vault: Vault, ca: Option<Vec<u8>>, paused: bool) -> Self {
+        let session = vault.session();
         let (tasks, mut jobs) = mpsc::channel::<Option<Job>>(64);
         let (updates, rx) = watch::channel(-1);
         let closed = Arc::new(AtomicBool::new(false));
@@ -67,7 +69,7 @@ impl Host {
                 let Some(Some(task)) = jobs.blocking_recv() else {
                     break;
                 };
-                if stopping.load(Ordering::Acquire) {
+                if stopping.load(Ordering::Acquire) || session.remaining().is_zero() {
                     break;
                 }
                 task.run(&mut vault);
@@ -80,7 +82,18 @@ impl Host {
         let store = Store::new(move |job| inbox.try_send(Some(job)).is_ok());
         let mut worker = Worker::new(events, store.clone(), ca);
         worker.paused = paused;
-        let network = tokio::spawn(worker.run());
+        let expiry = tasks.clone();
+        let ended = Arc::clone(&closed);
+        let network = tokio::spawn(async move {
+            tokio::select! {
+                _=worker.run()=>{},
+                _=tokio::time::sleep(session.remaining())=>{
+                    ended.store(true,Ordering::Release);
+                    // A full queue already wakes the writer, which checks expiry before every job.
+                    if expiry.try_send(None).is_err(){tracing::debug!("Session writer already waking");}
+                }
+            }
+        });
         let client = Client {
             store,
             queue,
@@ -88,11 +101,20 @@ impl Host {
             updates: rx,
         };
         Self {
+            session,
             client,
             writer: Some(writer),
             network: Some(network),
             stop: tasks,
         }
+    }
+
+    /// Suspend can delay the runtime timer. Check wall time at every native entry as well.
+    pub fn remaining(&self) -> std::time::Duration {
+        if self.client.closed.load(Ordering::Acquire) {
+            return std::time::Duration::ZERO;
+        }
+        self.session.remaining()
     }
 
     pub fn client(&self) -> Client {

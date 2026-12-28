@@ -52,7 +52,7 @@ pub struct Gate {
     pub old_kit: Zeroizing<String>,
     pub proof: Zeroizing<String>,
     pub kit: Option<Zeroizing<String>>,
-    pub remember: bool,
+    pub password_only: bool,
     pub reviewed: bool,
 }
 
@@ -69,6 +69,7 @@ impl Gate {
             stage,
             source: stage,
             report: Some(report),
+            password_only: self.password_only,
             ..Self::default()
         };
     }
@@ -81,7 +82,7 @@ impl Gate {
             GateInput::Recovery(s) => self.old_kit = Zeroizing::new(s),
             GateInput::Proof(s) => self.proof = Zeroizing::new(s),
             GateInput::Reviewed => self.reviewed = !self.reviewed,
-            GateInput::Remember => self.remember = !self.remember,
+            GateInput::Remember => self.password_only = !self.password_only,
             GateInput::ToggleRecovery => {
                 let stage = if self.stage == Stage::Unlock {
                     Stage::Recover
@@ -91,6 +92,7 @@ impl Gate {
                 *self = Self {
                     stage,
                     source: stage,
+                    password_only: self.password_only,
                     ..Self::default()
                 };
             }
@@ -98,6 +100,7 @@ impl Gate {
                 *self = Self {
                     stage,
                     source: stage,
+                    password_only: self.password_only,
                     report: self.report.take(),
                     ..Self::default()
                 };

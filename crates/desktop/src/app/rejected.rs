@@ -10,10 +10,20 @@ use sillok::{error::SillokError as Error, local::api::Request};
 impl App {
     /// Preserve drafts and report actionable failures. Never automatically retry a mutation.
     pub(super) fn rejected(&mut self, job: Job, error: Error) -> Task<Message> {
-        if self.session.is_some()
-            && (matches!(error.code(), "vault_locked" | "screen_locked")
-                || matches!(job, Job::Watch))
+        if error.code() == "screen_locked"
+            && (self.session.is_some() || matches!(job, Job::Inspect | Job::Unlock))
         {
+            // Drop the full UI while hidden. Only the visibility signal can restore it.
+            drop(self.locked());
+            self.gate.stage = super::gate::Stage::Inspect;
+            return self.call(Job::Visible, Request::WaitVisible);
+        }
+        if matches!(job, Job::Visible)
+            || (matches!(job, Job::Inspect) && error.code() == "vault_locked")
+        {
+            return self.locked();
+        }
+        if self.session.is_some() && (error.code() == "vault_locked" || matches!(job, Job::Watch)) {
             let task = self.locked();
             self.error = Some("The helper session ended. Unlock or reconnect.".into());
             return task;
@@ -56,8 +66,11 @@ impl App {
                 }
             }
             Job::Unlock => {
+                if error.code() == "credential_unavailable" {
+                    self.gate.password_only = true;
+                }
                 self.error = Some(error.to_string());
-                return self.run(Job::Inspect, Work::Inspect);
+                return self.run(Job::Inspect, Work::Inspect(false));
             }
             Job::Settings => {
                 self.settings_ready = true;

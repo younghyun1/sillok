@@ -132,3 +132,6 @@ mod work_replay;
 mod work_tests;
 #[cfg(test)]
 mod write_tests;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod session;

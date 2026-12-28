@@ -57,8 +57,8 @@ fun Gate(screen: Screen) {
                         Secret("Final eight characters of the new key", proof)
                     }
                 }
-                SwitchRow("Allow background reminders", background) { background = it }
-                Caption("After the first device unlock, Android Keystore can reopen this vault. Lock Vault removes access. Use test data pending independent review.")
+                SwitchRow("Stay unlocked for 24 hours", background) { background = it }
+                Caption("Android Keystore can resume reminders and sync after restart until the 24 hours end. Lock Vault ends access early. Use test data pending independent review.")
                 Button(onClick = {
                     screen.unlock(password.text.toString(), if (fresh) kit else null,
                         if (recovery) prior.text.toString().trim().uppercase() else null, background)

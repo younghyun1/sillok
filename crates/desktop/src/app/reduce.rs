@@ -107,7 +107,7 @@ impl App {
                 }
                 Ui::SubmitGate => return self.submit_gate(false),
                 Ui::Keychain => return self.submit_gate(true),
-                Ui::Retry => return self.run(Job::Inspect, Work::Inspect),
+                Ui::Retry => return self.run(Job::Inspect, Work::Inspect(true)),
                 Ui::CloseMessage => self.error = None,
                 _ => {}
             }

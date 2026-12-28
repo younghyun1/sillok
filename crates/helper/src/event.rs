@@ -27,6 +27,7 @@ pub enum Event {
     Action(Uuid, sillok::vault::delivery::Click),
     Screen(crate::privacy::Source, bool),
     Mute,
+    Lock,
     Quit,
     Fault(&'static str),
 }

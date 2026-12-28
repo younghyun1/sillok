@@ -39,7 +39,7 @@ if (-not $app) {
 if (-not $moved) { Move-SillokLegacy }
 
 Write-Host '1. In Sillok, create a new local vault. Choose your own password and save the recovery key offline.'
-Write-Host '   If resuming, unlock the existing vault instead. Trust this device is optional.'
+Write-Host '   If resuming, unlock the existing vault instead. Keep the 24-hour option on for automatic resume on a personal device.'
 Write-Host '2. Leave Today empty. Do not add, import or publish anything before both archives are linked.'
 Write-Host '3. Unlock the Mac and its Sillok app if you plan to approve from there.'
 Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('shell:AppsFolder\' + $app.PackageFamilyName + '!Sillok')

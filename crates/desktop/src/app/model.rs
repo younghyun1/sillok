@@ -197,7 +197,7 @@ impl App {
             settings_ready: false,
         };
         let login = app.startup(false);
-        let task = app.run(Job::Inspect, Work::Inspect);
+        let task = app.run(Job::Inspect, Work::Inspect(true));
         (
             app,
             Task::batch([task, login, iced::system::theme().map(Message::Theme)]),

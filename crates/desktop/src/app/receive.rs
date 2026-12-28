@@ -103,6 +103,7 @@ impl App {
             (Job::Network, Reply::Network(value)) => self.network_reply(value),
             (Job::Settings, Reply::Draft(value)) => self.apply_settings(value),
             (Job::RestoreDraft, Reply::Draft(value)) => self.restore_draft(value),
+            (Job::Visible, Reply::Changed(_)) => self.call(Job::Inspect, Request::State),
             (Job::Watch, Reply::Changed(_)) => self.call(Job::Metadata, Request::State),
             (
                 Job::Stamp(_),
