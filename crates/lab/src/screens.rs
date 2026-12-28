@@ -233,6 +233,16 @@ pub(super) async fn unlock(client: &Participant) -> Result<()> {
             "desktop unlock overrode the active session lock"
         ));
     }
+    // Exercise the cleared desktop's actual IPC subscription. No content may cross
+    // while hidden, and the final unlock must wake a view without a generation change.
+    let waiting = client.call(Request::WaitVisible);
+    tokio::pin!(waiting);
+    if tokio::time::timeout(Duration::from_millis(25), &mut waiting)
+        .await
+        .is_ok()
+    {
+        return Err(anyhow::anyhow!("Visibility wait returned before OS unlock"));
+    }
     match client
         .bus
         .screens
@@ -241,6 +251,15 @@ pub(super) async fn unlock(client: &Participant) -> Result<()> {
     {
         Ok(_) => {}
         Err(error) => return Err(error),
+    }
+    match tokio::time::timeout(Duration::from_secs(3), waiting).await {
+        Ok(Ok(Reply::Changed(_))) => {}
+        Ok(Err(error)) => return Err(error),
+        _ => {
+            return Err(anyhow::anyhow!(
+                "Final OS unlock did not resume the desktop"
+            ));
+        }
     }
     state(client, false).await
 }
