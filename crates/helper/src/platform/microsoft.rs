@@ -75,11 +75,11 @@ fn tags(id: uuid::Uuid) -> (HSTRING, HSTRING) {
     (HSTRING::from(tag), HSTRING::from(group))
 }
 
-/// XML interpolation is restricted to UUIDs and fixed application literals.
+/// Escape the display text. Activation arguments remain opaque handles.
 fn show(alert: Option<&Alert>, path: &std::path::Path) -> windows::core::Result<()> {
     let mut scenario = "";
     let mut actions = String::new();
-    let mut audio = "";
+    let mut audio = r#"<audio src="ms-winsoundevent:Notification.Default"/>"#;
     if let Some(value) = alert
         && !value.review
     {
@@ -97,13 +97,7 @@ fn show(alert: Option<&Alert>, path: &std::path::Path) -> windows::core::Result<
         }
         actions.push_str("</actions>");
     }
-    let body = if alert.is_some_and(|value| value.review) {
-        "Open Reminders in Sillok to review overdue items."
-    } else if alert.is_some() {
-        "A reminder is due."
-    } else {
-        "Test notification received."
-    };
+    let body = super::content::body(alert, true);
     let xml = format!(
         r#"<toast{scenario}><visual><binding template="ToastGeneric"><text>Sillok</text><text>{body}</text></binding></visual>{actions}{audio}</toast>"#
     );

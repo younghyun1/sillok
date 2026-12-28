@@ -6,7 +6,7 @@ struct AlertAccess: View {
     var strong = true
     var body: some View {
         if !model.coverage.allowed {
-            Text("Private reminders show a generic message with Done, Snooze and Skip.").font(.footnote)
+            Text("Reminders show task titles unless you hide details. Choose When Unlocked for notification previews in iOS Settings.").font(.footnote)
             Button("Allow notifications") {
                 model.run {
                     let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])

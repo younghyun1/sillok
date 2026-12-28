@@ -1,4 +1,4 @@
-//! Only opaque handles and deadlines enter the OS queue. Actions use the same transaction as desktop.
+//! Native presentation uses an optional public title. Actions use only opaque handles.
 use crate::{
     error::{Fault, Result, id},
     gate::Mobile,
@@ -13,6 +13,19 @@ pub struct Alarm {
     pub fire_ms: i64,
     pub strong: bool,
     pub sensitive: bool,
+    pub title: Option<String>,
+}
+
+impl From<sillok::vault::delivery::Alert> for Alarm {
+    fn from(value: sillok::vault::delivery::Alert) -> Self {
+        Self {
+            handle: value.handle.to_string(),
+            fire_ms: value.fire,
+            strong: value.strong,
+            sensitive: value.sensitive,
+            title: value.title.as_deref().map(str::to_owned),
+        }
+    }
 }
 
 #[derive(uniffi::Record)]
@@ -53,6 +66,26 @@ impl Mobile {
         Ok(valid)
     }
 
+    /// Resolve the current title only when an Android alarm actually fires.
+    pub async fn presentation(&self, handle: String) -> Result<Option<Alarm>> {
+        let handle = match id(&handle) {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        let client = match self.client().await {
+            Ok(value) => value,
+            Err(error) => return Err(error),
+        };
+        match client
+            .store
+            .call(move |vault| vault.presentation(handle, Timestamp::now()))
+            .await
+        {
+            Ok(value) => Ok(value.map(Alarm::from)),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// Diff OS requests against a stable reservation set even after a process restart.
     pub async fn horizon(&self, limit: u8) -> Result<AlarmQueue> {
         let client = match self.client().await {
@@ -68,16 +101,7 @@ impl Mobile {
             Err(error) => return Err(error.into()),
         };
         Ok(AlarmQueue {
-            alerts: result
-                .upcoming
-                .into_iter()
-                .map(|entry| Alarm {
-                    handle: entry.handle.to_string(),
-                    fire_ms: entry.fire,
-                    strong: entry.strong,
-                    sensitive: entry.sensitive,
-                })
-                .collect(),
+            alerts: result.upcoming.into_iter().map(Alarm::from).collect(),
             cancel: result
                 .cancel
                 .into_iter()

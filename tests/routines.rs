@@ -60,6 +60,14 @@ fn setup(path: &std::path::Path, now: Timestamp) -> Result<(Vault, Ref, Occasion
 
 /// Each series has a separate reminder and activity history.
 fn create(vault: &mut Vault, now: Timestamp) -> Result<(Ref, Occasion), Error> {
+    create_with_privacy(vault, now, false)
+}
+
+fn create_with_privacy(
+    vault: &mut Vault,
+    now: Timestamp,
+    sensitive: bool,
+) -> Result<(Ref, Occasion), Error> {
     let key = Ref {
         archive: vault.personal(),
         item: Uuid::now_v7(),
@@ -95,6 +103,7 @@ fn create(vault: &mut Vault, now: Timestamp) -> Result<(Ref, Occasion), Error> {
         item: key.item,
         settings: Reminder {
             enabled: true,
+            sensitive,
             ..Reminder::default()
         },
     };

@@ -8,16 +8,43 @@ use serde::{Deserialize, Serialize};
 use sillok_core::{client::Ref, schedule::clock::millis};
 use uuid::Uuid;
 
-/// Notification adapters never receive the private title, archive, contents or slot key.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+/// The preview is local to native delivery. Never serialize it with the callback handle.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Alert {
     pub handle: Uuid,
     pub fire: i64,
     pub strong: bool,
     pub sensitive: bool,
+    #[serde(skip)]
+    pub title: Option<std::sync::Arc<str>>,
     /// Presentation-only catch-up notice. Never expose action buttons for this handle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub review: bool,
+}
+
+/// Only public, single-line task titles may leave the vault. Bound the native bridge payload.
+pub(super) fn preview(title: &str, sensitive: bool) -> Option<std::sync::Arc<str>> {
+    if sensitive {
+        return None;
+    }
+    let mut text = String::with_capacity(title.len().min(160));
+    for (index, ch) in title.trim().chars().enumerate() {
+        if index == 160 {
+            text.push('…');
+            break;
+        }
+        match ch {
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{fffe}' | '\u{ffff}' => {}
+            c if c.is_control() || c.is_whitespace() => text.push(' '),
+            c => text.push(c),
+        }
+    }
+    let text = text.trim();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.into())
+    }
 }
 
 /// The platform ID is a local replacement handle. It is never sent to the sync service.

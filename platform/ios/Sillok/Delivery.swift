@@ -70,11 +70,11 @@ actor Delivery {
             report.alarms = true
             alarms = try StrongAlerts.scheduled()
         }
-        let pending = Set(await center.pendingNotificationRequests().map(\.identifier))
+        let pending = Dictionary(uniqueKeysWithValues: await center.pendingNotificationRequests().map { ($0.identifier, $0.content) })
         let queue = try await core.horizon(limit: report.allowed || report.alarms ? 48 : 0)
         report.limited = queue.limited
         let desired = Set(queue.alerts.map(\.handle))
-        center.removePendingNotificationRequests(withIdentifiers: Array(pending.subtracting(desired)))
+        center.removePendingNotificationRequests(withIdentifiers: Array(Set(pending.keys).subtracting(desired)))
         center.removeDeliveredNotifications(withIdentifiers: queue.cancel)
         var removed: [String] = []
         for handle in queue.cancel {
@@ -92,11 +92,11 @@ actor Delivery {
                 if #available(iOS 26.0, *), report.alarms, entry.strong,
                    let id = UUID(uuidString: entry.handle), date > Date() {
                     if !alarms.contains(id) { try await StrongAlerts.submit(id, date: date) }
-                    if pending.contains(entry.handle) {
+                    if pending[entry.handle] != nil {
                         center.removePendingNotificationRequests(withIdentifiers: [entry.handle])
                     }
                 } else if report.allowed {
-                    if !pending.contains(entry.handle) { try await notify(entry.handle, date: date, sensitive: entry.sensitive) }
+                    try await notify(entry, date: date, existing: pending[entry.handle])
                     if entry.strong { report.failures += 1 }
                 } else {
                     report.failures += 1
@@ -109,7 +109,7 @@ actor Delivery {
                 // A system alarm limit or denial should still permit a generic notification.
                 if report.allowed {
                     do {
-                        if !pending.contains(entry.handle) { try await notify(entry.handle, date: date, sensitive: entry.sensitive) }
+                        try await notify(entry, date: date, existing: pending[entry.handle])
                         confirmed.append(entry.handle)
                         report.through = date
                     } catch { report.failures += 1 }
@@ -121,12 +121,16 @@ actor Delivery {
         return report
     }
 
-    private func notify(_ handle: String, date: Date, sensitive: Bool) async throws {
+    private func notify(_ entry: Alarm, date: Date, existing: UNNotificationContent?) async throws {
+        let handle = entry.handle
+        let body = entry.title ?? "A reminder is due"
+        let category = entry.sensitive ? Self.restricted : Self.category
+        if existing?.body == body && existing?.categoryIdentifier == category { return }
         let content = UNMutableNotificationContent()
         content.title = "Sillok"
-        content.body = "A reminder is due"
+        content.body = body
         content.threadIdentifier = "sillok"
-        content.categoryIdentifier = sensitive ? Self.restricted : Self.category
+        content.categoryIdentifier = category
         let late = date.timeIntervalSinceNow < -60
         let quiet = late && lastCatchUp.duration(to: .now) < .seconds(30)
         content.interruptionLevel = quiet ? .passive : .active

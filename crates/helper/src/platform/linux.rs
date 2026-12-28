@@ -132,7 +132,7 @@ async fn connected(
     }
 }
 
-/// Strong alerts opt in to the desktop alarm sound. Focus and system policy remain authoritative.
+/// Use the desktop sound theme and let the server honor volume, focus and app overrides.
 async fn notify(proxy: &Proxy<'_>, alert: Option<&Alert>) -> zbus::Result<(u32, bool)> {
     let capabilities: Vec<String> = match proxy.call("GetCapabilities", &()).await {
         Ok(value) => value,
@@ -143,9 +143,12 @@ async fn notify(proxy: &Proxy<'_>, alert: Option<&Alert>) -> zbus::Result<(u32, 
     let mut hints = HashMap::<&str, Variant<'_>>::new();
     hints.insert("desktop-entry", Variant::from("dev.cyh.Sillok"));
     hints.insert("urgency", Variant::from(if strong { 2_u8 } else { 1_u8 }));
-    if strong {
-        hints.insert("sound-name", Variant::from("alarm-clock-elapsed"));
-    }
+    let sound = if strong {
+        "alarm-clock-elapsed"
+    } else {
+        "message-new-instant"
+    };
+    hints.insert("sound-name", Variant::from(sound));
     let mut actions = Vec::<&str>::new();
     let review = alert.is_some_and(|value| value.review);
     if supported && review {
@@ -156,13 +159,7 @@ async fn notify(proxy: &Proxy<'_>, alert: Option<&Alert>) -> zbus::Result<(u32, 
             actions.extend(["stop", "Stop"]);
         }
     }
-    let body = if review {
-        "Open Reminders in Sillok to review overdue items."
-    } else if alert.is_some() {
-        "A reminder is due."
-    } else {
-        "Test notification received."
-    };
+    let body = super::content::body(alert, capabilities.iter().any(|s| s == "body-markup"));
     let lifetime = if strong { 30000_i32 } else { 15000_i32 };
     let id: u32 = match proxy
         .call(
@@ -172,7 +169,7 @@ async fn notify(proxy: &Proxy<'_>, alert: Option<&Alert>) -> zbus::Result<(u32, 
                 0_u32,
                 "view-task",
                 "Sillok",
-                body,
+                body.as_ref(),
                 actions,
                 hints,
                 lifetime,

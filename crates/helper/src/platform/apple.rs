@@ -114,7 +114,7 @@ async fn bridge(
                             send(inbox,Event::Submitted{handle,platform:None}).await;
                             continue;
                         }
-                        json!({"op":"send","handle":handle,"strong":alert.strong,"fire":alert.fire,"sensitive":alert.sensitive})
+                        json!({"op":"send","handle":handle,"strong":alert.strong,"fire":alert.fire,"sensitive":alert.sensitive,"title":alert.title.as_deref()})
                     },
                     Some(Platform::Test)=>json!({"op":"test"}),
                     Some(Platform::Cancel(entry))=>{

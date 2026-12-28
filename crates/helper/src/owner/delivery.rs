@@ -15,10 +15,15 @@ impl Owner {
                     Ok(value) => value,
                     Err(error) => return Err(error),
                 };
-                if let Some(alert) = due
-                    && self.out.platform.try_send(Platform::Send(alert)).is_err()
-                {
-                    match self.vault.submitted(alert.handle, None, now) {
+                if let Some(mut alert) = due {
+                    if self.screens.hidden() {
+                        alert.title = None;
+                    }
+                    let handle = alert.handle;
+                    if self.out.platform.try_send(Platform::Send(alert)).is_ok() {
+                        return Ok(());
+                    }
+                    match self.vault.submitted(handle, None, now) {
                         Ok(_) => {}
                         Err(error) => return Err(error),
                     }
@@ -69,6 +74,10 @@ impl Owner {
             },
             Event::Screen(source, locked) => {
                 if self.screens.update(source, locked) {
+                    #[cfg(target_os = "macos")]
+                    {
+                        self.requests.dirty = true;
+                    }
                     self.visibility_changed();
                 }
             }

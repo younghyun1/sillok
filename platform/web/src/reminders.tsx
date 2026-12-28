@@ -1,3 +1,4 @@
+import { chime, newReminder } from "./chime.ts";
 import { createEffect, createSignal, For, onSettled } from "solid-js";
 import { Bell, X } from "lucide";
 import type { Local, Prompt } from "./messages.ts";
@@ -10,6 +11,7 @@ const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-di
 /** One deadline per visible tab. Resuming always reconciles missed slots before displaying one. */
 export function Reminders() {
   const app = useWorkspace();
+  let delivered = new Set<string>();
   const [alerts, setAlerts] = createSignal<Prompt[]>([]);
   const [visible, setVisible] = createSignal(!document.hidden);
   const [retry, setRetry] = createSignal(0);
@@ -37,6 +39,8 @@ export function Reminders() {
       try {
         const { alerts, wake } = await app.client.call("alerts", undefined);
         if (!current || document.hidden) return;
+        if (newReminder(delivered, alerts)) chime();
+        delivered = new Set(alerts.map(alert => alert.handle));
         setAlerts(alerts);
         if (wake !== null) timer = setTimeout(() => void arm(), Math.min(2147483647, Math.max(250, wake - Date.now())));
       } catch (error) {

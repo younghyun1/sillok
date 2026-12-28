@@ -40,7 +40,7 @@ fun AlertAccess(screen: Screen) {
     }
     val coverage = screen.coverage
     if (!coverage.allowed) {
-        Caption("Allow private, generic reminders with Done, Snooze and Skip. Text stays hidden on the lock screen.")
+        Caption("Reminders show the task title unless you hide details. Lock-screen text stays private. Manage sound in Android notification settings.")
         TextButton(
             onClick = { result.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
     }

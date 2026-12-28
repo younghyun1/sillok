@@ -32,7 +32,7 @@ enum Event {
 impl Service {
     /// Advertise action support. The helper must supply the three private controls.
     fn get_capabilities(&self) -> Vec<String> {
-        vec!["actions".into()]
+        vec!["actions".into(), "body-markup".into(), "sound".into()]
     }
 
     /// These arguments follow the notification specification's wire signature.
@@ -45,14 +45,17 @@ impl Service {
         title: &str,
         body: &str,
         actions: Vec<String>,
-        _hints: HashMap<String, OwnedVariant>,
+        hints: HashMap<String, OwnedVariant>,
         _timeout: i32,
     ) -> zbus::fdo::Result<u32> {
         self.last = self.last.saturating_add(1);
         let ok = app == "Sillok"
             && replace == 0
             && title == "Sillok"
-            && body == "A reminder is due."
+            && body == "Water the seedlings"
+            && hints
+                .get("sound-name")
+                .is_some_and(|v| matches!(<&str>::try_from(v), Ok("message-new-instant")))
             && actions == ["done", "Done", "snooze", "Snooze", "skip", "Skip"];
         let event = if ok {
             Event::Sent(self.last, Timestamp::now())

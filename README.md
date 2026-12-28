@@ -10,6 +10,8 @@ Sillok combines a daily task list, recurring reminders and a work journal. Today
 
 Press Ctrl+Shift+N or Cmd+Shift+N on desktop, or choose **Add chore** in Insights. Name one small action and when it fits, such as “Read a page after breakfast”. Pick the days and times, review the next week and choose whether reminders should ring. In Today, use Done for one occurrence or Skip to leave that time out.
 
+Ordinary reminders show the task title and request the system notification sound. **Always hide details** keeps a reminder generic. Notes stay in the vault. OS notification history can retain titles, so check system preview settings on shared devices. Focus modes, channel settings and volume still apply. Strong alarms remain optional. An open, visible web tab can chime when the browser allows audio.
+
 Open **Insights → Chore check-ins** to see which days went by without a check-in. Choose a row to see every day in the range. A cross marks a gap, a half circle means partial and a hollow circle means there is still time today. Rest days, pauses and skips stay separate. **Last gap** opens the actual timeline for review. **Open today** lets you resume without filling in yesterday.
 
 ![Sillok showing two weeks of check-ins for five chores, with gaps marked by crosses](docs/design/fe/check-ins-linux.png)

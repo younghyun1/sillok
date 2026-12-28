@@ -15,7 +15,7 @@ use sillok_core::{client::Ref, schedule::clock::millis, task::Change};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// A whole bounded registration diff. Titles, series keys and account IDs never leave this module.
+/// A whole bounded registration diff. Private titles, series keys and account IDs stay in the vault.
 pub struct Horizon {
     pub upcoming: Vec<Alert>,
     pub cancel: Vec<Uuid>,
@@ -46,7 +46,6 @@ impl Vault {
             let Some(((_, key), entry)) = candidates.pop_first() else {
                 break;
             };
-            selected.push((key, entry));
             let after = match entry.alarm.fire.checked_add(SignedDuration::from_millis(1)) {
                 Ok(value) => value,
                 Err(error) => return Err(error.into()),
@@ -59,8 +58,15 @@ impl Vault {
                 if alarm.fire < after {
                     return Err(sillok_core::Error::Conflict.into());
                 }
-                candidates.insert((millis(alarm.fire), key), Pending { alarm, ..entry });
+                candidates.insert(
+                    (millis(alarm.fire), key),
+                    Pending {
+                        alarm,
+                        ..entry.clone()
+                    },
+                );
             }
+            selected.push((key, entry));
         }
         let upcoming = match reservation::stage(&tx, now, selected) {
             Ok(value) => value,
@@ -104,22 +110,22 @@ type Queue = BTreeMap<(i64, Ref), Pending>;
 
 /// Load exactly one indexed first occurrence per contender and decode only the relevant preferences.
 fn first(conn: &Connection, limit: u8) -> Result<Queue, Error> {
-    let mut stmt=match conn.prepare_cached("SELECT deadline_archive_id,deadline_item_id,deadline_revision,deadline_slot,deadline_fire_ms,ledger_body
-        FROM deadline JOIN preference ON preference_archive_id=deadline_archive_id AND preference_item_id=deadline_item_id
+    let mut stmt=match conn.prepare_cached("SELECT deadline_archive_id,deadline_item_id,deadline_revision,deadline_slot,deadline_fire_ms,ledger_body,item_title
+        FROM deadline JOIN item ON item_archive_id=deadline_archive_id AND item_id=deadline_item_id JOIN preference ON preference_archive_id=deadline_archive_id AND preference_item_id=deadline_item_id
         JOIN ledger ON ledger_archive_id=preference_archive_id AND ledger_id=preference_version
         WHERE preference_enabled=1 ORDER BY deadline_fire_ms,deadline_archive_id,deadline_item_id LIMIT ?1") {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     let rows = match stmt.query_map([limit], |row| {
-        <(Uuid, Uuid, Uuid, Vec<u8>, i64, Vec<u8>)>::try_from(row)
+        <(Uuid, Uuid, Uuid, Vec<u8>, i64, Vec<u8>, String)>::try_from(row)
     }) {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
     let mut queue = Queue::new();
     for row in rows {
-        let (archive, item, revision, body, ms, raw) = match row {
+        let (archive, item, revision, body, ms, raw, title) = match row {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
@@ -149,6 +155,7 @@ fn first(conn: &Connection, limit: u8) -> Result<Queue, Error> {
                 alarm,
                 strong: settings.strong,
                 sensitive: settings.sensitive,
+                title: super::delivery::preview(&title, settings.sensitive),
             },
         );
     }

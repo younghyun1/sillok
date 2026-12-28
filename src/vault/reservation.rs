@@ -16,11 +16,12 @@ struct Existing {
     handle: Uuid,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Pending {
     pub alarm: Alarm,
     pub strong: bool,
     pub sensitive: bool,
+    pub title: Option<std::sync::Arc<str>>,
 }
 
 /// No-op refreshes preserve handles, including when a second app instance resumes after OS scheduling.
@@ -77,6 +78,7 @@ pub(super) fn stage(
             fire,
             strong: request.strong,
             sensitive: request.sensitive,
+            title: request.title,
         });
     }
     drop(add);

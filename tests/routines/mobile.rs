@@ -22,6 +22,12 @@ fn rolling_alarms_are_stable_and_consumed_once() -> Result<(), Error> {
         Err(error) => return Err(error),
     };
     assert!(result.limited);
+    assert!(
+        result
+            .upcoming
+            .iter()
+            .all(|alert| alert.title.as_deref() == Some("Water"))
+    );
     let handles: Vec<_> = result.upcoming.iter().map(|v| v.handle).collect();
     assert_eq!(handles.len(), 3);
     use sillok::local::api::{Reply, Request};
@@ -85,6 +91,10 @@ fn rolling_alarms_are_stable_and_consumed_once() -> Result<(), Error> {
         return Err(sillok_core::Error::Limit.into());
     };
     assert!(vault.click(first, Click::Done, now).is_err());
+    assert!(matches!(vault.presentation(first, now), Ok(None)));
+    assert!(
+        matches!(vault.presentation(first,slot.slot.when),Ok(Some(ref alert)) if alert.title.as_deref()==Some("Water"))
+    );
     match vault.click(first, Click::Done, slot.slot.when) {
         Ok(_) => {}
         Err(error) => return Err(error),

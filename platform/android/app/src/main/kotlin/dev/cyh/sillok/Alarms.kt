@@ -31,21 +31,24 @@ class Alarms(private val app: Sillok) {
         app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun channels() {
-        val quiet = NotificationChannel(normal, "Reminders", NotificationManager.IMPORTANCE_DEFAULT)
+        val reminder = NotificationChannel(normal, "Reminders", NotificationManager.IMPORTANCE_DEFAULT)
+        reminder.setSound(
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build()
+        )
         val alarm = NotificationChannel(strong, "Strong alerts", NotificationManager.IMPORTANCE_HIGH)
         alarm.setSound(
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
         )
-        center.createNotificationChannels(listOf(quiet, alarm))
+        center.createNotificationChannels(listOf(reminder, alarm))
     }
 
-    private fun intent(handle: String, action: String, exists: Boolean = false, sensitive: Boolean = false): PendingIntent? {
+    private fun intent(handle: String, action: String, exists: Boolean = false): PendingIntent? {
         val flags = if (exists) PendingIntent.FLAG_NO_CREATE else PendingIntent.FLAG_UPDATE_CURRENT
         val event = Intent(app, AlarmReceiver::class.java).apply {
             data = Uri.Builder().scheme("sillok-local").authority("alarm").appendPath(handle).build()
             this.action = action
-            putExtra("sensitive", sensitive)
         }
         return PendingIntent.getBroadcast(app, 0, event, flags or PendingIntent.FLAG_IMMUTABLE)
     }
@@ -69,7 +72,7 @@ class Alarms(private val app: Sillok) {
 
     private fun arm(entry: Alarm) {
         val handle = entry.handle
-        val operation = intent(handle, if (entry.strong) "loud" else "ring", sensitive = entry.sensitive) ?: return
+        val operation = intent(handle, if (entry.strong) "loud" else "ring") ?: return
         if (entry.strong && exact) {
             try {
                 clock.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.fireMs, operation)
@@ -110,8 +113,11 @@ class Alarms(private val app: Sillok) {
         Coverage(last, horizon.limited, allowedNow, exact, incomplete)
     }
 
-    suspend fun ring(handle: String, loud: Boolean, sensitive: Boolean) = guard.withLock {
-        if (!app.open || !allowed || !app.core.mayPresent(handle)) return@withLock
+    suspend fun ring(handle: String) = guard.withLock {
+        if (!app.open || !allowed) return@withLock
+        val entry = app.core.presentation(handle) ?: return@withLock
+        val loud = entry.strong
+        val sensitive = entry.sensitive
         channels()
         val activity = PendingIntent.getActivity(
             app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
@@ -124,7 +130,7 @@ class Alarms(private val app: Sillok) {
             .setSmallIcon(R.drawable.check)
             .setSilent(quiet)
             .setContentTitle("Sillok")
-            .setContentText("A reminder is due")
+            .setContentText(entry.title ?: "A reminder is due")
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setCategory(if (loud) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(activity)

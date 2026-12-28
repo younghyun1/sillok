@@ -39,6 +39,24 @@ impl Vault {
         }
     }
 
+    /// Android holds only a handle until wake. Resolve current access, privacy and title together.
+    pub fn presentation(
+        &self,
+        handle: Uuid,
+        now: Timestamp,
+    ) -> Result<Option<super::delivery::Alert>, Error> {
+        match self.may_present(handle, now) {
+            Ok(true) => {}
+            Ok(false) => return Ok(None),
+            Err(error) => return Err(error),
+        }
+        match super::claims::lookup(&self.conn, handle, self.account, now.as_millisecond()) {
+            Ok(alert) => Ok(Some(alert)),
+            Err(Error::Domain(Domain::Conflict | Domain::Denied)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// A second click, expired alert or cancelled slot cannot produce another action.
     pub fn click(&mut self, handle: Uuid, click: Click, now: Timestamp) -> Result<i64, Error> {
         self.resolve(handle, click, now, false)

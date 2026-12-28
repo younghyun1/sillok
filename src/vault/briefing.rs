@@ -97,6 +97,7 @@ fn notice(handle: Uuid, fire: i64) -> Alert {
         handle,
         fire,
         sensitive: true,
+        title: None,
         strong: false,
         review: true,
     }

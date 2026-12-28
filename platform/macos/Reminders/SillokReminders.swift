@@ -8,6 +8,7 @@ struct Registration: Decodable, Sendable {
     var strong: Bool?
     var fire: Int64?
     var sensitive: Bool?
+    var title: String?
     var wake: Int64?
     var muted: Bool?
     var service: String?
@@ -21,6 +22,7 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
     private lazy var status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var live = Set<String>()
     private var service = "Local only"
+    private var screenLocked = false
     private var muted = false
     private var lastCatchUp = ContinuousClock.now - .seconds(30)
     private var wake: Int64?
@@ -108,7 +110,8 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
     @objc private func lock() { emit(["event": "quit"]) }
     @objc private func refresh() { emit(["event": "reconcile"]) }
     @objc private func screen(_ note: Notification) {
-        emit(["event": "screen", "locked": note.name.rawValue == "com.apple.screenIsLocked"])
+        screenLocked = note.name.rawValue == "com.apple.screenIsLocked"
+        emit(["event": "screen", "locked": screenLocked])
     }
 
     private func dispatch(_ request: Registration) async {
@@ -140,7 +143,8 @@ final class SillokReminders: NSObject, NSApplicationDelegate, UNUserNotification
             if granted && (live.count < 128 || id.map { live.contains($0) } == true) {
                 let content = UNMutableNotificationContent()
                 content.title = "Sillok"
-                content.body = id == nil ? "Test notification received." : "A reminder is due."
+                let preview = !screenLocked && request.sensitive == false ? request.title : nil
+                content.body = id == nil ? "Test notification received." : (preview ?? "A reminder is due.")
                 content.categoryIdentifier = id == nil ? "TEST" : (request.sensitive == true ? "PRIVATE" : "REMINDER")
                 content.threadIdentifier = "sillok"
                 let late = request.fire.map { Date(timeIntervalSince1970: Double($0) / 1000).timeIntervalSinceNow < -60 } ?? false

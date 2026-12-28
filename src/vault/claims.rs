@@ -93,23 +93,30 @@ pub(crate) fn retry(conn: &Connection, account: Uuid, now: i64) -> Result<Option
 }
 
 /// Recheck current membership, status and the shared and local switches on each dispatch.
-fn lookup(conn: &Connection, handle: Uuid, account: Uuid, now: i64) -> Result<Alert, Error> {
-    let row=match conn.query_row("SELECT delivery_fire_ms,ledger_body FROM delivery
+pub(super) fn lookup(
+    conn: &Connection,
+    handle: Uuid,
+    account: Uuid,
+    now: i64,
+) -> Result<Alert, Error> {
+    let row=match conn.query_row("SELECT delivery_fire_ms,ledger_body,item_title FROM delivery
         JOIN archive ON archive_id=delivery_archive_id JOIN member ON member_archive_id=archive_id AND member_epoch=archive_epoch
         JOIN item ON item_archive_id=archive_id AND item_id=delivery_item_id
         JOIN preference ON preference_archive_id=archive_id AND preference_item_id=item_id AND preference_enabled=1
         JOIN ledger ON ledger_archive_id=archive_id AND ledger_id=preference_version
         JOIN schedule ON schedule_archive_id=archive_id AND schedule_revision=delivery_revision AND schedule_active=1
-        WHERE delivery_handle=?1 AND delivery_state='claimed' AND delivery_expires_ms>?3 AND member_account_id=?2
+        WHERE delivery_handle=?1 AND delivery_state IN ('claimed','reserved','submitted') AND delivery_expires_ms>?3 AND delivery_fire_ms<=?3 AND member_account_id=?2
         AND member_role<>'viewer' AND item_reason IS NULL AND item_status<>'completed' AND (schedule_assignee IS NULL OR schedule_assignee=?2)
         AND NOT EXISTS(SELECT 1 FROM muted WHERE muted_archive_id=archive_id AND muted_item_id=item_id)",
-        params![handle,account,now],|r|Ok((r.get::<_,i64>(0),r.get::<_,Vec<u8>>(1)))).optional() {
+        params![handle,account,now],|r|Ok((r.get::<_,i64>(0),r.get::<_,Vec<u8>>(1),r.get::<_,String>(2)))).optional() {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
-    let (fire, data) = match row {
-        Some((Ok(fire), Ok(data))) => (fire, data),
-        Some((Err(error), _) | (_, Err(error))) => return Err(error.into()),
+    let (fire, data, title) = match row {
+        Some((Ok(fire), Ok(data), Ok(title))) => (fire, data, title),
+        Some((Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error))) => {
+            return Err(error.into());
+        }
         None => return Err(Domain::Conflict.into()),
     };
     let event = match ledger::decode(&data) {
@@ -125,6 +132,7 @@ fn lookup(conn: &Connection, handle: Uuid, account: Uuid, now: i64) -> Result<Al
         fire,
         strong: settings.strong,
         sensitive: settings.sensitive,
+        title: super::delivery::preview(&title, settings.sensitive),
         review: false,
     })
 }

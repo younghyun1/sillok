@@ -33,7 +33,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(7_000) {
                     if (!app.resumeVault()) return@withTimeoutOrNull
                     when (command) {
-                        "ring", "loud" -> app.alarms.ring(handle, command == "loud", intent.getBooleanExtra("sensitive", true))
+                        "ring", "loud" -> app.alarms.ring(handle)
                         else -> {
                             val action = when (command) {
                                 "done" -> AlarmAction.DONE

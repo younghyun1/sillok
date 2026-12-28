@@ -44,6 +44,12 @@ fn only_the_latest_due_alert_is_claimed_and_a_click_cannot_repeat() -> Result<()
         None => return Err(Error::operation("missing", "expected coalesced alert")),
     };
     assert_eq!(alarm.fire, noon.as_millisecond());
+    assert_eq!(alarm.title.as_deref(), Some("Water"));
+    let payload = match serde_json::to_string(&alarm) {
+        Ok(v) => v,
+        Err(error) => return Err(error.into()),
+    };
+    assert!(!payload.contains("Water"));
     match vault.submitted(alarm.handle, Some("first"), noon) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -70,6 +76,7 @@ fn only_the_latest_due_alert_is_claimed_and_a_click_cannot_repeat() -> Result<()
         Some(v) => v,
         None => return Err(Error::operation("missing", "expected snoozed alert")),
     };
+    assert_eq!(again.title.as_deref(), Some("Water"));
     match vault.submitted(again.handle, Some("second"), later) {
         Ok(_) => {}
         Err(error) => return Err(error),
@@ -190,5 +197,70 @@ fn late_series_share_one_non_actionable_banner() -> Result<(), Error> {
         Err(error) => return Err(error),
     };
     assert!(next.is_some_and(|alert| !alert.review));
+    Ok(())
+}
+
+/// Normal and sensitive items can share the same title. Filter by the reminder setting per handle.
+#[test]
+fn private_previews_stay_generic_on_desktop_and_mobile() -> Result<(), Error> {
+    let tmp = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let now = match "2026-03-04T07:58:00Z".parse::<Timestamp>() {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    let (mut vault, key, slot) = match setup(&tmp.path().join("private"), now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = vault.mute(key, true, now) {
+        return Err(error);
+    }
+    if let Err(error) = super::create_with_privacy(&mut vault, now, true) {
+        return Err(error);
+    }
+    let queue = match vault.horizon(now, 2) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    assert_eq!(queue.upcoming.len(), 2);
+    assert!(
+        queue
+            .upcoming
+            .iter()
+            .all(|alert| alert.sensitive && alert.title.is_none())
+    );
+    let Some(first) = queue.upcoming.first() else {
+        return Err(sillok_core::Error::Limit.into());
+    };
+    assert!(
+        matches!(vault.presentation(first.handle,slot.slot.when),Ok(Some(alert)) if alert.sensitive && alert.title.is_none())
+    );
+    if let Err(error) = vault.cancel_all() {
+        return Err(error);
+    }
+    assert!(matches!(
+        vault.presentation(first.handle, slot.slot.when),
+        Ok(None)
+    ));
+    // Desktop and mobile own separate local delivery queues.
+    let (mut desktop, other, _) = match setup(&tmp.path().join("desktop"), now) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    if let Err(error) = desktop.mute(other, true, now) {
+        return Err(error);
+    }
+    if let Err(error) = super::create_with_privacy(&mut desktop, now, true) {
+        return Err(error);
+    }
+    let alert = match desktop.claim_desktop(slot.slot.when) {
+        Ok(Some(value)) => value,
+        Ok(None) => return Err(Error::operation("missing", "Expected a private alert")),
+        Err(error) => return Err(error),
+    };
+    assert!(alert.sensitive && alert.title.is_none());
     Ok(())
 }
