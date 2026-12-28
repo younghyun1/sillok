@@ -3,7 +3,7 @@
 use crate::{
     app::{
         events::Ui,
-        gate::{GateInput as Input, Stage},
+        gate::{GateInput as Input, Saved, Stage},
         model::App,
     },
     controls::{
@@ -38,7 +38,15 @@ pub fn screen(app: &App) -> View<'_> {
         ),
         Stage::Unlock => (
             "Welcome back",
-            "Unlock your local vault to see Today.",
+            match gate.saved {
+                Saved::PasswordRequired => {
+                    "Your saved unlock has expired or predates this update. Enter your local vault password once to start a new session."
+                }
+                Saved::Retry => {
+                    "Enter your vault password or unlock your OS credential store and retry."
+                }
+                Saved::None => "Unlock your local vault to see Today.",
+            },
             "Unlock vault",
         ),
         Stage::Create => (
@@ -166,8 +174,8 @@ pub fn screen(app: &App) -> View<'_> {
             ))
             .push(labelled(submit, Ui::SubmitGate, Kind::Primary).width(Fill));
         if gate.stage == Stage::Unlock {
-            fields = fields
-                .push(
+            if gate.saved == Saved::Retry {
+                fields = fields.push(
                     action(
                         icon::key_round(),
                         "Retry saved unlock",
@@ -175,12 +183,13 @@ pub fn screen(app: &App) -> View<'_> {
                         Kind::Outline,
                     )
                     .width(Fill),
-                )
-                .push(labelled(
-                    "Use a recovery key",
-                    Ui::Gate(Input::ToggleRecovery),
-                    Kind::Quiet,
-                ));
+                );
+            }
+            fields = fields.push(labelled(
+                "Use a recovery key",
+                Ui::Gate(Input::ToggleRecovery),
+                Kind::Quiet,
+            ));
         } else if gate.stage == Stage::Recover {
             fields = fields.push(labelled(
                 "Back to unlock",

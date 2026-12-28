@@ -2,7 +2,7 @@
 
 use super::{
     events::Message,
-    gate::{Gate, Stage, Transfer},
+    gate::{Gate, Saved, Stage, Transfer},
     jobs::{Job, Payload, Work},
     model::App,
 };
@@ -98,12 +98,13 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                 Err(error) => return Err(error),
             };
             if report.version != Some(4) || report.interrupted {
-                return Ok(Payload::Found(report));
+                return Ok(Payload::Found(report, Saved::None));
             }
             match channel::call(path, &Request::State) {
                 Ok(reply) => Ok(Payload::Reply(Box::new(reply))),
                 Err(error) if error.code() == "vault_locked" => {
-                    if resume && sillok::vault::session::resumable(path) {
+                    let saved = Saved::inspect(path);
+                    if resume && saved == Saved::Retry {
                         // Another window may win the owner lock. Always recheck the live endpoint.
                         let start = Start {
                             password: String::new(),
@@ -120,7 +121,7 @@ fn execute(path: &Path, work: Work) -> Result<Payload, Error> {
                             Err(error) => return Err(error),
                         }
                     }
-                    Ok(Payload::Found(report))
+                    Ok(Payload::Found(report, saved))
                 }
                 Err(error) => Err(error),
             }

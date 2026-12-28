@@ -28,9 +28,17 @@ fn entry(profile: uuid::Uuid) -> Result<keyring::Entry, Error> {
 /// On normal sign-in no credential API is initialized. Keychain storage is explicit.
 pub fn open(path: &Path, start: &Start) -> Result<Vault, Error> {
     if start.use_keychain {
-        if !start.password.is_empty() || start.remember || !sillok::vault::session::resumable(path)
-        {
-            return Err(unavailable());
+        if !start.password.is_empty() || start.remember {
+            return Err(Error::Usage(
+                "Use the saved unlock or enter a password separately.".into(),
+            ));
+        }
+        // An absent, expired or pre-upgrade grant never reaches the credential provider.
+        if !sillok::vault::session::resumable(path) {
+            return Err(Error::operation(
+                "vault_locked",
+                "No current saved unlock. Enter your local vault password to start a 24-hour session.",
+            ));
         }
         let header = match read_header(path) {
             Ok(value) => value,
@@ -69,7 +77,10 @@ pub fn open(path: &Path, start: &Start) -> Result<Vault, Error> {
             Err(error) => return Err(error.into()),
         };
         if item.set_secret(key.expose()).is_err() {
-            return Err(unavailable());
+            return Err(Error::operation(
+                "credential_save_failed",
+                "Could not save access in the OS credential store. Unlock the store or turn off the 24-hour option and try again.",
+            ));
         }
         match vault.remember(&key) {
             Ok(_) => {}

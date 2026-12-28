@@ -66,9 +66,6 @@ impl App {
                 }
             }
             Job::Unlock => {
-                if error.code() == "credential_unavailable" {
-                    self.gate.password_only = true;
-                }
                 self.error = Some(error.to_string());
                 return self.run(Job::Inspect, Work::Inspect(false));
             }

@@ -64,8 +64,8 @@ impl App {
                 self.gate.notice = Some(message);
                 return Task::none();
             }
-            Ok(Payload::Found(report)) => {
-                self.gate.found(report);
+            Ok(Payload::Found(report, saved)) => {
+                self.gate.found(report, saved);
                 return operation::focus("password");
             }
             Ok(Payload::Reply(reply)) => *reply,

@@ -40,6 +40,28 @@ pub enum GateInput {
     Reviewed,
 }
 
+/// A local hint for the unlock form. The helper authenticates the grant independently.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Saved {
+    #[default]
+    None,
+    PasswordRequired,
+    Retry,
+}
+
+impl Saved {
+    /// Inspect on the blocking worker, never in a render pass.
+    pub fn inspect(path: &std::path::Path) -> Self {
+        if sillok::vault::session::resumable(path) {
+            Self::Retry
+        } else if sillok::storage::path::with_suffix(path, ".trusted").exists() {
+            Self::PasswordRequired
+        } else {
+            Self::None
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Gate {
     pub stage: Stage,
@@ -53,12 +75,13 @@ pub struct Gate {
     pub proof: Zeroizing<String>,
     pub kit: Option<Zeroizing<String>>,
     pub password_only: bool,
+    pub saved: Saved,
     pub reviewed: bool,
 }
 
 impl Gate {
     /// Derive the initial screen from read-only local inspection.
-    pub fn found(&mut self, report: Inspection) {
+    pub fn found(&mut self, report: Inspection, saved: Saved) {
         let stage = match report.version {
             _ if report.interrupted => Stage::Resume,
             Some(4) => Stage::Unlock,
@@ -69,6 +92,7 @@ impl Gate {
             stage,
             source: stage,
             report: Some(report),
+            saved,
             password_only: self.password_only,
             ..Self::default()
         };
@@ -93,6 +117,7 @@ impl Gate {
                     stage,
                     source: stage,
                     password_only: self.password_only,
+                    saved: self.saved,
                     ..Self::default()
                 };
             }
@@ -101,6 +126,7 @@ impl Gate {
                     stage,
                     source: stage,
                     password_only: self.password_only,
+                    saved: self.saved,
                     report: self.report.take(),
                     ..Self::default()
                 };
@@ -119,7 +145,13 @@ impl Gate {
 
     /// Require independent kit confirmation before any on-disk cutover.
     pub fn ready(&mut self, device: bool) -> Result<bool, &'static str> {
-        if device && self.stage == Stage::Unlock {
+        if device {
+            if self.stage != Stage::Unlock || self.saved != Saved::Retry {
+                return Err("Enter your local vault password.");
+            }
+            if !self.password.is_empty() {
+                return Err("Choose Unlock vault to use your password.");
+            }
             return Ok(true);
         }
         if let Stage::File(transfer) = self.stage {

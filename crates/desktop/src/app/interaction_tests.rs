@@ -173,3 +173,48 @@ fn screen_unlock_wait_is_bound_to_the_cleared_window() {
     assert!(app.gate.stage == Stage::Unlock && !app.gate.password_only);
     assert_eq!(app.epoch, epoch + 2);
 }
+
+/// An OS refusal must never change the user's choice for the next password unlock.
+#[test]
+fn unavailable_device_key_preserves_unlock_preference() {
+    use super::jobs::Job;
+    for password_only in [false, true] {
+        let mut app = fixture();
+        app.gate.password_only = password_only;
+        drop(app.rejected(
+            Job::Unlock,
+            sillok::error::SillokError::operation("credential_unavailable", "Unavailable"),
+        ));
+        assert_eq!(app.gate.password_only, password_only);
+    }
+}
+
+/// An old wrapper needs a password, even when the OS credential store is open.
+#[cfg(target_os = "linux")]
+#[test]
+fn untimed_wrapper_never_offers_a_device_retry() -> std::io::Result<()> {
+    use super::gate::{Gate, Saved, Stage};
+    let directory = match tempfile::tempdir() {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let path = directory.path().join("vault");
+    assert!(Saved::inspect(&path) == Saved::None);
+    let sidecar = sillok::storage::path::with_suffix(&path, ".trusted");
+    if let Err(error) = std::fs::write(sidecar, br#"{"nonce":[0],"data":[]}"#) {
+        return Err(error);
+    }
+    let mut gate = Gate {
+        stage: Stage::Unlock,
+        saved: Saved::inspect(&path),
+        ..Gate::default()
+    };
+    assert!(gate.saved == Saved::PasswordRequired);
+    assert!(gate.ready(true).is_err());
+    gate.saved = Saved::Retry;
+    assert_eq!(gate.ready(true), Ok(true));
+    gate.password.push_str("sample");
+    assert!(gate.ready(true).is_err());
+    assert_eq!(gate.ready(false), Ok(true));
+    Ok(())
+}

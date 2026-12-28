@@ -66,7 +66,7 @@ impl Write {
 /// Gate inspection may resume a saved device session.
 pub enum Payload {
     Account,
-    Found(Inspection),
+    Found(Inspection, super::gate::Saved),
     File(&'static str),
     Reply(Box<Reply>),
 }

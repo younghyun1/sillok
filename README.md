@@ -77,7 +77,9 @@ sillok vault security
 sillok vault today
 ```
 
-The helper holds the unlocked profile. Use `sillok vault lock` when finished. With the helper stopped, `sillok --standalone day` opens the vault for a single command. Use `sillok vault inspect` for local metadata without unlocking. See [profile ownership](docs/architecture/be/sqlite-store.md) and [backup and recovery](docs/architecture/be/recovery.md).
+Use `sillok vault unlock --remember` to save a 24-hour session in the OS credential store. If the helper stops during that window, `sillok vault unlock --keychain` resumes the remaining time. A plain `sillok vault unlock` starts a password-only session and removes any previous saved unlock. Use `sillok vault lock` to end access early.
+
+With the helper stopped, `sillok --standalone day` opens the vault for a single command. Use `sillok vault inspect` for local metadata without unlocking. See [profile ownership](docs/architecture/be/sqlite-store.md) and [backup and recovery](docs/architecture/be/recovery.md).
 
 ## Work from the CLI
 
