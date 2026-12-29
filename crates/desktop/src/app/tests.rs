@@ -16,7 +16,7 @@ use sillok_forms::{
 use uuid::Uuid;
 
 /// A previous value is retained only until the next observed revision is accepted.
-fn detail(title: &str, version: u128) -> Box<Detail> {
+pub(super) fn detail(title: &str, version: u128) -> Box<Detail> {
     Box::new(Detail {
         explanation: Vec::new(),
         archive: Uuid::from_u128(1),

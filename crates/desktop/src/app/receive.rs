@@ -156,16 +156,28 @@ impl App {
                 }
                 Task::none()
             }
-            (Job::Reconcile(key), Reply::Detail(latest)) => {
+            (job @ (Job::RestoreItem(key) | Job::Reconcile(key)), Reply::Detail(latest)) => {
                 let Some(form) = self.editor.as_mut().filter(|f| f.key == key) else {
                     return Task::none();
                 };
+                // A restore checks for newer edits. Re-parsing unchanged drafts
+                // would trim text and reject partially entered dates on unlock.
+                if super::drafts::current_base(form, &latest) {
+                    form.prior = Some(latest);
+                    if matches!(job, Job::Reconcile(_)) {
+                        return self
+                            .fail("The change was not saved. Review the item and try again.");
+                    }
+                    return Task::none();
+                }
                 let had_base = form.prior.is_some();
                 if form.reconcile(latest, false) {
                     self.load_fields();
                     self.preview();
                     if had_base {
-                        self.error = Some("Merged independent changes. Review and save.".into());
+                        self.error = Some(
+                            "Your draft includes newer changes. Review it before saving.".into(),
+                        );
                         return self.changed();
                     }
                     return Task::none();

@@ -7,7 +7,7 @@ use super::{
 };
 use iced::{Task, window};
 use sillok::local::api::Request;
-use sillok_core::client::{Draft, Ref};
+use sillok_core::client::{Detail, Draft, Ref};
 use sillok_forms::edit::Editor;
 use uuid::Uuid;
 
@@ -132,7 +132,7 @@ impl App {
         self.draft_available = true;
         self.preview();
         if reload {
-            return self.call(Job::Reconcile(key), Request::Detail(key));
+            return self.call(Job::RestoreItem(key), Request::Detail(key));
         }
         Task::none()
     }
@@ -166,4 +166,23 @@ impl App {
         }
         Task::none()
     }
+}
+
+/// Item, schedule and reminder edits have independent versions. Child counts,
+/// device mute state and explanations can change without affecting the draft.
+pub(super) fn current_base(form: &Editor, latest: &Detail) -> bool {
+    let Some(prior) = form.prior.as_deref() else {
+        return false;
+    };
+    latest.archive == form.key.archive
+        && prior.archive == latest.archive
+        && latest.item.id == form.key.item
+        && prior.item.id == latest.item.id
+        && form.item.id == latest.item.id
+        && latest.reason.is_none()
+        && prior.reason.is_none()
+        && form.base == Some(latest.version)
+        && prior.version == latest.version
+        && prior.revision == latest.revision
+        && prior.alert_version == latest.alert_version
 }

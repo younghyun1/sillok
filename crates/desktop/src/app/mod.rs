@@ -9,6 +9,8 @@ mod cache_tests;
 pub mod catalog;
 mod clock;
 pub mod dates;
+#[cfg(test)]
+mod draft_tests;
 pub mod drafts;
 pub mod events;
 pub mod exceptions;

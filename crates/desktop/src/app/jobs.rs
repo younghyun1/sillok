@@ -26,6 +26,7 @@ pub enum Job {
     Report(u64),
     Settings,
     RestoreDraft,
+    RestoreItem(Ref),
     InspectItem(Ref),
     History(super::history::Read),
     Reconcile(Ref),
