@@ -21,7 +21,7 @@ arrayvec = { version = "0.7.9", default-features = false, features = ["std"] }
 unicode-normalization = { version = "0.1.26", default-features = false }
 aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
 semver = {version="1.0.28", default-features=false, features=["std","serde"]}
-wasm-bindgen = { version = "0.2.130", default-features = false, features = ["std"] }
+wasm-bindgen = { version = "0.2.131", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 qrcode = { version = "0.15.0", default-features = false }
 sillok-forms = { path = "crates/forms", version = "2.1.0" }
@@ -34,24 +34,24 @@ webpki-roots = { version = "1.0.12", default-features = false }
 wtransport = { version = "0.7.2", default-features = false, features = ["aws-lc-rs", "quinn"] }
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 bytes = "1.12.2"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "form", "query", "http2"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["rustls-no-provider", "json", "form", "query", "http2"] }
 url = { version = "2.5.9", default-features = false, features = ["std", "serde"] }
 sha2 = { version = "0.11.3", default-features = false }
 
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-tokio = { version = "1.55.0", default-features = false, features = ["sync", "net", "macros", "parking_lot", "rt", "time"] }
+tokio = { version = "1.55.1", default-features = false, features = ["sync", "net", "macros", "parking_lot", "rt", "time"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
 crossbeam-channel = { version = "0.5.17", default-features = false, features = ["std"] }
 windows = { version = "0.101.0", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["std", "registry", "smallvec"] }
 sillok = { path = ".", version = "2.1.0" }
 interprocess = { version = "2.4.11", default-features = false }
-rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
+rustix = { version = "1.1.7", default-features = false, features = ["std", "process"] }
 sillok-wire = { path = "crates/wire", version = "2.1.0" }
 getrandom = { version = "0.4.4", default-features = false, features = ["std"] }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc", "derive"] }
-zstd = { version = "0.14.5", default-features = false }
-data-encoding = { version = "2.11.1", default-features = false, features = ["std"] }
+zstd = { version = "0.14.6", default-features = false }
+data-encoding = { version = "2.12.0", default-features = false, features = ["std"] }
 totp-rs = { version = "6.0.0", default-features = false, features = ["std", "otpauth", "zeroize"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
@@ -60,9 +60,9 @@ sillok-core = { path = "crates/core", version = "2.1.0" }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "perf-inline", "tzdb-bundle-always", "serde"] }
 nutype = { version = "0.8.1", default-features = false, features = ["std", "serde"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
-serde_json = { version = "1.0.157", default-features = false, features = ["std", "preserve_order"] }
-thiserror = "2.0.21"
-uuid = { version = "1.29.3", default-features = false, features = ["std", "serde"] }
+serde_json = { version = "1.0.158", default-features = false, features = ["std", "preserve_order"] }
+thiserror = "2.0.27"
+uuid = { version = "1.30.0", default-features = false, features = ["std", "serde"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std", "release_max_level_info"] }
 tikv-jemallocator = { version = "0.8.0", default-features = false, features = ["background_threads", "unprefixed_malloc_on_supported_platforms"] }
 
@@ -133,7 +133,7 @@ synthetic = []
 # libsqlite3-sys pins the previous SQLCipher. Cargo registry builds ignore
 # workspace patches, so compile the same published source in every native build.
 [build-dependencies]
-cc = "1.15.0"
+cc = "1.16.0"
 sqlcipher-src = { version = "422.0.0", default-features = false }
 
 [dependencies]
@@ -156,7 +156,7 @@ uuid = { workspace = true, features = ["v7", "v5", "v4"] }
 aws-lc-rs.workspace = true
 jiff = { workspace = true, features = ["tz-system"] }
 interprocess.workspace = true
-rpassword = { version = "7.5.5", default-features = false }
+rpassword = { version = "8.0.0", default-features = false }
 tempfile.workspace = true
 # bitcode and zstd only decode 0.9/0.10 data during import; 1.0 persists JSON.
 bitcode = { version = "0.6.9", default-features = false, features = ["std", "derive"] }

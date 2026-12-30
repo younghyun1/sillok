@@ -14,15 +14,16 @@ pub struct Menu {
 
 impl Menu {
     /// Launch a known sibling without passing private content to a shell.
-    pub(super) fn open(&self) {
+    pub(super) fn open(&self, token: Option<String>) {
         let current = match std::env::current_exe() {
             Ok(value) => value,
             Err(_) => return,
         };
-        let child = std::process::Command::new(current.with_file_name("sillok-desktop"))
-            .arg("--store")
-            .arg(&self.path)
-            .spawn();
+        let mut command = std::process::Command::new(current.with_file_name("sillok-desktop"));
+        if let Some(token) = token {
+            command.env("XDG_ACTIVATION_TOKEN", token);
+        }
+        let child = command.arg("--store").arg(&self.path).spawn();
         if let Ok(mut child) = child {
             let waiter = move || {
                 if let Err(error) = child.wait() {
@@ -75,8 +76,8 @@ impl Tray for Menu {
     fn icon_name(&self) -> String {
         "view-task".into()
     }
-    fn activate(&mut self, _x: i32, _y: i32) {
-        self.open();
+    fn activate(&mut self, _x: i32, _y: i32, token: Option<String>) {
+        self.open(token);
     }
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
@@ -94,7 +95,7 @@ impl Tray for Menu {
             .into(),
             StandardItem {
                 label: "Open Today".into(),
-                activate: Box::new(|menu: &mut Menu| menu.open()),
+                activate: Box::new(|menu: &mut Menu, token| menu.open(token)),
                 ..Default::default()
             }
             .into(),
@@ -104,14 +105,14 @@ impl Tray for Menu {
                 } else {
                     "Mute here".into()
                 },
-                activate: Box::new(|menu: &mut Menu| menu.signal(Event::Mute)),
+                activate: Box::new(|menu: &mut Menu, _| menu.signal(Event::Mute)),
                 ..Default::default()
             }
             .into(),
             MenuItem::Separator,
             StandardItem {
                 label: "Lock vault and quit helper (stops reminders)".into(),
-                activate: Box::new(|menu: &mut Menu| menu.signal(Event::Lock)),
+                activate: Box::new(|menu: &mut Menu, _| menu.signal(Event::Lock)),
                 ..Default::default()
             }
             .into(),
@@ -133,6 +134,36 @@ pub async fn register(inbox: Inbox, path: PathBuf) -> Option<ksni::Handle<Menu>>
         Err(_) => {
             tracing::debug!("Status notifier service unavailable");
             None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only desktop launches consume activation tokens. Tray controls work with either host.
+    #[test]
+    fn tray_controls_dispatch_with_and_without_activation_tokens() {
+        let (inbox, events) = crossbeam_channel::bounded(4);
+        let mut tray = Menu {
+            inbox,
+            path: PathBuf::new(),
+            muted: false,
+            service: Default::default(),
+            wake: None,
+        };
+        for token in [None, Some(String::from("activation"))] {
+            for entry in tray.menu() {
+                if let MenuItem::Standard(item) = entry
+                    && (item.label == "Mute here" || item.label.starts_with("Lock vault"))
+                {
+                    (item.activate)(&mut tray, token.clone());
+                }
+            }
+            assert!(matches!(events.try_recv(), Ok(Event::Mute)));
+            assert!(matches!(events.try_recv(), Ok(Event::Lock)));
+            assert!(events.is_empty());
         }
     }
 }

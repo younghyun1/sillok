@@ -113,7 +113,7 @@ async fn connected(
                 let message=match message{Some(value)=>value,None=>return Err(zbus::Error::Failure("notification stream closed".into()))};
                 if let Ok((id,choice))=message.body().deserialize::<(u32,String)>()&&let Some((handle,review))=live.get(&id).copied(){
                     if review {
-                        if choice=="default"&&let Some(tray)=tray {let _opened=tray.update(|menu|menu.open()).await;}
+                        if choice=="default"&&let Some(tray)=tray {let _opened=tray.update(|menu|menu.open(None)).await;}
                         continue;
                     }
                     let click=match choice.as_str(){"done"=>Click::Done,"snooze"=>Click::Snooze,"skip"=>Click::Skip,"stop"=>Click::Dismiss,_=>continue};
