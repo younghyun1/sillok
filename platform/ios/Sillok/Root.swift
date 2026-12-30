@@ -175,7 +175,7 @@ struct Gate: View {
                             }
                         }
                         Toggle("Stay unlocked for 24 hours", isOn: $remember)
-                        Text("Keychain can resume background actions after restart until the 24 hours end. Lock Vault ends access early. Use test data pending independent review.")
+                        Text("Keychain can resume background actions after restart until the 24 hours end. Lock Vault ends access early.")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button(recovering ? "Replace password and key" : fresh ? "Create vault" : "Unlock") {
                             model.unlock(password: password, fresh: fresh ? kit : nil, old: recovering ? prior : nil, remember: remember)

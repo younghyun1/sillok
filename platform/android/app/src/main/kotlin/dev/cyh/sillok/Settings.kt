@@ -125,7 +125,7 @@ fun Settings(screen: Screen, library: LibraryState, openBrowser: (String) -> Uni
                 }
                 diagnostics.forEach { Caption(it) }
             }
-            Caption("Sillok 2.0.0 · Mobile preview")
+            Caption("Sillok 2.1.0 · Mobile preview")
         }
     }
 }

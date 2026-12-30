@@ -76,9 +76,6 @@ pub fn screen(app: &App) -> View<'_> {
         ),
     };
     fields = fields.push(column![heading(title, 27), small(description)].spacing(8));
-    if matches!(gate.stage, Stage::Create | Stage::Upgrade | Stage::Recover) {
-        fields=fields.push(small("Development build. Use test data until encryption and recovery have had independent review.").color(app.ink().warning));
-    }
     if let Some(message) = gate.notice {
         fields = fields.push(small(message).color(app.ink().accent));
     }

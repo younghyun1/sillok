@@ -158,7 +158,7 @@ export function Gate(props: Props) {
             <label>Final eight characters<input name="proof" type="password" autocomplete="off" required /></label>
           </Show>
           <Show when={current === "create" || current === "import"}>
-            <small>Development build. Use test data while the encryption and recovery flows await independent review. Browsers can evict offline data.</small>
+            <small>Browsers can evict offline data.</small>
           </Show>
           <button class="primary wide" disabled={busy() || (enroll() && !kit())}>
             {busy() ? "Working…" : ({ create: "Create vault", recover: "Recover vault", unlock: "Unlock", import: "Restore", read: "Open read-only", opening: "Opening" })[current]}

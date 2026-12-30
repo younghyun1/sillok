@@ -58,7 +58,7 @@ fun Gate(screen: Screen) {
                     }
                 }
                 SwitchRow("Stay unlocked for 24 hours", background) { background = it }
-                Caption("Android Keystore can resume reminders and sync after restart until the 24 hours end. Lock Vault ends access early. Use test data pending independent review.")
+                Caption("Android Keystore can resume reminders and sync after restart until the 24 hours end. Lock Vault ends access early.")
                 Button(onClick = {
                     screen.unlock(password.text.toString(), if (fresh) kit else null,
                         if (recovery) prior.text.toString().trim().uppercase() else null, background)
