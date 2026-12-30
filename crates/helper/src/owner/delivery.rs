@@ -3,6 +3,14 @@
 use super::Platform;
 use super::{Error, Event, Owner, Reply, Timestamp};
 impl Owner {
+    /// Resume encrypted submissions after the final screen lock clears.
+    fn drain_inbox(&mut self) {
+        if let Err(error) = self.vault.drain_inbox() {
+            tracing::warn!(code = error.code(), "Inbox replay incomplete");
+            self.issue("Some queued submissions could not be processed. Unlock again to retry.");
+        }
+        self.out.sync.dirty(true);
+    }
     /// Process adapter acknowledgements only in the originating vault.
     pub(super) fn native(&mut self, event: Event) -> Result<(), Error> {
         let now = Timestamp::now();
@@ -77,6 +85,9 @@ impl Owner {
                     #[cfg(target_os = "macos")]
                     {
                         self.requests.dirty = true;
+                    }
+                    if !self.screens.hidden() {
+                        self.drain_inbox();
                     }
                     self.visibility_changed();
                 }

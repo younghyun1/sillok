@@ -114,6 +114,8 @@ pub enum Request {
     Lock,
     /// Subscribe to OS unlock without requesting any private data.
     WaitVisible,
+    #[cfg(not(target_arch = "wasm32"))]
+    DrainInbox,
 }
 
 /// Metadata for navigation and the active account. No vault keys leave the storage owner.
@@ -139,6 +141,8 @@ pub struct State {
     deny_unknown_fields
 )]
 pub enum Reply {
+    #[cfg(not(target_arch = "wasm32"))]
+    Queued,
     State(Box<State>),
     Security(Vec<crate::vault::security::Layer>),
     Stamp {
@@ -213,7 +217,7 @@ impl Reply {
     }
 }
 
-/// For non-interactive commands a locked vault is an explicit, immediate failure.
+/// A definitive lock response permits create-only clients to use the local inbox.
 pub fn locked() -> Error {
     Error::operation(
         "vault_locked",

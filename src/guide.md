@@ -4,6 +4,8 @@ Use Sillok for substantive work unless the project opts out. Record as you go in
 
 ## Resume before writing
 
+If the vault or screen is locked, Sillok 2.1 can still queue `note`, `note --stdin` and `objective add` after one unlock with the updated helper. Use full parent IDs. Keep the IDs returned by queued writes and do not resubmit them. With `--json`, a queued write returns `data.queued` set to true. Defer reads, edits and completions until unlock.
+
 Run `sillok status` from the repository unless the session hook already supplied its status. Check the context, open objectives and recent work. Use `sillok tree ID` for the hierarchy and `sillok show ID` for a record, its children and event history. For work spanning repositories, check `sillok status --all`.
 
 Reuse a matching objective across turns, days and worktrees. Start one only for a new outcome. Single writes print the affected ID by default. Keep that ID for later commands and stop if a write fails.

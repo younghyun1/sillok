@@ -40,10 +40,11 @@ pub struct Owner {
 impl Owner {
     /// Restore the durable deadline index once. Normal operations refresh only affected rows.
     pub fn new(
-        vault: Vault,
+        mut vault: Vault,
         out: Outputs,
         screens: crate::privacy::Screens,
     ) -> Result<Self, Error> {
+        let pending = !screens.hidden() && vault.drain_inbox().is_err();
         let generation = match vault.generation() {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -66,6 +67,9 @@ impl Owner {
                 serial: 0,
             },
         };
+        if pending {
+            state.issue("Some queued submissions could not be processed. Unlock again to retry.");
+        }
         match state.rearm() {
             Ok(_) => {}
             Err(error) => return Err(error),

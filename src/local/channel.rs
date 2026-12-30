@@ -209,3 +209,36 @@ impl Responder {
         self.1.send(&mut self.0, reply, frame::OUTBOUND)
     }
 }
+
+/// Allow creation-only fallback on a definitive lock response, never on ambiguous IPC failures.
+pub fn submit(path: &Path, request: Request) -> Result<Reply, Error> {
+    use crate::vault::{inbox, submissions::Submission};
+    let locked = match call(path, &request) {
+        Err(error) if matches!(error.code(), "vault_locked" | "screen_locked") => error,
+        result => return result,
+    };
+    let result = match request {
+        Request::Work(work) => super::work::queue(path, *work, locked),
+        Request::Save { archive, mutations }
+            if mutations.iter().all(|m| {
+                matches!(m.change, sillok_core::task::Change::Save { base: None, .. })
+            }) =>
+        {
+            match inbox::enqueue(
+                path,
+                Submission::Save(archive, mutations, jiff::Timestamp::now()),
+            ) {
+                Ok(()) => Ok(Reply::Queued),
+                Err(error) => Err(error),
+            }
+        }
+        _ => return Err(locked),
+    };
+    // Close the race with an unlock that swept the directory just before publication.
+    if result.is_ok()
+        && let Err(error) = call(path, &Request::DrainInbox)
+    {
+        tracing::debug!(code = error.code(), "Submission pending unlock");
+    }
+    result
+}

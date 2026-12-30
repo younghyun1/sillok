@@ -84,6 +84,9 @@ pub(super) fn one(
         Ok(()) => {}
         Err(error) => return Err(error),
     }
+    if ctx.queue {
+        return entries.queue(ctx, command, false);
+    }
     let records = match entries.write(ctx) {
         Ok(records) => records,
         Err(error) => return Err(error),
@@ -94,5 +97,35 @@ pub(super) fn one(
             "invalid_event",
             "expected one created record",
         )),
+    }
+}
+
+impl Entries {
+    /// IDs are allocated during ordinary validation, before the queued acknowledgement.
+    pub(super) fn queue(
+        self,
+        ctx: &mut Ctx,
+        command: &'static str,
+        batch: bool,
+    ) -> Result<Outcome, Error> {
+        use crate::vault::{inbox, submissions::Submission};
+        let ids: Vec<_> = self
+            .kinds
+            .iter()
+            .filter(|event| event.created_kind().is_some())
+            .filter_map(EventKind::record_id)
+            .map(|id| id.to_string())
+            .collect();
+        let data = match ids.as_slice() {
+            [id] if !batch => serde_json::json!({"queued":true,"id":id}),
+            _ => serde_json::json!({"queued":true,"ids":ids}),
+        };
+        let stamp = ctx.stamp();
+        if let Err(error) = inbox::enqueue(&ctx.store_path, Submission::Work(stamp, self.kinds)) {
+            return Err(error);
+        }
+        ctx.warnings
+            .push("Queued locally until unlock. Archive validation is pending.".into());
+        Ok(Outcome::write(command, ids, data).with_warnings(std::mem::take(&mut ctx.warnings)))
     }
 }

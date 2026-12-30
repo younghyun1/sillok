@@ -102,10 +102,6 @@ pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
         Ok(_) => {}
         Err(error) => return Err(error),
     }
-    let session = match channel::Client::open(&ctx.store_path) {
-        Ok(value) => value,
-        Err(error) => return Err(error),
-    };
     let input = if matches!(&command,Command::Note(args) if args.stdin) {
         let value = match batch::stdin() {
             Ok(value) => value,
@@ -144,7 +140,7 @@ pub fn forward(mut ctx: Ctx<'_>, command: Command) -> Result<Outcome, Error> {
         zone: ctx.zone.name().into(),
         warnings: ctx.warnings,
     };
-    let reply = match session.call(&Request::Work(Box::new(request))) {
+    let reply = match channel::submit(&ctx.store_path, Request::Work(Box::new(request))) {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
@@ -175,4 +171,36 @@ pub(crate) fn run(vault: &mut Vault, invocation: Invocation) -> Result<Outcome, 
     ctx.at = invocation.at;
     ctx.mode = invocation.mode;
     dispatch::route(ctx, invocation.command)
+}
+
+/// Only locally validated creations can fall back to write-only delivery.
+pub(super) fn queue(
+    path: &std::path::Path,
+    invocation: Invocation,
+    locked: Error,
+) -> Result<Reply, Error> {
+    use crate::cli::args::record::ObjectiveCommand;
+    match &invocation.command {
+        Command::Note(_) => {}
+        Command::Objective(args) if matches!(args.command, ObjectiveCommand::Add(_)) => {}
+        _ => return Err(locked),
+    }
+    let mut ctx = match Ctx::new(
+        Some(path.to_owned()),
+        Some(invocation.zone),
+        None,
+        invocation.full,
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    ctx.queue = true;
+    ctx.source = Some(invocation.source);
+    ctx.warnings = invocation.warnings;
+    ctx.at = invocation.at;
+    ctx.mode = invocation.mode;
+    match dispatch::route(ctx, invocation.command) {
+        Ok(value) => Ok(Reply::Work(value)),
+        Err(error) => Err(error),
+    }
 }

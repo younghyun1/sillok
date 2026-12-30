@@ -85,6 +85,12 @@ With the helper stopped, `sillok --standalone day` opens the vault for a single 
 
 ## Work from the CLI
 
+Starting with 2.1, new profiles accept encrypted submissions while locked. For an existing profile, unlock once with the updated helper. Use `sillok note`, `sillok note --stdin` or `sillok objective add` as usual, including while the screen is locked. Compact output prints the reserved IDs and reports queueing on stderr. JSON output includes `data.queued: true`. A queued objective's full ID works as a parent immediately. Prefix lookup, reads, edits and completion require unlock.
+
+Local applications can submit `save` through `sillok vault request` or Rust's `local::channel::submit`. Supply only new items with fresh item and mutation IDs and a null base. A locked submission returns `{"reply":"queued"}`. Unlock checks archive access and parent references, applies each batch atomically and schedules normal sync. Failed batches stay encrypted for retry. Check helper diagnostics after unlock.
+
+The device-local inbox beside the store holds up to 1,024 submissions or 64 MiB. Queued data is outside archive backups and sync until applied. Protect the profile directory. Processes with write access can submit records and can replace the public recipient or remove files. File sizes and timing remain visible.
+
 Ordinary journal commands use Work. A note defaults to completed. Use `--status open` for a task still to do. Objectives can span days. A day includes every record touched on that local date with its ancestors and activity. An immutable event records each edit. Moving a record to Trash preserves its history.
 
 ```bash

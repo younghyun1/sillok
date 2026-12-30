@@ -67,7 +67,7 @@ pub(super) fn request(
     };
     let reply = match owner.as_mut() {
         Some(vault) => vault.handle(request, Timestamp::now()),
-        None => channel::call(&ctx.store_path, &request),
+        None => channel::submit(&ctx.store_path, request),
     };
     let value = match reply {
         Ok(value) => value,

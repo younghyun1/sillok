@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+
+- Queue new Work records and application item creations locally while locked. Unlock imports encrypted batches in order. Existing profiles need one unlock with the updated helper.
+- Remove the development notice from enrollment screens.
+
 ## 2.0.0
 
 This source release changes the local storage and synchronization defaults. Keep the original installation and a complete independent copy until the [upgrade](docs/architecture/be/sqlite-store.md#migrating-an-earlier-installation) and [restore](docs/architecture/be/recovery.md) have been verified. The [verification record](docs/planning/v2-release.md) lists the remaining native device, signing, pilot and security review work.

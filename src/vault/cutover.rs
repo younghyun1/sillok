@@ -61,6 +61,22 @@ pub(super) fn activate(
             ));
         }
     }
+    let (_, device) = match super::credentials::identity(&conn) {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let work = match conn.query_row(
+        "SELECT archive_id FROM archive WHERE archive_kind='work'",
+        [],
+        |row| row.get(0),
+    ) {
+        Ok(value) => value,
+        Err(error) => return Err(error.into()),
+    };
+    if let Err(error) = super::inbox::prepare(path, journal.header.profile, &device, work) {
+        return Err(error);
+    }
+    drop(device);
     drop(conn);
     let keys = with_suffix(path, ".keys");
     let protected = match matching_header(&keys, &journal.header) {

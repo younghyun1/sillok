@@ -86,6 +86,9 @@ pub fn notes(ctx: &mut Ctx, args: NoteArgs) -> Result<Outcome, SillokError> {
             "stdin held no tasks; send one JSON object per line",
         ));
     }
+    if ctx.queue {
+        return entries.queue(ctx, "note", true);
+    }
     let records = match entries.write(ctx) {
         Ok(records) => records,
         Err(error) => return Err(error),

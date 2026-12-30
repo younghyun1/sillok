@@ -47,6 +47,8 @@ pub mod horizon;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod import;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod inbox;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod inspection;
 mod integrity;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -117,6 +119,8 @@ pub mod snooze;
 #[cfg(not(target_arch = "wasm32"))]
 mod staging;
 pub mod statistics;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod submissions;
 #[cfg(feature = "synthetic")]
 pub mod synthetic;
 #[cfg(not(target_arch = "wasm32"))]

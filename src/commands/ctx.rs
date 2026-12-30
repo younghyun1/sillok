@@ -20,6 +20,7 @@ pub const ACTOR_ENV: &str = "SILLOK_ACTOR";
 
 /// Resolved global options.
 pub struct Ctx<'a> {
+    pub(crate) queue: bool,
     pub vault: Option<&'a mut crate::vault::profile::Vault>,
     pub source: Option<crate::local::work::Source>,
     pub store_path: PathBuf,
@@ -67,6 +68,7 @@ impl<'a> Ctx<'a> {
         };
         Ok(Self {
             vault: None,
+            queue: false,
             source: None,
             store_path,
             zone,
@@ -155,6 +157,12 @@ impl<'a> Ctx<'a> {
             Ok(id) => return Ok(id),
             Err(error) => error,
         };
+        if self.queue {
+            return Err(SillokError::invalid(
+                "full_id_required",
+                "Use a full parent ID while locked.",
+            ));
+        }
         let digits = match lookup::prefix_digits(raw) {
             Some(value) => value,
             None => return Err(invalid),

@@ -41,6 +41,11 @@ impl Vault {
     /// Wait and Lock need an owning runtime so that references and watchers are drained in order.
     pub fn handle(&mut self, request: Request, now: Timestamp) -> Result<Reply, Error> {
         match request {
+            #[cfg(not(target_arch = "wasm32"))]
+            Request::DrainInbox => match self.drain_inbox() {
+                Ok(()) => Ok(Reply::Ok),
+                Err(error) => Err(error),
+            },
             Request::Stamp => {
                 let generation = match self.generation() {
                     Ok(value) => value,

@@ -103,7 +103,7 @@ impl Vault {
             Ok(value) => value,
             Err(error) => return Err(error.into()),
         };
-        Ok(Self {
+        let mut vault = Self {
             daily_work: None,
             session: super::session::Session::new(),
             conn,
@@ -115,7 +115,16 @@ impl Vault {
             header,
             path: path.to_owned(),
             _lock: lock,
-        })
+        };
+        if let Err(error) = super::inbox::prepare(path, vault.profile(), &vault.device, vault.work)
+            .and_then(|()| vault.drain_inbox())
+        {
+            tracing::warn!(
+                code = error.code(),
+                "Locked submissions unavailable or pending"
+            );
+        }
+        Ok(vault)
     }
 
     /// Change only the credential wrapper after recent local authentication.

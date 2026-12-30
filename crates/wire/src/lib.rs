@@ -14,6 +14,7 @@ pub mod device;
 mod durable;
 pub mod envelope;
 pub mod grant;
+pub mod inbox;
 mod json_size;
 pub mod local;
 pub mod protocol;

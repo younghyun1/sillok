@@ -259,7 +259,18 @@ impl Vault {
             Err(error) => return Err(error.into()),
         }
         match kind {
-            Kind::Work => self.work = id,
+            Kind::Work => {
+                self.work = id;
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Err(error) =
+                    crate::vault::inbox::prepare(self.path(), self.profile(), &self.device, id)
+                {
+                    tracing::warn!(
+                        code = error.code(),
+                        "Could not refresh locked submission address"
+                    );
+                }
+            }
             Kind::Personal => self.personal = id,
             _ => {}
         }
