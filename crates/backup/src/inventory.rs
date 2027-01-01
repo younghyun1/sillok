@@ -11,8 +11,8 @@ use sillok_wire::{
     mirror::valid_id,
 };
 
+/// Stable signed format identifier, independent of the configured Git ref.
 pub const BRANCH: &str = "sillok-server-v1";
-pub const REFERENCE: &str = "refs/heads/sillok-server-v1";
 pub const MAX_BLOCKS: usize = 8192;
 pub const MAX_MANIFEST: usize = 3 * 1024 * 1024;
 pub const MAX_TOTAL: u64 = 1536 * 1024 * 1024;

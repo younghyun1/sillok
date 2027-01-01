@@ -40,9 +40,26 @@ pub fn validate(remote: &str) -> Result<()> {
     }
 }
 
+/// Check the portable subset of Git branch names used by all native clients.
+pub fn valid_branch(name: &str) -> bool {
+    name.len() <= 240
+        && !matches!(name, "" | "HEAD" | "@")
+        && !name.starts_with('-')
+        && !name.starts_with("refs/")
+        && !name.contains("..")
+        && !name.ends_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
+}
+
 /// The cache may contain ciphertext only. Refuse symbolic links and permissive existing directories.
 pub struct Repo {
     pub dir: PathBuf,
+    reference: String,
     ssh: Option<(PathBuf, PathBuf)>,
     deadline: Duration,
 }
@@ -57,9 +74,25 @@ impl Repo {
         };
         Ok(Self {
             dir,
+            reference: String::from("refs/heads/main"),
             ssh: None,
             deadline: Duration::from_secs(60),
         })
+    }
+
+    /// Only short branch names are accepted. Ref names must be literal in both
+    /// ls-remote patterns and push refspecs, including the expected-old-value lease.
+    pub fn select_branch(&mut self, name: &str) -> Result<()> {
+        if !valid_branch(name) {
+            return Err(Error::Git("git_branch"));
+        }
+        self.reference = format!("refs/heads/{name}");
+        Ok(())
+    }
+
+    /// Fully qualified destination shared by discovery, publication and recovery.
+    pub fn reference(&self) -> &str {
+        &self.reference
     }
 
     /// A backup publisher can use a single deploy key even under a login with an SSH agent.

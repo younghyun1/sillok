@@ -113,7 +113,7 @@ relay+=(-f deployment/compose.fcm.yaml)
 
 ## Scheduled Git snapshots
 
-The [server backup job](git-backup.md) can use the existing private logs repository on the separate `sillok-server-v1` branch. It includes shared streams, accounts and authentication state. The relay receives no Git credentials. Run the host job every 15 minutes with Cronie or systemd. Keep the base backup and WAL procedures below for point-in-time recovery.
+The [server backup job](git-backup.md) can use the existing private logs repository under `encrypted/sillok-server-v1/` on `main` by default. It includes shared streams, accounts and authentication state. The relay receives no Git credentials. Run the host job every 15 minutes with Cronie or systemd. Keep the base backup and WAL procedures below for point-in-time recovery.
 
 For the Compose database, place the socket in a dedicated host directory by appending the [backup overlay](../../../deployment/compose.backup.yaml) after `compose.postgres.yaml`. Do this before the first `up`. On an existing installation, plan a restart of PostgreSQL and all three clients, preserve the existing data volume and reuse the exact Compose project and overlays. The mount changes how clients find the socket. It exposes no TCP port. Keep the socket under a parent traversable only by administrators and the backup user. The container may change the mode and owner of the child mount.
 

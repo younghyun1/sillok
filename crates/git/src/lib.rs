@@ -3,5 +3,6 @@
 pub mod error;
 pub mod history;
 pub mod process;
+pub mod publication;
 #[cfg(test)]
 mod tests;

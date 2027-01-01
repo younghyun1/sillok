@@ -10,7 +10,12 @@ use crate::{
 use std::path::PathBuf;
 
 /// Hold the lease through the remote read-back and local durable receipt.
-pub async fn run(config: PathBuf, state: PathBuf, anchor: Option<Anchor>) -> Result<()> {
+pub async fn run(
+    config: PathBuf,
+    state: PathBuf,
+    anchor: Option<Anchor>,
+    branch: Option<String>,
+) -> Result<()> {
     let publisher = match files::blocking(move || Publisher::load(&config)).await {
         Ok(value) => value,
         Err(error) => return Err(error),
@@ -21,10 +26,15 @@ pub async fn run(config: PathBuf, state: PathBuf, anchor: Option<Anchor>) -> Res
     };
     let settings = &publisher.config;
     let remote = &settings.remote;
-    let repo = match settings.ssh.repository(lease.dir.join("cache.git")).await {
+    let mut repo = match settings.ssh.repository(lease.dir.join("cache.git")).await {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    if let Some(name) = branch.as_ref().or(settings.branch.as_ref())
+        && let Err(error) = repo.select_branch(name)
+    {
+        return Err(error.into());
+    }
     let tip = match objects::tip(&repo, remote).await {
         Ok(value) => value,
         Err(error) => return Err(error),

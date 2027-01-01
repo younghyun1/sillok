@@ -27,16 +27,17 @@ use recover::Export;
 use std::{process::ExitCode, time::Duration};
 
 /// Keep a full backup attempt shorter than the default scheduler interval.
-async fn command(action: Action) -> Result<()> {
-    match action {
-        Action::Init(config) => files::blocking(move || config.create()).await,
-        Action::Run { config, state } => publish::run(config, state, None).await,
+async fn command(options: Options) -> Result<()> {
+    let branch = options.branch;
+    match options.action {
+        Action::Init(config) => files::blocking(move || config.create(branch)).await,
+        Action::Run { config, state } => publish::run(config, state, None, branch).await,
         Action::Resume {
             config,
             state,
             anchor,
-        } => publish::run(config, state, Some(anchor)).await,
-        Action::Verify(revision) => recover::recover(revision, None).await,
+        } => publish::run(config, state, Some(anchor), branch).await,
+        Action::Verify(revision) => recover::recover(revision, None, branch).await,
         Action::Export {
             revision,
             identity,
@@ -50,6 +51,7 @@ async fn command(action: Action) -> Result<()> {
                     escrow_identity,
                     output,
                 }),
+                branch,
             )
             .await
         }
@@ -65,11 +67,10 @@ async fn main() -> ExitCode {
     } else {
         3600
     };
-    let result =
-        match tokio::time::timeout(Duration::from_secs(deadline), command(options.action)).await {
-            Ok(value) => value,
-            Err(_) => Err(Error::Timeout),
-        };
+    let result = match tokio::time::timeout(Duration::from_secs(deadline), command(options)).await {
+        Ok(value) => value,
+        Err(_) => Err(Error::Timeout),
+    };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

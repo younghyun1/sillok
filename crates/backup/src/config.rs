@@ -20,6 +20,8 @@ use zeroize::Zeroizing;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     pub remote: String,
     pub ssh: Ssh,
     pub recipient: String,
@@ -105,7 +107,11 @@ impl Ssh {
 impl Settings {
     /// Check editable deployment paths and URL policy on every invocation.
     fn validate(&self) -> Result<()> {
-        if !valid_recipient(&self.recipient)
+        if self
+            .branch
+            .as_deref()
+            .is_some_and(|name| !sillok_git::process::valid_branch(name))
+            || !valid_recipient(&self.recipient)
             || !valid_recipient(&self.escrow)
             || self.recipient == self.escrow
         {
@@ -145,7 +151,7 @@ impl Settings {
 
 impl Init {
     /// Never reuse a signing identity, install a scheduler or touch the remote during setup.
-    pub fn create(self) -> Result<()> {
+    pub fn create(self, branch: Option<String>) -> Result<()> {
         let remote = match self.destination() {
             Ok(value) => value,
             Err(error) => return Err(error),
@@ -158,6 +164,7 @@ impl Init {
             _ => return Err(Error::Recipient),
         };
         let settings = Settings {
+            branch,
             remote,
             ssh: self.ssh,
             recipient,

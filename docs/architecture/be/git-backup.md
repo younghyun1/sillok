@@ -1,6 +1,6 @@
 # Encrypted server backups to Git
 
-Use this job to recover the entire Sillok database, including shared lists. It runs independently of client sync and relay availability. The default schedule checks every 15 minutes, even while the relay is healthy. Each successful change creates one complete recovery point on `sillok-server-v1`. An unchanged database and unchanged keys refresh the local receipt without adding a commit. The default branch, older logs and client mirror branches remain untouched.
+Use this job to recover the entire Sillok database, including shared lists. It runs independently of client sync and relay availability. The default schedule checks every 15 minutes, even while the relay is healthy. Each successful change creates one complete recovery point at `encrypted/sillok-server-v1/<commit>/` on `main` by default. An unchanged database and unchanged keys refresh the local receipt without adding a commit. Each publication links the signed snapshot as a parent and preserves the other directories.
 
 ## What survives host loss
 
@@ -48,7 +48,7 @@ sudo -u sillok-backup ssh-keygen -q -t ed25519 -N '' -C sillok-backup -f "$etc/d
 
 Keep paths absolute, private and outside Git. Do not use symlinks for secrets or state. When push is configured, copy the current `SILLOK_PUSH_KEY_FILE` to `$etc/push.key` with the same ownership and permissions as the account key. Supply `--push-key "$etc/push.key"` during initialization. Update the protected copy when rotating this key. Never supply an APNs signing key or a Firebase service account here.
 
-Verify that the existing destination is private. Add only `deploy.pub` as a [write-enabled deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys) to that repository. The key has repository-wide write access. Protect the main branch and client branches with server-side rules. Block force pushes and deletion on the backup branch. Review any workflows triggered by new pushes. Pin the host key in `$etc/known_hosts` using an authenticated source such as [GitHub's published keys](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints). Never accept an unverified first connection. The dedicated-key path ignores the login's SSH agent and personal configuration.
+Verify that the existing destination is private. Add only `deploy.pub` as a [write-enabled deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys) to that repository. The key has repository-wide write access. Allow the writer to fast-forward the selected branch. Block force pushes and deletion. Review any workflows triggered by new pushes. Pin the host key in `$etc/known_hosts` using an authenticated source such as [GitHub's published keys](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints). Never accept an unverified first connection. The dedicated-key path ignores the login's SSH agent and personal configuration.
 
 ## Grant database access
 
@@ -63,6 +63,12 @@ host   all     sillok_backup  all  reject
 ```
 
 Add `sillok_backup_host  sillok-backup  sillok_backup` to `pg_ident.conf`. Reload after verifying both files. Then run `ALTER ROLE sillok_backup LOGIN` as administrator. Test the local login with `sudo -u sillok-backup psql -X -w -h /run/postgresql -U sillok_backup -d sillok -c 'SELECT current_user'`. For a dedicated Compose database with local SCRAM, mount its private socket for the job, set a unique password interactively with `\password sillok_backup` and pass an owner-only [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html) using `--pgpass`. Keep all database passwords out of process arguments.
+
+## Select the publication branch
+
+Use `--branch private/history` with `init` to save the short branch name in `config.json`. The optional top-level `branch` field defaults to `main`. A command-line `--branch` overrides it for `run` and `resume`. Pass the branch explicitly to `verify` or `export` when using `--history-depth` on a custom branch. Direct recovery by pinned ID is independent of branch names. Use the same branch as the [desktop mirrors](git-sync.md) to consolidate both histories.
+
+To move an existing installation, pause writers, verify each old tip against its receipt, and preserve each tip as a parent of a publication commit on the selected branch. Mount each tip’s original tree at `encrypted/<old-branch>/<full-tip-id>/` in that commit. Keep all other paths. Verify the migrated snapshot with the original verifier and confirm that each tip is an ancestor before retiring old refs. Resume writers with their existing state. The signed inventory field `branch` remains the stable format identifier `sillok-server-v1`.
 
 ## Initialize and verify the first publication
 
@@ -126,7 +132,7 @@ revision=(--remote "$remote" --commit "$commit" --verifier /trusted/backup.pub)
   --escrow-identity /secure/escrow.identity --output /secure/new-export
 ```
 
-The default [shallow fetch](https://git-scm.com/docs/git-fetch) requests just the pinned revision. Servers that reject unadvertised object IDs may require `--history-depth 2` to retrieve the previous revision. This explicit option accepts 1 through 96 commits on the backup branch. It can increase disk use and download volume. For older history, use a trusted local bare mirror. The exact ID and signatures remain mandatory.
+The `--commit` argument accepts a trusted signed snapshot ID or the publication ID containing that snapshot. For a publication, the recovery tool checks that its embedded tree matches the referenced signed commit before verification. The default [shallow fetch](https://git-scm.com/docs/git-fetch) requests just the pinned revision. Servers that reject unadvertised object IDs may require `--history-depth 2` to retrieve the previous revision. This explicit option accepts 1 through 96 publication levels on the selected branch plus one level for the signed parent. Intervening mirror updates can require a larger depth. It can increase disk use and download volume. For older history, use a trusted local bare mirror. The exact ID and signatures remain mandatory.
 
 Only use `/secure/new-export/verified` after successful completion. It contains plaintext `database.dump`, `account.key` and optionally `push.key`. Both private identities and the output must belong to the operator with owner-only access. Use a fresh output path each time. Protect the volume and any incomplete directories until disposal. Do not execute SQL from an untrusted source.
 
@@ -162,7 +168,7 @@ relay=/usr/local/libexec/sillok-relay
 
 ## Replace the publisher or rotate its signing keys
 
-Stop the old job and retire its Git write access. Compare the current remote tip with the last independently retained receipt. Resolve any mismatch before proceeding. Keep the original verification key available. Initialize a new configuration and a fresh state directory using the recovered account secret and trusted public recipients. Preserve the new `backup.pub` independently. After verifying the recovered service, run once as the replacement backup user.
+Stop the old job and retire its Git write access. Compare the signed snapshot ID under `encrypted/sillok-server-v1/` with the last independently retained receipt. Resolve any mismatch before proceeding. Keep the original verification key available. Initialize a new configuration and a fresh state directory using the recovered account secret and trusted public recipients. Preserve the new `backup.pub` independently. After verifying the recovered service, run once as the replacement backup user.
 
 ```bash
 /usr/local/libexec/sillok-backup resume --config /etc/sillok-backup/config \
@@ -177,6 +183,6 @@ The job streams an uncompressed custom archive through bounded buffers. PostgreS
 
 The tool accepts only ML-KEM-768 plus X25519 envelopes. Private keyed tags bind content to its purpose and recipient. Rotating a recipient makes affected blocks ineligible for reuse. The ordered manifest binds the format version, parent, timestamp, content hashes and Git object IDs under Ed25519 and ML-DSA-87 signatures. Verification checks the exact tree, parent and BLAKE3 digest of every ciphertext. The Git provider can still see timing, size, count and repeated ciphertext. Archive titles, the position map and plaintext database contents stay out of Git.
 
-**Upgrade the recovery tool before the writer.** Sillok 2.0 reads signed inventories 1 and 2 and publishes version 2 on the same `sillok-server-v1` branch. Preserve the receipt, configuration, verifier and identities. The first run builds one full new set of database blocks, then reuses unchanged blocks. Earlier tools refuse the new format. After publication keep a compatible reader and writer even if rolling the relay back. Never reset the branch or discard the receipt to make an older binary accept it.
+**Upgrade the recovery tool before the writer.** Sillok 2.0 reads signed inventories 1 and 2 and publishes version 2 using the `sillok-server-v1` identifier. Preserve the receipt, configuration, verifier and identities. The first run builds one full new set of database blocks, then reuses unchanged blocks. Earlier tools refuse the new format. After publication keep a compatible reader and writer even if rolling the relay back. Never reset the branch or discard the receipt to make an older binary accept it.
 
 Each snapshot is limited to 8,192 data blocks, 2 MiB of plaintext per envelope, 1.5 GiB total sealed data and a 3 MiB manifest. Each version 2 data block contains exactly one frame representing up to 1 MiB before restoring length markers. An oversized, partial or invalid dump fails without advancing the remote. Keep a separate failure domain for longer retention. Loss or compromise of the publisher, repository or offline keys requires an explicit recovery review.

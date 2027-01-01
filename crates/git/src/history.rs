@@ -13,56 +13,21 @@ fn object(id: String) -> Result<String> {
 }
 
 impl Repo {
-    /// Determine object format before first fetch. Missing an already acknowledged branch is a rollback.
+    /// Load only this mirror's signed chain, never unrelated backup payloads.
     pub async fn fetch(
         &self,
         remote: &str,
         branch: &str,
         last: Option<&str>,
     ) -> Result<Option<String>> {
-        let reference = format!("refs/heads/{branch}");
-        let listing = match self
-            .text(&["ls-remote", "--refs", "--", remote, &reference], &[])
-            .await
-        {
-            Ok(value) => value,
+        let top = match self.published(remote, branch).await {
+            Ok(Some(value)) => value,
+            Ok(None) if last.is_none() => return Ok(None),
+            Ok(None) => return Err(Error::Integrity),
             Err(error) => return Err(error),
         };
-        let head = if listing.is_empty() {
-            if last.is_some() {
-                return Err(Error::Integrity);
-            }
-            None
-        } else {
-            let Some((oid, name)) = listing.split_once('\t') else {
-                return Err(Error::Integrity);
-            };
-            if !valid_id(oid) || name != reference {
-                return Err(Error::Integrity);
-            }
-            Some(oid)
-        };
-        let format = if head.is_some_and(|v| v.len() == 64) {
-            "--object-format=sha256"
-        } else {
-            "--object-format=sha1"
-        };
-        match self
-            .run(
-                &["init", "--bare", "--quiet", "--template=", format],
-                &[],
-                1024,
-            )
-            .await
-        {
-            Ok(_) => {}
-            Err(error) => return Err(error),
-        }
-        if head.is_none() {
-            return Ok(None);
-        }
-        let refspec = format!("+{reference}:refs/sillok/incoming");
-        match self
+        let refspec = format!("+{top}:refs/sillok/incoming");
+        if let Err(error) = self
             .run(
                 &[
                     "fetch",
@@ -79,23 +44,8 @@ impl Repo {
             )
             .await
         {
-            Ok(_) => {}
-            Err(error) => return Err(error),
+            return Err(error);
         }
-        let top = match self
-            .text(
-                &["rev-parse", "--verify", "refs/sillok/incoming^{commit}"],
-                &[],
-            )
-            .await
-        {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
-        let top = match object(top) {
-            Ok(value) => value,
-            Err(error) => return Err(error),
-        };
         if let Some(parent) = last {
             if !valid_id(parent) {
                 return Err(Error::Integrity);
@@ -236,17 +186,9 @@ impl Repo {
             Ok(value) => value,
             Err(error) => return Err(error),
         };
-        let target = format!("{commit}:refs/heads/{branch}");
-        match self
-            .run(
-                &["push", "--quiet", "--no-verify", "--", remote, &target],
-                &[],
-                1024,
-            )
-            .await
-        {
-            Ok(_) => Ok(Some(commit)),
-            Err(Error::Git("git_command")) => Ok(None),
+        match self.publish(remote, branch, parent, &commit).await {
+            Ok(true) => Ok(Some(commit)),
+            Ok(false) => Ok(None),
             Err(error) => Err(error),
         }
     }

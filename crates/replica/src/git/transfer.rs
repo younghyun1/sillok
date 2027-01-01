@@ -18,10 +18,19 @@ pub(crate) async fn run(store: &Store, id: Uuid) -> Result<()> {
         Ok(_) => {}
         Err(error) => return Err(error.into()),
     }
-    let repo = match Repo::create(&mirror.cache).await {
+    let mut repo = match Repo::create(&mirror.cache).await {
         Ok(value) => value,
         Err(error) => return Err(error.into()),
     };
+    match std::env::var("SILLOK_GIT_BRANCH") {
+        Ok(branch) => {
+            if let Err(error) = repo.select_branch(&branch) {
+                return Err(error.into());
+            }
+        }
+        Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return Err(sillok_git::error::Error::Git("git_branch").into()),
+    }
     let mut device = match store.call(|vault| vault.worker_device()).await {
         Ok(value) => value,
         Err(error) => return Err(error),

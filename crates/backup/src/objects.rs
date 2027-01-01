@@ -1,26 +1,16 @@
 //! Only validated object IDs enter Git plumbing. Never check out or execute repository content.
 use crate::{
     error::{Error, Result},
-    inventory::{Block, Inventory, MAX_BLOCKS, MAX_MANIFEST, REFERENCE},
+    inventory::{Block, Inventory, MAX_BLOCKS, MAX_MANIFEST},
 };
 use sillok_git::process::Repo;
 use sillok_wire::{backup::Verifier, mirror::valid_id};
 
 /// Require exactly the requested branch and refuse malformed or ambiguous listings.
 pub async fn tip(repo: &Repo, remote: &str) -> Result<Option<String>> {
-    let line = match repo
-        .text(&["ls-remote", "--refs", "--", remote, REFERENCE], &[])
-        .await
-    {
-        Ok(value) => value,
-        Err(error) => return Err(error.into()),
-    };
-    if line.is_empty() {
-        return Ok(None);
-    }
-    match line.split_once('\t') {
-        Some((id, name)) if name == REFERENCE && valid_id(id) => Ok(Some(id.to_owned())),
-        _ => Err(Error::Integrity),
+    match repo.published(remote, crate::inventory::BRANCH).await {
+        Ok(value) => Ok(value),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -52,13 +42,39 @@ pub async fn fetch(repo: &Repo, remote: &str, hash: &str) -> Result<()> {
     shallow(repo, remote, hash, 1).await
 }
 
+/// A pinned outer commit must link the exact tree covered by the signed inventory.
+pub async fn resolve(repo: &Repo, remote: &str, revision: &str) -> Result<String> {
+    let stream = crate::inventory::BRANCH;
+    let signed = match repo.pin_at(revision, stream).await {
+        Ok(Some(value)) => value,
+        Ok(None) => return Ok(revision.to_owned()),
+        Err(error) => return Err(error.into()),
+    };
+    if repo
+        .run(&["cat-file", "-e", &signed], &[], 0)
+        .await
+        .is_err()
+        && let Err(error) = fetch(repo, remote, &signed).await
+    {
+        return Err(error);
+    }
+    let path = format!("{revision}:encrypted/{stream}/{signed}");
+    let tree = format!("{signed}^{{tree}}");
+    match repo.text(&["rev-parse", &path, &tree], &[]).await {
+        Ok(ids) if matches!(ids.split_once('\n'),Some((a,b)) if a == b && valid_id(a)) => {
+            Ok(signed)
+        }
+        _ => Err(Error::Integrity),
+    }
+}
+
 /// Some SSH servers only advertise the tip. Fetch a bounded suffix into a fresh recovery
 /// repository on explicit request. The caller still authenticates exactly the pinned object.
 pub async fn history(repo: &Repo, remote: &str, hash: &str, depth: u16) -> Result<()> {
     if !valid_id(hash) || !(1..=96).contains(&depth) {
         return Err(Error::Config);
     }
-    match shallow(repo, remote, REFERENCE, depth).await {
+    match shallow(repo, remote, repo.reference(), depth + 1).await {
         Ok(()) => {}
         Err(error) => return Err(error),
     }
@@ -124,29 +140,12 @@ pub async fn commit(repo: &Repo, snapshot: &Inventory, data: &[u8]) -> Result<St
 
 /// Compare-and-swap even on branch creation or concurrent deletion. No unconstrained force push.
 pub async fn publish(repo: &Repo, remote: &str, head: &str, parent: Option<&str>) -> Result<()> {
-    let base = match parent {
-        Some(value) => value,
-        None => "",
-    };
-    let lease = format!("--force-with-lease={REFERENCE}:{base}");
-    let target = format!("{head}:{REFERENCE}");
     match repo
-        .run(
-            &[
-                "push",
-                "--quiet",
-                "--no-verify",
-                &lease,
-                "--",
-                remote,
-                &target,
-            ],
-            &[],
-            1024,
-        )
+        .publish(remote, crate::inventory::BRANCH, parent, head)
         .await
     {
-        Ok(_) => {}
+        Ok(true) => {}
+        Ok(false) => return Err(Error::Diverged),
         Err(error) => return Err(error.into()),
     }
     match tip(repo, remote).await {

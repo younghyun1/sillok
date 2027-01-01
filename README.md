@@ -143,7 +143,7 @@ PostgreSQL stores durable service state and authorizes reads. `SILLOK_PAGE_STORE
 
 A private archive can use an [encrypted Git mirror](docs/architecture/be/git-sync.md). Shared writes wait in the outbox during a service outage. The old `sillok sync` command belongs to the earlier plaintext format.
 
-[Scheduled server backups](docs/architecture/be/git-backup.md) can reuse your private repository on the separate `sillok-server-v1` branch. The 15-minute job covers the whole Sillok database, including accounts and shared archives, with independent key escrow. It runs under Cronie or systemd. Retain separate device recovery kits and PostgreSQL point-in-time backups.
+[Scheduled server backups](docs/architecture/be/git-backup.md) can reuse your private repository under `encrypted/sillok-server-v1/` on `main` by default. The 15-minute job covers the whole Sillok database, including accounts and shared archives, with independent key escrow. It runs under Cronie or systemd. Retain separate device recovery kits and PostgreSQL point-in-time backups.
 
 ## Development
 

@@ -10,12 +10,24 @@ use url::Url;
 
 #[derive(Parser)]
 #[command(
-    about = "Encrypted PostgreSQL snapshots on the dedicated sillok-server-v1 branch",
+    about = "Encrypted PostgreSQL snapshots under encrypted/sillok-server-v1",
     version
 )]
 pub struct Options {
+    /// Short branch name. Overrides config.json and defaults to main.
+    #[arg(long, global = true, value_parser = parse_branch)]
+    pub branch: Option<String>,
     #[command(subcommand)]
     pub action: Action,
+}
+
+/// Reject invalid refspecs before creating configuration or opening a repository.
+fn parse_branch(value: &str) -> std::result::Result<String, String> {
+    if sillok_git::process::valid_branch(value) {
+        Ok(value.to_owned())
+    } else {
+        Err(String::from("invalid Git branch name"))
+    }
 }
 
 #[derive(Subcommand)]
@@ -124,7 +136,7 @@ pub struct Revision {
     pub remote: String,
     #[command(flatten)]
     pub anchor: Anchor,
-    /// Fetch this many recent backup commits when the server refuses an older object by ID.
+    /// Search this many recent publication commits when the server refuses an older object by ID.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..=96))]
     pub history_depth: Option<u16>,
     #[command(flatten)]

@@ -195,7 +195,11 @@ async fn export(repo: &Repo, inventory: &Inventory, output: Export) -> Result<()
 }
 
 /// A revision and its verifying key come from outside the repository. No branch is implicitly trusted.
-pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
+pub async fn recover(
+    revision: Revision,
+    output: Option<Export>,
+    branch: Option<String>,
+) -> Result<()> {
     if !valid_id(&revision.anchor.commit) {
         return Err(Error::Integrity);
     }
@@ -222,7 +226,7 @@ pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
-    let repo = match revision
+    let mut repo = match revision
         .ssh
         .repository(work.path().join("snapshot.git"))
         .await
@@ -230,6 +234,11 @@ pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
         Ok(value) => value,
         Err(error) => return Err(error),
     };
+    if let Some(name) = branch
+        && let Err(error) = repo.select_branch(&name)
+    {
+        return Err(error.into());
+    }
     let hash = &revision.anchor.commit;
     match objects::init(&repo, Some(hash)).await {
         Ok(()) => {}
@@ -243,6 +252,11 @@ pub async fn recover(revision: Revision, output: Option<Export>) -> Result<()> {
         Ok(()) => {}
         Err(error) => return Err(error),
     }
+    let resolved = match objects::resolve(&repo, &remote, hash).await {
+        Ok(value) => value,
+        Err(error) => return Err(error),
+    };
+    let hash = &resolved;
     let inventory = match objects::read(&repo, hash, &pin).await {
         Ok(value) => value,
         Err(error) => return Err(error),

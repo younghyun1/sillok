@@ -248,11 +248,7 @@ async fn compare_and_swap_refuses_a_competing_root_and_deleted_branch() -> Resul
     }
     assert!(objects::publish(&local, target, &next, None).await.is_err());
     match remote
-        .run(
-            &["update-ref", "-d", crate::inventory::REFERENCE, &root],
-            &[],
-            0,
-        )
+        .run(&["update-ref", "-d", local.reference()], &[], 0)
         .await
     {
         Ok(_) => {}
