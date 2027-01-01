@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
-jiff-tzdb = "1.0.0"
+jiff-tzdb = "1.0.1"
 nutype.workspace = true
 serde.workspace = true
 serde_json.workspace = true
